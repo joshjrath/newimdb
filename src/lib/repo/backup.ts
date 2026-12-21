@@ -7,6 +7,7 @@ import { audit } from "./audit";
 import { getMediaDetail, insertMedia, metadataOf, restoreAssessments } from "./media";
 import { personIdForName } from "./people";
 import { exportRankings, restoreRankings } from "./rankings";
+import { exportRewatches, restoreRewatches } from "./rewatches";
 import { applyGenres, listGenres, setMediaGenre } from "./genres";
 import { genreRulesSchema } from "../schemas";
 
@@ -43,6 +44,11 @@ export const backupSchema = z.object({
       tiers: z.array(z.object({ uid: z.string(), tier: z.enum(["S", "A", "B", "C", "D", "F"]), position: z.number().int() })).max(20000),
     })
     .optional(),
+  /** Rewatches, by title (older backups don't have them). */
+  rewatches: z
+    .array(z.object({ uid: z.string(), watchedOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), rating: z.number().nullable(), note: z.string().max(4000), watchedIn: z.enum(["theater", "streaming"]).nullable(), sourceRef: z.string().nullable() }))
+    .max(100000)
+    .optional(),
   /** Your genre filters from Settings (older backups don't have them). */
   genres: z.array(z.object({ name: z.string().min(1).max(40), rules: genreRulesSchema })).max(500).optional(),
   media: z.array(mediaBackup),
@@ -65,6 +71,7 @@ export function exportAll(db = getDb()): Backup {
     exportedAt: nowIso(),
     genres: listGenres(db).map(({ name, rules }) => ({ name, rules })),
     rankings: exportRankings(db),
+    rewatches: exportRewatches(db),
     media: ids.map((id) => {
       const m = getMediaDetail(id, db)!;
       return {
@@ -158,6 +165,7 @@ export async function restoreBackup(b: Backup, mode: "merge" | "replace", db = g
     }
     if (b.genres?.length) applyGenres(db);
     if (b.rankings) restoreRankings(b.rankings, db);
+    if (b.rewatches) restoreRewatches(b.rewatches, db);
     audit(db, "restore_backup", "library", null, { mode, ...counts, snapshot: path.basename(snapshot) });
   })();
   return { ...counts, snapshot: path.basename(snapshot) };

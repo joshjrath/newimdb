@@ -376,6 +376,21 @@ const MIGRATIONS: string[] = [
   `
   ALTER TABLE list ADD COLUMN position INTEGER;
   `,
+  // 19 — rewatches: extra watches of a title you already have (one entry per film, many watches)
+  `
+  CREATE TABLE IF NOT EXISTS watch_log (
+    id         INTEGER PRIMARY KEY,
+    media_id   INTEGER NOT NULL REFERENCES media(id) ON DELETE CASCADE,
+    watched_on TEXT NOT NULL,
+    rating     REAL,
+    note       TEXT NOT NULL DEFAULT '',
+    watched_in TEXT,
+    source_ref TEXT,
+    created_at TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS watch_log_media ON watch_log(media_id, watched_on);
+  CREATE UNIQUE INDEX IF NOT EXISTS watch_log_source ON watch_log(source_ref) WHERE source_ref IS NOT NULL;
+  `,
 ];
 
 /** Whether the database was created just now (no earlier data), per connection. */

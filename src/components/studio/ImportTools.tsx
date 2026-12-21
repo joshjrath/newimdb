@@ -77,7 +77,7 @@ function LetterboxdImport() {
       const r = await api<{ counts: Record<string, number> }>("/api/import/letterboxd/commit", {
         body: { items: rows.map((x) => ({ entry: x.entry, action: x.action, mediaId: x.mediaId })) },
       });
-      toast.push("ok", `Imported: ${r.counts.created} added, ${r.counts.updated} updated, ${r.counts.linked} linked, ${r.counts.skipped} skipped. All private.`);
+      toast.push("ok", `Imported: ${r.counts.created} added, ${r.counts.updated} updated, ${r.counts.linked} linked, ${r.counts.skipped} skipped${r.counts.rewatches ? `, ${r.counts.rewatches} rewatches logged` : ""}. All private.`);
       setRows(null);
       setValue("");
       window.dispatchEvent(new Event(LIBRARY_CHANGED));

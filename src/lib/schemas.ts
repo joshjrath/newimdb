@@ -201,3 +201,14 @@ const mediaIdList = z.array(z.number().int().positive()).min(1).max(2000);
 export const listCreateSchema = z.object({ name: z.string().trim().min(1).max(80), description: z.string().max(2000).optional(), sort: z.enum(LIST_SORT_KEYS).optional(), mediaIds: z.array(z.number().int().positive()).max(2000).optional() }).strict();
 export const listPatchSchema = z.object({ name: z.string().trim().min(1).max(80).optional(), description: z.string().max(2000).optional(), sort: z.enum(LIST_SORT_KEYS).optional() }).strict();
 export const listItemsSchema = z.object({ mediaIds: mediaIdList }).strict();
+
+/** A rewatch: when, and optionally how you'd rate it this time, a note and where. */
+export const rewatchSchema = z
+  .object({
+    watchedOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    rating: ratingSchema.optional(),
+    note: z.string().max(4000).optional(),
+    watchedIn: z.enum(["theater", "streaming"]).nullable().optional(),
+    updateRating: z.boolean().optional(),
+  })
+  .strict();

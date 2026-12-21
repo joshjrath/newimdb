@@ -235,6 +235,8 @@ const PERCENT_SQL = `(SELECT 100.0 * SUM(a.state = 'watched') / NULLIF(COUNT(e.i
 
 /** Each sort, both ways. The first is the natural direction (what the menu shows first). */
 const lastWatched = `COALESCE(r.last_watched_at, r.watched_on, r.created_at)`;
+/** How many times a title was rewatched. */
+const REWATCHES_SQL = `(SELECT COUNT(*) FROM watch_log w WHERE w.media_id = m.id)`;
 /** How many episodes a title has (a movie counts as 1). */
 const EPISODES_SQL = `(CASE WHEN m.type = 'movie' THEN 1 ELSE (SELECT COUNT(*) FROM segment s JOIN episode e ON e.segment_id = s.id WHERE s.media_id = m.id) END)`;
 /** IMDb's rating: the refreshed one, else the one saved at import. Not yours. */
@@ -242,6 +244,7 @@ const IMDB_SQL = `COALESCE(m.imdb_rating, CASE WHEN m.third_party_rating_source 
 const ORDER_BY: Record<SortKey, Record<SortDir, string>> = {
   recent: { desc: `${lastWatched} DESC, m.id DESC`, asc: `${lastWatched} IS NULL, ${lastWatched} ASC, m.id ASC` },
   rating: { desc: `r.rating IS NULL, r.rating DESC, ${lastWatched} DESC`, asc: `r.rating IS NULL, r.rating ASC, ${lastWatched} DESC` },
+  rewatches: { desc: `${REWATCHES_SQL} DESC, r.last_watched_at IS NULL, r.last_watched_at DESC`, asc: `${REWATCHES_SQL} ASC, m.title COLLATE NOCASE` },
   episodes: { desc: `${EPISODES_SQL} DESC, m.title COLLATE NOCASE`, asc: `${EPISODES_SQL} ASC, m.title COLLATE NOCASE` },
   imdb: { desc: `${IMDB_SQL} IS NULL, ${IMDB_SQL} DESC, m.imdb_votes DESC`, asc: `${IMDB_SQL} IS NULL, ${IMDB_SQL} ASC, m.imdb_votes DESC` },
   title: { asc: `m.title COLLATE NOCASE ASC`, desc: `m.title COLLATE NOCASE DESC` },
@@ -279,6 +282,8 @@ export interface ListQuery {
 
 export interface ListItem extends MediaView {
   progress: Progress | null;
+  /** Times rewatched (the title itself is still one entry). */
+  rewatches: number;
 }
 
 export function listMedia(query: ListQuery, db = getDb()): { items: ListItem[]; total: number; page: number; pageSize: number } {
@@ -345,9 +350,15 @@ export function listMedia(query: ListQuery, db = getDb()): { items: ListItem[]; 
   const people = peopleForMany(db, ids);
   const genres = genresForMany(db, ids);
   const progress = progressFor(db, rows.filter((r) => r.type !== "movie").map((r) => r.id));
+  const rewatches = new Map(
+    ids.length
+      ? (db.prepare(`SELECT media_id, COUNT(*) n FROM watch_log WHERE media_id IN (${placeholders(ids.length)}) GROUP BY media_id`).all(...ids) as { media_id: number; n: number }[]).map((r) => [r.media_id, r.n])
+      : [],
+  );
   const items = rows.map((row) => ({
     ...mapMedia(row, { ...row, created_at: row.r_created_at, updated_at: row.r_updated_at }, tags.get(row.id) ?? [], people.get(row.id) ?? [], genres.get(row.id) ?? []),
     progress: progress.get(row.id) ?? null,
+    rewatches: rewatches.get(row.id) ?? 0,
   }));
   return { items, total, page, pageSize };
 }

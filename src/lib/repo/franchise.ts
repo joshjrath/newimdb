@@ -143,6 +143,7 @@ function foldInto(db: DB, hostId: number, e: FranchiseEntry & Row) {
   db.prepare(`INSERT INTO media_alias (media_id, segment_id, imdb_id, tmdb_id, title, year, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`).run(hostId, firstSegment, e.imdb_id, e.tmdb_id, e.title, e.year, now);
   db.prepare(`UPDATE media_alias SET media_id = ? WHERE media_id = ?`).run(hostId, e.id);
   db.prepare(`UPDATE import_record SET media_id = ? WHERE media_id = ?`).run(hostId, e.id);
+  db.prepare(`UPDATE watch_log SET media_id = ? WHERE media_id = ?`).run(hostId, e.id);
   db.prepare(`DELETE FROM media WHERE id = ?`).run(e.id);
   db.prepare(`UPDATE media SET version = version + 1, updated_at = ? WHERE id = ?`).run(now, hostId);
   audit(db, "group_franchise", "media", hostId, { folded: e.title, id: e.id });

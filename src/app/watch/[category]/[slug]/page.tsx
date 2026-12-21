@@ -11,6 +11,9 @@ import { episodeViewOf, listArcs } from "@/lib/repo/arcs";
 import { readNote } from "@/lib/anime/filler";
 import { getDb } from "@/lib/db";
 import { ShareDialog } from "@/components/ShareDialog";
+import { RewatchLog } from "@/components/RewatchLog";
+import { listRewatches } from "@/lib/repo/rewatches";
+
 import { SpoilerReveal, CopyLink } from "@/components/DetailClient";
 import { mediaHref } from "@/lib/domain/links";
 import { idFromSlug, paragraphs } from "@/lib/domain/text";
@@ -144,6 +147,8 @@ export default async function DetailPage({ params, searchParams }: { params: Par
             </div>
           </div>
         </div>
+
+        {m.type === "movie" && <RewatchLog mediaId={m.id} initial={listRewatches(m.id)} firstWatch={r.watchedOn} title={m.title} />}
 
         {m.type !== "movie" && (
           <EpisodesSection mediaId={m.id} type={m.type} title={m.title} version={m.version} initial={m.segments} initialSegment={Number((await searchParams).segment) || null} initialView={episodeViewOf(m.id)} initialArcs={listArcs(m.id)} fillerNote={m.type === "anime" ? readNote(getDb(), m.id) : null} />

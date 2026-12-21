@@ -4,6 +4,7 @@ import type { LetterboxdEntry } from "../domain/letterboxd";
 import { audit } from "./audit";
 import { aliasFor } from "./franchise";
 import { findByProviderIds, getMedia, insertMedia, titleMatcher, touchWatched } from "./media";
+import { addRewatch } from "./rewatches";
 import { setMediaTags, tagsFor } from "./tags";
 
 export type MatchKind = "new" | "unchanged" | "update" | "conflict" | "duplicate_in_batch";
@@ -76,7 +77,7 @@ export function previewLetterboxd(entries: LetterboxdEntry[], db = getDb()): Pre
       return row("update", recMedia.id, recMedia.title, "Changed on Letterboxd since the last import.", "update");
     }
     if (seen.has(key)) {
-      return { entry, match: "duplicate_in_batch", mediaId: seen.get(key) ?? null, existingTitle: entry.filmTitle, reason: "Another diary entry for the same film (rewatch). Merged into one review.", defaultAction: "update" };
+      return { entry, match: "duplicate_in_batch", mediaId: seen.get(key) ?? null, existingTitle: entry.filmTitle, reason: entry.rewatch ? "A rewatch of a film in this import. Logged as a rewatch on the same entry." : "Another diary entry for the same film. Merged into one review.", defaultAction: "update" };
     }
     const alias = aliasFor(db, { tmdbId: entry.tmdbId, title: entry.filmTitle, year: entry.filmYear });
     if (alias) {
@@ -86,6 +87,7 @@ export function previewLetterboxd(entries: LetterboxdEntry[], db = getDb()): Pre
     const existing = findByProviderIds("movie", { tmdbId: entry.tmdbId }, db) ?? findByProviderIds("anime", { tmdbId: entry.tmdbId }, db) ?? matchTitle(entry.filmTitle, entry.filmYear);
     if (existing) {
       const m = getMedia(existing, db)!;
+      if (entry.rewatch) return row("conflict", existing, m.title, "A rewatch of a film you have. Logged as a rewatch on that entry (no second entry).", "update");
       // Letterboxd wins over IMDb: replace an IMDb-imported rating with this review.
       if (m.review.source === "imdb") return row("conflict", existing, m.title, "Already here from IMDb. Letterboxd's rating and review will replace it.", "overwrite");
       const reason = m.review.source === "manual" ? "You already wrote a review for this film here." : "Already in your library from another source.";
@@ -102,6 +104,16 @@ function recordImport(db: DB, entry: LetterboxdEntry, mediaId: number | null, de
      ON CONFLICT(source, external_id) DO UPDATE SET media_id=excluded.media_id, content_hash=excluded.content_hash,
        decision=excluded.decision, payload=excluded.payload, imported_at=excluded.imported_at`,
   ).run(entry.externalId, mediaId, entry.contentHash, decision, JSON.stringify(entry), nowIso());
+}
+
+/**
+ * A Letterboxd rewatch goes in the title's rewatch log (one entry per film, many watches).
+ * The diary entry's id keeps it from being logged twice on a re-import.
+ */
+function logRewatch(db: DB, mediaId: number, e: LetterboxdEntry) {
+  if (!e.watchedDate) return false;
+  addRewatch(mediaId, { watchedOn: e.watchedDate, rating: e.rating, note: e.reviewText }, db, `letterboxd:${e.externalId}`);
+  return true;
 }
 
 function applyEntryToReview(db: DB, mediaId: number, e: LetterboxdEntry, overwrite: boolean) {
@@ -148,7 +160,7 @@ function createFromEntry(db: DB, entry: LetterboxdEntry): number {
 }
 
 export function commitLetterboxd(items: z.infer<typeof commitSchema>["items"], db = getDb()) {
-  const counts = { created: 0, updated: 0, linked: 0, skipped: 0 };
+  const counts = { created: 0, updated: 0, linked: 0, skipped: 0, rewatches: 0 };
   // Oldest first so the newest watch date / text wins on rewatches.
   const ordered = [...items].sort((a, b) => (a.entry.watchedDate ?? "").localeCompare(b.entry.watchedDate ?? ""));
   db.transaction(() => {
@@ -164,6 +176,7 @@ export function commitLetterboxd(items: z.infer<typeof commitSchema>["items"], d
         counts.created++;
       } else if (target != null && mediaExists(db, target)) {
         if (action === "link") counts.linked++;
+        else if (entry.rewatch && action !== "overwrite" && logRewatch(db, target, entry)) counts.rewatches++;
         else {
           applyEntryToReview(db, target, entry, action === "overwrite");
           counts.updated++;

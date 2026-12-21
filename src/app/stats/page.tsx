@@ -7,6 +7,7 @@ import { ActivityCalendar, FavoriteEpisodes, Habits, PerfectRuns, TimeSplit, Ver
 import { plural } from "@/lib/domain/text";
 import { formatDate } from "@/lib/format";
 import { TYPE_LABEL } from "@/lib/domain/types";
+import { countRewatches } from "@/lib/repo/rewatches";
 
 export const metadata = { title: "Statistics" };
 
@@ -37,6 +38,7 @@ function theaterSummary(all: TheaterVisit[]) {
 export default async function StatsPage() {
   await requireOwnerPage("/stats");
   const s = getStats();
+  const rewatches = countRewatches("movie");
   const insights = getInsights();
   const totalMinutes = s.minutesWatched.movie + s.minutesWatched.tv + s.minutesWatched.anime;
   const maxMonth = Math.max(1, ...s.months.map((m) => m.minutes));
@@ -68,7 +70,15 @@ export default async function StatsPage() {
         <div className="stat-tile cat-movies">
           <span className="label">Movies</span>
           <b>{s.moviesWatched.toLocaleString("en-GB")}</b>
-          <span className="hint">{formatMinutes(s.minutesWatched.movie)}</span>
+          <span className="hint">
+            {formatMinutes(s.minutesWatched.movie)}
+            {rewatches > 0 && (
+              <>
+                {" · "}
+                <Link href="/watch/movies?view=rewatches">+{plural(rewatches, "rewatch", "rewatches")}</Link>
+              </>
+            )}
+          </span>
         </div>
         <div className="stat-tile cat-tv">
           <span className="label">TV episodes</span>

@@ -50,6 +50,11 @@ export function LibraryCard({ m, returning, showType }: { m: ListItem; returning
         <div className="card-meta">
           {r.watchedIn && <span className={`where-badge ${r.watchedIn}`}>{r.watchedIn === "theater" ? "🎬 Theater" : "📺 Streaming"}</span>}
           {r.watchedOn && <span>Watched {formatDate(r.watchedOn)}</span>}
+          {m.rewatches > 0 && (
+            <span className="rewatch-badge" title={`Watched ${m.rewatches + 1} times`}>
+              ↻ {m.rewatches}
+            </span>
+          )}
           {m.people.length > 0 && <span>With {m.people.map((p) => p.name).join(", ")}</span>}
           {m.tags.length > 0 && <span className="tags">{m.tags.join(", ")}</span>}
         </div>

@@ -9,6 +9,8 @@ import { MinImdb } from "@/components/MinImdb";
 import { Suspense } from "react";
 import { SelectableGrid } from "@/components/SelectableGrid";
 import { listLists } from "@/lib/repo/lists";
+import { countRewatches, rewatchDiary } from "@/lib/repo/rewatches";
+import { RewatchDiary } from "@/components/RewatchDiary";
 import { NowStrip } from "@/components/NowStrip";
 import { ReturningStrip } from "@/components/ReturningStrip";
 import { AiringStrip, UpcomingStrip } from "@/components/AiringStrips";
@@ -86,26 +88,47 @@ export default async function LibraryPage({ params, searchParams }: { params: Pr
   };
   const sameTag = (t: string) => tag?.toLowerCase() === t.toLowerCase();
 
+  const headerEl = (
+    <header className="page-head">
+      <div>
+        <h1>{label}</h1>
+        <p className="sub">{plural(kinds.reduce((a, k) => a + counts[k], 0), "entry", "entries")} · private</p>
+      </div>
+      <nav className="seg" aria-label="Category">
+        {CATEGORIES.map((c) => (
+          <Link key={c} className={`cat-${c}`} href={`/watch/${c}`} aria-current={c === cat ? "page" : undefined}>
+            {CATEGORY_LABEL[c]}
+            <span className="n">{counts[CATEGORY_TO_TYPE[c]]}</span>
+          </Link>
+        ))}
+        <Link className="cat-all" href="/watch/all" aria-current={isAll ? "page" : undefined}>
+          All Media
+          <span className="n">{counts.total}</span>
+        </Link>
+      </nav>
+    </header>
+  );
+  // Movies: your library (each film once), or your rewatches, listed separately.
+  const rewatchCount = cat === "movies" ? countRewatches("movie") : 0;
+  const viewSwitch = cat === "movies" ? (
+    <nav className="view-switch" aria-label="Movies view">
+      <Link href="/watch/movies" aria-current={sp.view !== "rewatches" ? "page" : undefined}>Library <span className="n">{counts.movie}</span></Link>
+      <Link href="/watch/movies?view=rewatches" aria-current={sp.view === "rewatches" ? "page" : undefined}>↻ Rewatches <span className="n">{rewatchCount}</span></Link>
+    </nav>
+  ) : null;
+  if (cat === "movies" && sp.view === "rewatches")
+    return (
+      <Shell active={cat}>
+        {headerEl}
+        {viewSwitch}
+        <RewatchDiary {...rewatchDiary("movie")} />
+      </Shell>
+    );
+
   return (
     <Shell active={cat}>
-      <header className="page-head">
-        <div>
-          <h1>{label}</h1>
-          <p className="sub">{plural(kinds.reduce((a, k) => a + counts[k], 0), "entry", "entries")} · private</p>
-        </div>
-        <nav className="seg" aria-label="Category">
-          {CATEGORIES.map((c) => (
-            <Link key={c} className={`cat-${c}`} href={`/watch/${c}`} aria-current={c === cat ? "page" : undefined}>
-              {CATEGORY_LABEL[c]}
-              <span className="n">{counts[CATEGORY_TO_TYPE[c]]}</span>
-            </Link>
-          ))}
-          <Link className="cat-all" href="/watch/all" aria-current={isAll ? "page" : undefined}>
-            All Media
-            <span className="n">{counts.total}</span>
-          </Link>
-        </nav>
-      </header>
+      {headerEl}
+      {viewSwitch}
       {isAll && (
         <div className="chips kind-chips" role="group" aria-label="Show">
           {ALL_KINDS.map((k) => {
@@ -149,7 +172,7 @@ export default async function LibraryPage({ params, searchParams }: { params: Pr
           {query.dir && <input type="hidden" name="dir" value={query.dir} />}
           <button className="btn" type="submit">Search</button>
           <Suspense fallback={null}>
-            <SortMenu sort={sort ?? "recent"} dir={query.dir} exclude={onlyMovies ? ["progress"] : []} />
+            <SortMenu sort={sort ?? "recent"} dir={query.dir} exclude={onlyMovies ? ["progress"] : hasMovies ? [] : ["rewatches"]} />
           </Suspense>
         </form>
 

@@ -12,6 +12,19 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2026-12-21-rewatches",
+    date: "2026-12-21",
+    title: "Rewatches",
+    items: [
+      "Log a rewatch on any film's page (+ Log a rewatch): the date, an optional rating and note for that watch, and theater or streaming.",
+      "A film stays one entry: no duplicate cards, and your movie count doesn't go up. Cards show ↻ with how many times you've rewatched.",
+      "Movies → Rewatches: every rewatch as a month-by-month diary, plus your most rewatched films.",
+      "Sort by Most rewatched. A rewatch's rating only becomes your rating if you tick the box.",
+      "Letterboxd imports log diary rewatches as rewatches on the same entry, and only once.",
+      "Statistics shows your rewatches next to Movies, which still counts each film once. Rewatches are included in backups.",
+    ],
+  },
+  {
     id: "2026-11-20-share-studio",
     date: "2026-11-20",
     title: "Share: a whole new image studio",
