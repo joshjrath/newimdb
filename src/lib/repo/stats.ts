@@ -15,6 +15,8 @@ export interface MonthCount {
   movies: number;
   episodes: number;
   minutes: number;
+  /** Minutes split by kind, for the stacked chart. */
+  byType: Record<MediaType, number>;
 }
 
 export interface TheaterVisit {
@@ -25,6 +27,8 @@ export interface TheaterVisit {
   approximate: boolean;
   posterUrl: string | null;
   rating: number | null;
+  /** A rewatch logged at the cinema (the title's first watch may be elsewhere). */
+  rewatch?: boolean;
 }
 
 export interface TimeLeft {
@@ -58,23 +62,29 @@ function months(db: DB, back = 24): MonthCount[] {
   for (let i = back - 1; i >= 0; i--) {
     const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1));
     const k = d.toISOString().slice(0, 7);
-    out.set(k, { month: k, movies: 0, episodes: 0, minutes: 0 });
+    out.set(k, { month: k, movies: 0, episodes: 0, minutes: 0, byType: { movie: 0, tv: 0, anime: 0 } });
   }
   const first = [...out.keys()][0];
   for (const r of db
     .prepare(`SELECT substr(r.watched_on, 1, 7) k, COUNT(*) n, SUM(${rt("movie")}) mins FROM media m JOIN review r ON r.media_id = m.id WHERE m.type = 'movie' AND r.watched_on >= ? GROUP BY k`)
     .all(first) as { k: string; n: number; mins: number }[]) {
     const m = out.get(r.k);
-    if (m) Object.assign(m, { movies: r.n, minutes: m.minutes + r.mins });
+    if (m) {
+      Object.assign(m, { movies: r.n, minutes: m.minutes + r.mins });
+      m.byType.movie += r.mins;
+    }
   }
   for (const r of db
     .prepare(
-      `SELECT substr(a.watched_at, 1, 7) k, COUNT(*) n, SUM(${rt("tv")}) mins FROM episode_assessment a JOIN episode e ON e.id = a.episode_id JOIN segment s ON s.id = e.segment_id JOIN media m ON m.id = s.media_id
-       WHERE a.state = 'watched' AND a.watched_at >= ? GROUP BY k`,
+      `SELECT substr(a.watched_at, 1, 7) k, m.type, COUNT(*) n, SUM(${rt("tv")}) mins FROM episode_assessment a JOIN episode e ON e.id = a.episode_id JOIN segment s ON s.id = e.segment_id JOIN media m ON m.id = s.media_id
+       WHERE a.state = 'watched' AND a.watched_at >= ? GROUP BY k, m.type`,
     )
-    .all(first) as { k: string; n: number; mins: number }[]) {
+    .all(first) as { k: string; type: MediaType; n: number; mins: number }[]) {
     const m = out.get(r.k);
-    if (m) Object.assign(m, { episodes: r.n, minutes: m.minutes + r.mins });
+    if (m) {
+      Object.assign(m, { episodes: m.episodes + r.n, minutes: m.minutes + r.mins });
+      m.byType[r.type] += r.mins;
+    }
   }
   return [...out.values()];
 }
@@ -133,13 +143,23 @@ export function getStats(db = getDb()): Stats {
 
   const theater = db
     .prepare(
-      `SELECT m.id, m.title, COALESCE(r.watched_on, substr(r.last_watched_at, 1, 10)) AS date, r.watched_on IS NULL AS approximate,
+      `SELECT * FROM (SELECT m.id, m.title, COALESCE(r.watched_on, substr(r.last_watched_at, 1, 10)) AS date, r.watched_on IS NULL AS approximate,
               m.poster_url AS posterUrl, r.rating
        FROM media m JOIN review r ON r.media_id = m.id
-       WHERE m.type = 'movie' AND r.watched_in = 'theater' ORDER BY date IS NULL, date`,
+       WHERE m.type = 'movie' AND r.watched_in = 'theater'
+       UNION ALL
+       SELECT m.id, m.title, w.watched_on AS date, 0 AS approximate, m.poster_url AS posterUrl, COALESCE(w.rating, r.rating) AS rating
+       FROM watch_log w JOIN media m ON m.id = w.media_id LEFT JOIN review r ON r.media_id = m.id
+       WHERE w.watched_in = 'theater')
+       ORDER BY date IS NULL, date`,
     )
     .all()
-    .map((v) => ({ ...(v as TheaterVisit), approximate: Boolean((v as { approximate: number }).approximate) })) as TheaterVisit[];
+    .map((v, i, all) => {
+      const x = v as Omit<TheaterVisit, "approximate"> & { approximate: number };
+      // a second (or later) cinema trip to the same film is a rewatch
+      const rewatch = all.slice(0, i).some((p) => (p as TheaterVisit).id === x.id);
+      return { ...x, approximate: Boolean(x.approximate), rewatch };
+    }) as TheaterVisit[];
 
   return { counts, moviesWatched: mv.n, episodesWatched, minutesWatched, averageRating, ratingHistogram, months: months(db), people, genres, theater, timeLeft: timeLeft(db), topRated: topRated(db) };
 }

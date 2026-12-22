@@ -391,6 +391,24 @@ const MIGRATIONS: string[] = [
   CREATE INDEX IF NOT EXISTS watch_log_media ON watch_log(media_id, watched_on);
   CREATE UNIQUE INDEX IF NOT EXISTS watch_log_source ON watch_log(source_ref) WHERE source_ref IS NOT NULL;
   `,
+  // 20 — release calendar: cached TMDB release data, and the movies you want to see (and with whom)
+  `
+  CREATE TABLE IF NOT EXISTS release_cache (
+    key        TEXT PRIMARY KEY,
+    fetched_at TEXT NOT NULL,
+    body       TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS anticipation (
+    media_id     INTEGER PRIMARY KEY REFERENCES media(id) ON DELETE CASCADE,
+    added_at     TEXT NOT NULL,
+    release_date TEXT,
+    digital_date TEXT,
+    planned_in   TEXT,
+    priority     INTEGER NOT NULL DEFAULT 0,
+    note         TEXT NOT NULL DEFAULT '',
+    skipped_at   TEXT
+  );
+  `,
 ];
 
 /** Whether the database was created just now (no earlier data), per connection. */

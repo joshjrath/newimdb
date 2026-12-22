@@ -113,6 +113,7 @@ function mergeInto(db: DB, keepId: number, removeId: number) {
   if (!keepHasSeasons) db.prepare(`UPDATE segment SET media_id = ? WHERE media_id = ?`).run(keepId, removeId);
   db.prepare(`UPDATE import_record SET media_id = ? WHERE media_id = ?`).run(keepId, removeId);
   db.prepare(`UPDATE watch_log SET media_id = ? WHERE media_id = ?`).run(keepId, removeId);
+  db.prepare(`UPDATE OR IGNORE anticipation SET media_id = ? WHERE media_id = ?`).run(keepId, removeId);
   db.prepare(`DELETE FROM media WHERE id = ?`).run(removeId);
   db.prepare(`UPDATE media SET version = version + 1 WHERE id = ?`).run(keepId);
 }

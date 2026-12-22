@@ -8,6 +8,7 @@ import { getMediaDetail, insertMedia, metadataOf, restoreAssessments } from "./m
 import { personIdForName } from "./people";
 import { exportRankings, restoreRankings } from "./rankings";
 import { exportRewatches, restoreRewatches } from "./rewatches";
+import { exportAnticipation, restoreAnticipation } from "./calendar";
 import { applyGenres, listGenres, setMediaGenre } from "./genres";
 import { genreRulesSchema } from "../schemas";
 
@@ -49,6 +50,11 @@ export const backupSchema = z.object({
     .array(z.object({ uid: z.string(), watchedOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), rating: z.number().nullable(), note: z.string().max(4000), watchedIn: z.enum(["theater", "streaming"]).nullable(), sourceRef: z.string().nullable() }))
     .max(100000)
     .optional(),
+  /** Movies you want to see from the release calendar (older backups don't have them). */
+  anticipation: z
+    .array(z.object({ uid: z.string(), addedAt: z.string(), releaseDate: z.string().nullable(), digitalDate: z.string().nullable(), plannedIn: z.enum(["theater", "streaming"]).nullable(), priority: z.number().int(), note: z.string().max(4000), skippedAt: z.string().nullable() }))
+    .max(100000)
+    .optional(),
   /** Your genre filters from Settings (older backups don't have them). */
   genres: z.array(z.object({ name: z.string().min(1).max(40), rules: genreRulesSchema })).max(500).optional(),
   media: z.array(mediaBackup),
@@ -72,6 +78,7 @@ export function exportAll(db = getDb()): Backup {
     genres: listGenres(db).map(({ name, rules }) => ({ name, rules })),
     rankings: exportRankings(db),
     rewatches: exportRewatches(db),
+    anticipation: exportAnticipation(db),
     media: ids.map((id) => {
       const m = getMediaDetail(id, db)!;
       return {
@@ -166,6 +173,7 @@ export async function restoreBackup(b: Backup, mode: "merge" | "replace", db = g
     if (b.genres?.length) applyGenres(db);
     if (b.rankings) restoreRankings(b.rankings, db);
     if (b.rewatches) restoreRewatches(b.rewatches, db);
+    if (b.anticipation) restoreAnticipation(b.anticipation, db);
     audit(db, "restore_backup", "library", null, { mode, ...counts, snapshot: path.basename(snapshot) });
   })();
   return { ...counts, snapshot: path.basename(snapshot) };

@@ -12,6 +12,19 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2026-12-22-release-calendar",
+    date: "2026-12-22",
+    title: "Release calendar, and a new Statistics page",
+    items: [
+      "Release calendar (in the rail): every movie coming to cinemas and digital over the next week, month, 3 months, 6 months or year, grouped by week and day, for your region.",
+      "A strip across the top shows how busy each week is; click it to jump there. Filter by genre, cinema or digital, search, or show only your watchlist.",
+      "Click any release to add it to your watchlist: where you'll see it (cinema or at home), who with, how much you want it, a note, and any of your lists.",
+      "My watchlist: countdowns to what's coming, what's out that you haven't seen yet, what you saw (and how many days after release), and what you skipped.",
+      "Statistics is redesigned: a bigger overview, sections you can jump between, hours per month split by movies, TV and anime, ratings in score colours, and your highest rated as a poster row.",
+      "At the cinema is now a film strip: your trips stacked by month, cinema rewatches marked, a Today line, and your planned trips waiting after it, with how many of your wanted movies you actually saw.",
+    ],
+  },
+  {
     id: "2026-12-21-rewatches",
     date: "2026-12-21",
     title: "Rewatches",

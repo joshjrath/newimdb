@@ -322,3 +322,89 @@ export async function tmdbWatchProviders(kind: "movie" | "tv", id: number, regio
   }
   return out.slice(0, 8);
 }
+
+export interface TmdbRelease {
+  id: number;
+  title: string;
+  originalTitle: string | null;
+  /** TMDB's primary (worldwide first) release date. */
+  primaryDate: string | null;
+  posterUrl: string | null;
+  backdropUrl: string | null;
+  overview: string | null;
+  genreIds: number[];
+  language: string | null;
+  popularity: number;
+  voteAverage: number;
+  voteCount: number;
+}
+
+/**
+ * Movies released in a region between two dates (inclusive), most popular first.
+ * `types`: "2|3" for cinemas (limited | wide), "4" for digital.
+ */
+export async function tmdbDiscoverReleases(opts: { region: string; from: string; to: string; types: string; page: number }): Promise<{ results: TmdbRelease[]; totalPages: number }> {
+  type R = TmdbSearchItem & { genre_ids?: number[]; original_language?: string; vote_average?: number; vote_count?: number; popularity?: number; backdrop_path?: string | null; adult?: boolean };
+  const r = await get<{ results: R[]; total_pages: number }>("/discover/movie", {
+    region: opts.region,
+    "release_date.gte": opts.from,
+    "release_date.lte": opts.to,
+    with_release_type: opts.types,
+    sort_by: "popularity.desc",
+    include_adult: "false",
+    include_video: "false",
+    page: String(opts.page),
+  });
+  return {
+    totalPages: r.total_pages ?? 1,
+    results: r.results
+      .filter((x) => !x.adult)
+      .map((x) => ({
+        id: x.id,
+        title: x.title ?? "Untitled",
+        originalTitle: x.original_title && x.original_title !== x.title ? x.original_title : null,
+        primaryDate: x.release_date && /^\d{4}-\d{2}-\d{2}$/.test(x.release_date) ? x.release_date : null,
+        posterUrl: img(x.poster_path, "w342"),
+        backdropUrl: img(x.backdrop_path, "w780"),
+        overview: x.overview || null,
+        genreIds: x.genre_ids ?? [],
+        language: x.original_language ?? null,
+        popularity: x.popularity ?? 0,
+        voteAverage: x.vote_average ?? 0,
+        voteCount: x.vote_count ?? 0,
+      })),
+  };
+}
+
+export interface RegionalDates {
+  /** Wide cinema release (or limited, if that's all there is). */
+  theater: string | null;
+  limited: boolean;
+  digital: string | null;
+  physical: string | null;
+  premiere: string | null;
+  certification: string | null;
+}
+
+/** When a movie opens in cinemas, on digital and on disc in one region. */
+export async function tmdbReleaseDates(id: number, region: string): Promise<RegionalDates> {
+  const r = await get<{ results: { iso_3166_1: string; release_dates: { type: number; release_date: string; certification?: string }[] }[] }>(`/movie/${id}/release_dates`);
+  const at = r.results.find((x) => x.iso_3166_1 === region.toUpperCase())?.release_dates ?? [];
+  const first = (t: number) => at.filter((d) => d.type === t).map((d) => d.release_date.slice(0, 10)).sort()[0] ?? null;
+  const wide = first(3);
+  const limited = first(2);
+  return {
+    theater: wide ?? limited,
+    limited: !wide && Boolean(limited),
+    digital: first(4),
+    physical: first(5),
+    premiere: first(1),
+    certification: at.find((d) => d.certification)?.certification || null,
+  };
+}
+
+/** Movie genre ids to names. */
+export async function tmdbMovieGenres(): Promise<Record<number, string>> {
+  const r = await get<{ genres: { id: number; name: string }[] }>("/genre/movie/list");
+  return Object.fromEntries(r.genres.map((g) => [g.id, g.name]));
+}

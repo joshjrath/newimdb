@@ -97,6 +97,7 @@ export function ActivityCalendar({ i }: { i: Insights }) {
 
 /** Longest runs of back-to-back 5/5 episodes, and your best seasons. */
 export function PerfectRuns({ i }: { i: Insights }) {
+  if (!i.perfectRuns.length && !i.bestSeasons.length) return null;
   const max = Math.max(1, ...i.perfectRuns.map((r) => r.length));
   return (
     <div className="stats-grid">
@@ -231,11 +232,9 @@ export function Habits({ i }: { i: Insights }) {
           ))}
         </div>
       </section>
-      <section className="panel" aria-labelledby="binge-h">
-        <header><h2 id="binge-h">Biggest binge days</h2><span className="hint">Most episodes of one show in a day</span></header>
-        {i.bingeDays.length === 0 ? (
-          <p className="hint">Watch a few episodes in a day to see your binges here.</p>
-        ) : (
+      {i.bingeDays.length > 0 && (
+        <section className="panel" aria-labelledby="binge-h">
+          <header><h2 id="binge-h">Biggest binge days</h2><span className="hint">Most episodes of one show in a day</span></header>
           <ol className="binges">
             {i.bingeDays.map((b, k) => (
               <li key={`${b.date}-${b.mediaId}`}>
@@ -246,8 +245,9 @@ export function Habits({ i }: { i: Insights }) {
               </li>
             ))}
           </ol>
-        )}
-      </section>
+        </section>
+      )}
+      {totalShows > 0 && (
       <section className="panel" aria-labelledby="ss-h">
         <header><h2 id="ss-h">How your shows are going</h2><span className="hint">{plural(totalShows, "show", "shows")} and anime</span></header>
         <ul className="hbars">
@@ -260,12 +260,14 @@ export function Habits({ i }: { i: Insights }) {
           ))}
         </ul>
       </section>
+      )}
     </div>
   );
 }
 
 /** The episodes you starred as favourites. */
 export function FavoriteEpisodes({ i }: { i: Insights }) {
+  if (!i.favorites.length) return null;
   return (
     <section className="panel" aria-labelledby="favs-h">
       <header>
