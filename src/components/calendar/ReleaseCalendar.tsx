@@ -189,7 +189,12 @@ function Timeline({
   onOpen: (m: ReleaseMovie) => void;
   reload: () => void;
 }) {
-  const [show, setShow] = useState<"all" | "cinema" | "digital">("all");
+  const [show, setShowState] = useState<"all" | "cinema" | "digital">("cinema");
+  useEffect(() => setShowState(stored("cal-show", "cinema", ["all", "cinema", "digital"])), []);
+  const setShow = (v: "all" | "cinema" | "digital") => {
+    setShowState(v);
+    window.localStorage.setItem("cal-show", v);
+  };
   const [q, setQ] = useState("");
   const [genre, setGenre] = useState<string | null>(null);
   const [onlyMine, setOnlyMine] = useState(false);
