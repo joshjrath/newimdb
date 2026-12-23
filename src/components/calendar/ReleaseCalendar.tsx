@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, posterSrc } from "@/lib/client/api";
 import { useAction } from "../useAction";
 import { formatDate } from "@/lib/format";
@@ -202,6 +202,12 @@ function Timeline({
   const [onlyMine, setOnlyMine] = useState(false);
   const [everything, setEverything] = useState(false);
   const [minHype, setMinHype] = useState(0);
+  const [view, setViewState] = useState<"line" | "grid">("line");
+  useEffect(() => setViewState(stored("cal-view", "line", ["line", "grid"])), []);
+  const setView = (v: "line" | "grid") => {
+    setViewState(v);
+    window.localStorage.setItem("cal-view", v);
+  };
   const today = localToday();
 
   const events = useMemo(() => {
@@ -303,6 +309,10 @@ function Timeline({
           {loading ? "Refreshing… " : ""}
           <b>{events.length}</b> {events.length === 1 ? "release" : "releases"} from {formatDate(data.from)} to {formatDate(data.to)}
           {wantedIn > 0 && <> · <b className="gold">{wantedIn}</b> on your watchlist</>}
+          <span className="mini-seg rcal-view" role="group" aria-label="Layout">
+            <button type="button" aria-pressed={view === "line"} onClick={() => setView("line")}>⟶ Timeline</button>
+            <button type="button" aria-pressed={view === "grid"} onClick={() => setView("grid")}>▦ Grid</button>
+          </span>
         </p>
       )}
       {data && !data.error && top.length >= 3 && (
@@ -330,6 +340,8 @@ function Timeline({
       )}
       {data && !data.error && !events.length && !loading && <div className="panel rcal-empty"><p>Nothing matches. Try a longer range or fewer filters.</p></div>}
 
+      {view === "line" && data && !data.error && events.length > 0 && <LineView events={events} mine={data.mine} today={today} onOpen={onOpen} />}
+      {view === "grid" && (
       <ol className="rcal-weeks">
         {weeks.map(([wk, days]) => {
           const count = [...days.values()].reduce((a, d) => a + d.length, 0);
@@ -346,7 +358,7 @@ function Timeline({
               {[...days].map(([day, evs]) => {
                 const d = parts(day);
                 return (
-                  <div key={day} className={`rcal-day${day === today ? " today" : ""}`}>
+                  <div key={day} data-day={day} className={`rcal-day${day === today ? " today" : ""}`}>
                     <div className="rcal-date" aria-label={formatDate(day)}>
                       <span className="wd">{d.wd}</span>
                       <b>{d.day}</b>
@@ -362,7 +374,109 @@ function Timeline({
           );
         })}
       </ol>
+      )}
     </section>
+  );
+}
+
+/**
+ * The timeline as a line, left to right: one circle per release day (the day's most hyped
+ * poster, sized and coloured by hype, with a count), months marked along the line. Pick a
+ * day to see its films underneath.
+ */
+function LineView({ events, mine, today, onOpen }: { events: Event[]; mine: Record<number, ReleaseMine>; today: string; onOpen: (m: ReleaseMovie) => void }) {
+  const days = useMemo(() => {
+    const m = new Map<string, Event[]>();
+    for (const e of events) m.set(e.date, [...(m.get(e.date) ?? []), e]);
+    return [...m].map(([date, evs]) => ({ date, evs: evs.sort((a, b) => Number(Boolean(mine[b.movie.tmdbId]?.wanted)) - Number(Boolean(mine[a.movie.tmdbId]?.wanted)) || (b.movie.hype ?? 0) - (a.movie.hype ?? 0)) }));
+  }, [events, mine]);
+  const [picked, setPicked] = useState<string | null>(null);
+  const sel = days.find((d) => d.date === picked) ?? days[0];
+  const scroller = useRef<HTMLDivElement>(null);
+  const nudge = (dir: number) => scroller.current?.scrollBy({ left: dir * scroller.current.clientWidth * 0.8, behavior: "smooth" });
+
+  let lastMonth = "";
+  return (
+    <div className="ln panel">
+      <div className="ln-wrap">
+        <button type="button" className="ln-arrow left" onClick={() => nudge(-1)} aria-label="Earlier">‹</button>
+        <div className="ln-scroll" ref={scroller}>
+          <ol className="ln-track">
+            {days.map((d, i) => {
+              const p = parts(d.date);
+              const top = d.evs[0].movie;
+              const hype = Math.max(...d.evs.map((e) => e.movie.hype ?? 0));
+              const wanted = d.evs.some((e) => mine[e.movie.tmdbId]?.wanted);
+              const gap = i ? daysBetween(days[i - 1].date, d.date) : 0;
+              const mon = d.date.slice(0, 7);
+              const newMonth = mon !== lastMonth;
+              lastMonth = mon;
+              const size = Math.round(40 + hype * 3.4); // 40–74px
+              return (
+                <li key={d.date} className={`ln-stop${gap > 7 ? " far" : ""}`} style={{ ["--gap" as string]: `${Math.min(64, 10 + gap * 3)}px` }}>
+                  {newMonth && <span className="ln-month">{p.mon}{p.year !== Number(today.slice(0, 4)) || i === 0 ? ` ${p.year}` : ""}</span>}
+                  <span className="ln-date">
+                    <b>{p.day}</b> {p.wd}
+                    <small>{relativeDay(d.date, today)}</small>
+                  </span>
+                  <button
+                    type="button"
+                    data-day={d.date}
+                    className={`ln-node${sel?.date === d.date ? " on" : ""}${wanted ? " wanted" : ""}`}
+                    style={{ width: size, height: size, ["--ring" as string]: hypeColor(hype) }}
+                    onClick={() => setPicked(d.date)}
+                    aria-pressed={sel?.date === d.date}
+                    aria-label={`${formatDate(d.date)}: ${d.evs.map((e) => e.movie.title).join(", ")}`}
+                  >
+                    <Img url={top.posterUrl} title={top.title} />
+                    {d.evs.length > 1 && <span className="ln-count">{d.evs.length}</span>}
+                    {wanted && <span className="ln-star">★</span>}
+                  </button>
+                  <span className="ln-title">
+                    {top.title}
+                    {d.evs.length > 1 && <small>+{d.evs.length - 1} more</small>}
+                  </span>
+                </li>
+              );
+            })}
+          </ol>
+        </div>
+        <button type="button" className="ln-arrow right" onClick={() => nudge(1)} aria-label="Later">›</button>
+      </div>
+
+      {sel && (
+        <div className="ln-day" aria-live="polite">
+          <header>
+            <h3>{formatDate(sel.date)}</h3>
+            <span className="hint">{parts(sel.date).wd} · {relativeDay(sel.date, today)} · {sel.evs.length} {sel.evs.length === 1 ? "release" : "releases"}</span>
+          </header>
+          <div className="ln-films">
+            {sel.evs.map((e) => {
+              const my = mine[e.movie.tmdbId];
+              return (
+                <button key={e.key} type="button" className={`ln-film${my?.wanted ? " wanted" : ""}`} onClick={() => onOpen(e.movie)}>
+                  <span className="ln-film-poster"><Img url={e.movie.posterUrl} title={e.movie.title} /></span>
+                  <span className="ln-film-t">
+                    <b>{e.movie.title}</b>
+                    <small>{[KIND_LABEL[e.kind], e.movie.genres.slice(0, 2).join(" · "), e.movie.certification].filter(Boolean).join(" · ")}</small>
+                    {(e.movie.hype ?? 0) > 0 && <HypeMeter h={e.movie.hype} />}
+                    {my?.wanted ? (
+                      <span className="rel-plan">{my.plannedIn === "theater" ? "🎬" : my.plannedIn === "streaming" ? "📺" : "★"}{my.people.length ? ` with ${my.people.map((p) => p.name).join(", ")}` : " Going"}</span>
+                    ) : my?.watched ? (
+                      <span className="rel-plan muted">✓ Seen</span>
+                    ) : my ? (
+                      <span className="rel-plan muted">In your library</span>
+                    ) : (
+                      <span className="rel-add">+ Want to watch</span>
+                    )}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -407,7 +521,12 @@ function Density({ data, events }: { data: ReleaseTimeline; events: Event[] }) {
             title={`${b.label}: ${b.n} releases${b.wanted ? `, ${b.wanted} on your watchlist` : ""}`}
             onClick={(e) => {
               e.preventDefault();
-              document.getElementById(`wk-${b.jump}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+              // first release day at or after this bar, in whichever layout is showing
+              const el = [...document.querySelectorAll<HTMLElement>("[data-day]")].find((x) => (x.dataset.day ?? "") >= b.key);
+              if (el?.classList.contains("ln-node")) {
+                el.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" });
+                el.click();
+              } else el?.scrollIntoView({ behavior: "smooth", block: "start" });
             }}
           >
             <span className="dens-bar" style={{ height: `${Math.max(b.n ? 8 : 3, (b.n / max) * 100)}%` }} />

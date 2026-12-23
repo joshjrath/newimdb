@@ -12,6 +12,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2026-12-23-release-line",
+    date: "2026-12-23",
+    title: "Release calendar: a left-to-right timeline",
+    items: [
+      "Releases now run along a line, left to right: one circle per release day, showing that day's most hyped poster. Bigger, hotter-coloured circles mean more hype, and a number shows how many films open that day.",
+      "Click a circle to see that day's films underneath. Use the arrows (or scroll sideways) to move along, and the bars at the top to jump ahead.",
+      "The old week-by-week grid is still there under ▦ Grid, and your choice is remembered.",
+    ],
+  },
+  {
     id: "2026-12-23-hype",
     date: "2026-12-23",
     title: "Hype scores on the release calendar",
