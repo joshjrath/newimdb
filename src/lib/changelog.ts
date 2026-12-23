@@ -12,6 +12,18 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2026-12-23-hype",
+    date: "2026-12-23",
+    title: "Hype scores on the release calendar",
+    items: [
+      "Every upcoming release has a 🔥 hype score from 0 to 10: how much attention it's getting on TMDB (page views, watchlist and favourite adds), plus a boost from IMDb votes once a film has them.",
+      "Most anticipated: the 10 most hyped films in your chosen range, in a row above the timeline.",
+      "Filter by hype (5+, 7+ or events only). Within each day, the most hyped films come first.",
+      "Open a film to see where its score comes from, with links to IMDb and TMDB.",
+      "The calendar now shows cinema releases by default.",
+    ],
+  },
+  {
     id: "2026-12-22-release-calendar",
     date: "2026-12-22",
     title: "Release calendar, and a new Statistics page",

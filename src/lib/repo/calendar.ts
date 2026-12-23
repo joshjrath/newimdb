@@ -4,6 +4,7 @@ import { mediaHref } from "../domain/links";
 import { peopleForMany } from "./people";
 import { audit } from "./audit";
 import {
+  hypeScore,
   addDays,
   daysBetween,
   isoDay,
@@ -15,6 +16,7 @@ import {
   type ReleaseMovie,
   type ReleaseTimeline,
 } from "../domain/releases";
+import { imdbRatings } from "../imdb/datasets";
 import { tmdbConfigured, tmdbDiscoverReleases, tmdbMovieGenres, tmdbReleaseDates, type RegionalDates, type TmdbRelease } from "../providers/tmdb";
 
 /* ---------------------------------------------------------------- cache */
@@ -46,8 +48,10 @@ export interface ReleaseSource {
   discover: typeof tmdbDiscoverReleases;
   dates: (id: number, region: string) => Promise<RegionalDates>;
   genres: () => Promise<Record<number, string>>;
+  /** IMDb rating and votes by IMDb id (IMDb's public ratings file). */
+  imdb?: (ids: Set<string>) => Promise<Map<string, { rating: number; votes: number }>>;
 }
-const TMDB: ReleaseSource = { discover: tmdbDiscoverReleases, dates: tmdbReleaseDates, genres: tmdbMovieGenres };
+const TMDB: ReleaseSource = { discover: tmdbDiscoverReleases, dates: tmdbReleaseDates, genres: tmdbMovieGenres, imdb: (ids) => imdbRatings(ids) };
 
 /** How many pages (20 a page) of cinema and digital releases to read for a range. */
 function pagesFor(days: number): { cinema: number; digital: number } {
@@ -74,7 +78,7 @@ async function pool<T, R>(items: T[], n: number, fn: (t: T) => Promise<R>): Prom
 
 /** The raw release list for a region and window (cached for 6 hours; per-movie dates for 3 days). */
 export async function fetchReleases(region: string, from: string, to: string, src: ReleaseSource = TMDB, db = getDb()): Promise<ReleaseMovie[]> {
-  const key = `timeline:${region}:${from}:${to}`;
+  const key = `timeline2:${region}:${from}:${to}`;
   const hit = cacheGet<ReleaseMovie[]>(key, 6 * HOUR, db);
   if (hit) return hit;
 
@@ -101,7 +105,7 @@ export async function fetchReleases(region: string, from: string, to: string, sr
   const list = [...found.values()].sort((a, b) => b.popularity - a.popularity);
   const enrich = list.slice(0, 320);
   const dated = await pool(enrich, 8, async (m) => {
-    const k = `rd:${region}:${m.id}`;
+    const k = `rd2:${region}:${m.id}`;
     const c = cacheGet<RegionalDates>(k, 72 * HOUR, db);
     if (c) return c;
     try {
@@ -113,6 +117,17 @@ export async function fetchReleases(region: string, from: string, to: string, sr
     }
   });
   const dateOf = new Map(enrich.map((m, i) => [m.id, dated[i]]));
+
+  // IMDb votes, for films that already have some (festival and early screenings).
+  const imdbIds = new Set(dated.map((d) => d?.imdbId).filter((x): x is string => Boolean(x)));
+  let imdb = new Map<string, { rating: number; votes: number }>();
+  if (src.imdb && imdbIds.size) {
+    try {
+      imdb = await src.imdb(imdbIds);
+    } catch {
+      /* hype falls back to TMDB alone */
+    }
+  }
 
   const movies: ReleaseMovie[] = [];
   for (const m of list) {
@@ -137,11 +152,24 @@ export async function fetchReleases(region: string, from: string, to: string, sr
       digital,
       physical: d?.physical ?? null,
       certification: d?.certification ?? null,
+      ...hypeOf(m.popularity, d, imdb),
     });
   }
   cacheSet(key, movies, db);
   pruneReleaseCache(db);
   return movies;
+}
+
+function hypeOf(listPopularity: number, d: RegionalDates | null, imdb: Map<string, { rating: number; votes: number }>) {
+  const i = d?.imdbId ? imdb.get(d.imdbId) : undefined;
+  const tmdbVotes = d?.tmdbVotes ?? 0;
+  return {
+    hype: hypeScore(d?.popularity ?? listPopularity, Math.max(tmdbVotes, i?.votes ?? 0)),
+    imdbId: d?.imdbId ?? null,
+    imdbVotes: i?.votes ?? null,
+    imdbRating: i?.rating ?? null,
+    tmdbVotes,
+  };
 }
 
 /* ---------------------------------------------------------------- your side */
@@ -181,7 +209,7 @@ export async function getTimeline(region: string, days: number, opts: { today?: 
   let movies: ReleaseMovie[] = [];
   let error: string | undefined;
   if (!opts.src && !tmdbConfigured()) {
-    const cached = cacheGet<ReleaseMovie[]>(`timeline:${region}:${from}:${to}`, 6 * HOUR, db);
+    const cached = cacheGet<ReleaseMovie[]>(`timeline2:${region}:${from}:${to}`, 6 * HOUR, db);
     if (cached) movies = cached;
     else error = "Add a TMDB key (TMDB_READ_TOKEN or TMDB_API_KEY) to see upcoming releases.";
   } else {
@@ -224,9 +252,14 @@ export async function getTimeline(region: string, days: number, opts: { today?: 
         digital: x.digital_date,
         physical: null,
         certification: null,
+        hype: 0,
+        imdbId: null,
+        imdbVotes: null,
+        imdbRating: null,
+        tmdbVotes: 0,
       });
 
-  const fetched = db.prepare(`SELECT fetched_at FROM release_cache WHERE key = ?`).get(`timeline:${region}:${from}:${to}`) as { fetched_at: string } | undefined;
+  const fetched = db.prepare(`SELECT fetched_at FROM release_cache WHERE key = ?`).get(`timeline2:${region}:${from}:${to}`) as { fetched_at: string } | undefined;
   return { region, from, to, fetchedAt: fetched?.fetched_at ?? nowIso(), movies, mine: mineFor(movies.map((m) => m.tmdbId), db), ...(error ? { error } : {}) };
 }
 

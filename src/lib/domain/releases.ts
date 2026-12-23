@@ -49,6 +49,12 @@ export interface ReleaseMovie {
   digital: string | null;
   physical: string | null;
   certification: string | null;
+  /** 0–10: how much attention it's getting (TMDB activity, plus IMDb/TMDB votes once there are any). */
+  hype: number;
+  imdbId: string | null;
+  imdbVotes: number | null;
+  imdbRating: number | null;
+  tmdbVotes: number;
 }
 
 /** What you already have for a release. */
@@ -132,4 +138,24 @@ export function relativeDay(date: string, today: string): string {
 export function weekOf(date: string): string {
   const d = new Date(date + "T12:00:00Z");
   return addDays(date, -((d.getUTCDay() + 6) % 7));
+}
+
+/**
+ * Hype, 0–10. TMDB's popularity (page views, watchlist and favourite adds, votes; updated
+ * daily) on a log scale, so a tentpole lands near 10 and a tiny release near 1–2. Films
+ * that already have votes (festival or early screenings) get up to +1.5 for that.
+ */
+export function hypeScore(popularity: number, votes = 0): number {
+  const pop = Math.min(10, (Math.log10(Math.max(0, popularity) + 1) / Math.log10(301)) * 10);
+  const buzz = votes > 0 ? Math.min(1.5, (Math.log10(votes + 1) / Math.log10(100_001)) * 1.5) : 0;
+  return Math.round(Math.min(10, pop + buzz) * 10) / 10;
+}
+
+export function hypeLabel(h: number): string {
+  return h >= 8.5 ? "Event" : h >= 7 ? "Big" : h >= 5 ? "Buzzing" : h >= 3 ? "Niche" : "Under the radar";
+}
+
+/** Score colour: hot to cool. */
+export function hypeColor(h: number): string {
+  return h >= 8.5 ? "#ff5d4a" : h >= 7 ? "#ff9e6d" : h >= 5 ? "#f5c518" : h >= 3 ? "#9bd35a" : "#7cc4ff";
 }

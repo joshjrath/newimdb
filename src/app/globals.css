@@ -1644,3 +1644,34 @@ dialog.want-sheet { padding: 0; width: min(620px, calc(100vw - 20px)); max-heigh
 .plist b { font: 800 14px/1 var(--display); white-space: nowrap; }
 .avatar.alone { background: var(--raised); color: var(--ink2); }
 .wl-seen .rel-noposter { font-size: 0; }
+
+/* hype */
+.rel-hype { position: absolute; right: 8px; bottom: 8px; padding: 3px 8px; border-radius: 999px; font: 800 11px/1.2 var(--display); color: var(--black); box-shadow: 0 2px 10px rgba(0, 0, 0, .5); }
+.hype-row { gap: 14px; }
+.hype-list { list-style: none; margin: 0 -26px; padding: 4px 26px 6px; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(250px, 1fr); gap: 10px; overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.hype-item { all: unset; box-sizing: border-box; cursor: pointer; display: grid; grid-template-columns: 22px 58px minmax(0, 1fr); gap: 10px; align-items: center; width: 100%; padding: 8px 12px 8px 8px; border-radius: 16px; background: var(--sunk); transition: background .15s; }
+.hype-item:hover { background: var(--raised); }
+.hype-item:focus-visible { outline: 2px solid var(--focus); }
+.hype-item.wanted { box-shadow: inset 0 0 0 2px var(--gold, #f5c518); }
+.hype-rank { font: 800 22px/1 var(--display); letter-spacing: -.05em; color: var(--ink3); text-align: center; }
+.hype-list li:nth-child(-n+3) .hype-rank { color: #ff9e6d; }
+.hype-poster { position: relative; display: block; aspect-ratio: 2 / 3; border-radius: 9px; overflow: hidden; background: var(--dark); }
+.hype-poster img { width: 100%; height: 100%; object-fit: cover; }
+.hype-poster .rel-noposter { font-size: 9px; padding: 4px; }
+.hype-t { display: grid; gap: 4px; min-width: 0; }
+.hype-t b { font: 700 14px/1.2 var(--display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hype-t small { font-size: 11.5px; color: var(--ink3); }
+.hype-meter { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 8px; }
+.hype-track { height: 6px; border-radius: 999px; background: rgba(255, 255, 255, .07); overflow: hidden; }
+.hype-track span { display: block; height: 100%; border-radius: 999px; }
+.hype-meter b { font: 800 13px/1 var(--display); }
+.hype-meter small { grid-column: 1 / -1; font-size: 10.5px; font-weight: 700; color: var(--ink3); text-transform: uppercase; letter-spacing: .06em; }
+.want-hype { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 16px; align-items: center; padding: 14px 16px; border-radius: 16px; background: var(--sunk); }
+.want-hype-score { display: grid; line-height: 1; gap: 4px; }
+.want-hype-score b { font: 800 26px/1 var(--display); letter-spacing: -.04em; }
+.want-hype-score span { font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; }
+.want-hype-bar { height: 10px; border-radius: 999px; background: rgba(255, 255, 255, .07); overflow: hidden; }
+.want-hype-bar span { display: block; height: 100%; border-radius: 999px; }
+.want-hype-why { grid-column: 1 / -1; list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--ink3); }
+.want-hype-why b { color: var(--ink); }
+.want-hype-why a { color: var(--ink2); }

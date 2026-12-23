@@ -7,6 +7,8 @@ import { formatDate } from "@/lib/format";
 import {
   RELEASE_RANGES,
   RELEASE_REGIONS,
+  hypeColor,
+  hypeLabel,
   addDays,
   daysBetween,
   relativeDay,
@@ -199,6 +201,7 @@ function Timeline({
   const [genre, setGenre] = useState<string | null>(null);
   const [onlyMine, setOnlyMine] = useState(false);
   const [everything, setEverything] = useState(false);
+  const [minHype, setMinHype] = useState(0);
   const today = localToday();
 
   const events = useMemo(() => {
@@ -208,15 +211,25 @@ function Timeline({
     for (const m of data.movies) {
       const mine = data.mine[m.tmdbId];
       if (onlyMine && !mine?.wanted) continue;
-      if (!everything && !mine && (!m.posterUrl || m.popularity < 4)) continue;
+      if (!everything && !mine && (!m.posterUrl || (m.hype ?? 0) < 2.5)) continue;
+      if (minHype && (m.hype ?? 0) < minHype && !mine?.wanted) continue;
       if (genre && !m.genres.includes(genre)) continue;
       if (ql && !m.title.toLowerCase().includes(ql) && !(m.originalTitle ?? "").toLowerCase().includes(ql)) continue;
       const inRange = (d: string | null): d is string => Boolean(d && d >= data.from && d <= data.to);
       if (show !== "digital" && inRange(m.theater)) out.push({ key: `${m.tmdbId}c`, date: m.theater, kind: m.limited ? "limited" : "cinema", movie: m });
       if (show !== "cinema" && inRange(m.digital)) out.push({ key: `${m.tmdbId}d`, date: m.digital, kind: "digital", movie: m });
     }
-    return out.sort((a, b) => a.date.localeCompare(b.date) || Number(Boolean(data.mine[b.movie.tmdbId]?.wanted)) - Number(Boolean(data.mine[a.movie.tmdbId]?.wanted)) || b.movie.popularity - a.movie.popularity);
-  }, [data, q, genre, onlyMine, show, everything]);
+    return out.sort((a, b) => a.date.localeCompare(b.date) || Number(Boolean(data.mine[b.movie.tmdbId]?.wanted)) - Number(Boolean(data.mine[a.movie.tmdbId]?.wanted)) || (b.movie.hype ?? 0) - (a.movie.hype ?? 0));
+  }, [data, q, genre, onlyMine, show, everything, minHype]);
+
+  // The most hyped films in this window (one card per film).
+  const top = useMemo(() => {
+    const seen = new Set<number>();
+    return [...events]
+      .sort((a, b) => (b.movie.hype ?? 0) - (a.movie.hype ?? 0))
+      .filter((e) => (seen.has(e.movie.tmdbId) ? false : (seen.add(e.movie.tmdbId), true)))
+      .slice(0, 10);
+  }, [events]);
 
   const genres = useMemo(() => {
     const c = new Map<string, number>();
@@ -257,6 +270,12 @@ function Timeline({
           <select className="select small" value={region} onChange={(e) => setRegion(e.target.value)} aria-label="Region">
             {RELEASE_REGIONS.map(([c, n]) => <option key={c} value={c}>{n}</option>)}
           </select>
+          <select className="select small" value={minHype} onChange={(e) => setMinHype(Number(e.target.value))} aria-label="Minimum hype">
+            <option value={0}>Any hype</option>
+            <option value={5}>🔥 5+ Buzzing</option>
+            <option value={7}>🔥 7+ Big</option>
+            <option value={8.5}>🔥 8.5+ Events only</option>
+          </select>
           <label className="check small-check"><input type="checkbox" checked={onlyMine} onChange={(e) => setOnlyMine(e.target.checked)} /> Only my watchlist</label>
           <label className="check small-check"><input type="checkbox" checked={everything} onChange={(e) => setEverything(e.target.checked)} /> Include small releases</label>
         </div>
@@ -285,6 +304,29 @@ function Timeline({
           <b>{events.length}</b> {events.length === 1 ? "release" : "releases"} from {formatDate(data.from)} to {formatDate(data.to)}
           {wantedIn > 0 && <> · <b className="gold">{wantedIn}</b> on your watchlist</>}
         </p>
+      )}
+      {data && !data.error && top.length >= 3 && (
+        <section className="hype-row panel" aria-labelledby="hype-h">
+          <header>
+            <h2 id="hype-h">🔥 Most anticipated</h2>
+            <span className="hint">Hype 0–10 from TMDB activity (views, watchlist adds), plus IMDb votes once a film has them</span>
+          </header>
+          <ol className="hype-list">
+            {top.map((e, k) => (
+              <li key={e.key}>
+                <button type="button" className={`hype-item${data.mine[e.movie.tmdbId]?.wanted ? " wanted" : ""}`} onClick={() => onOpen(e.movie)}>
+                  <span className="hype-rank">{k + 1}</span>
+                  <span className="hype-poster"><Img url={e.movie.posterUrl} title={e.movie.title} /></span>
+                  <span className="hype-t">
+                    <b>{e.movie.title}</b>
+                    <small>{formatDate(e.date)} · {relativeDay(e.date, today)}</small>
+                    <HypeMeter h={e.movie.hype ?? 0} />
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ol>
+        </section>
       )}
       {data && !data.error && !events.length && !loading && <div className="panel rcal-empty"><p>Nothing matches. Try a longer range or fewer filters.</p></div>}
 
@@ -387,6 +429,11 @@ function ReleaseCard({ e, mine, onOpen }: { e: Event; mine?: ReleaseMine; onOpen
         <Img url={m.posterUrl} title={m.title} />
         <span className={`rel-kind ${e.kind}`}>{KIND_LABEL[e.kind]}</span>
         {mine?.wanted && <span className="rel-flag" title="On your watchlist">★</span>}
+        {(m.hype ?? 0) > 0 && (
+          <span className="rel-hype" style={{ background: hypeColor(m.hype) }} title={`Hype ${m.hype}/10 · ${hypeLabel(m.hype)}`}>
+            🔥 {m.hype.toFixed(1)}
+          </span>
+        )}
         {mine?.watched && <span className="rel-flag seen" title="Watched">✓</span>}
       </span>
       <span className="rel-info">
@@ -554,6 +601,17 @@ function Watchlist({ watch, onOpen, reload, goTimeline }: { watch: { items: Anti
         </section>
       )}
     </div>
+  );
+}
+
+/** A 0–10 bar with the score and its label. */
+export function HypeMeter({ h }: { h: number }) {
+  return (
+    <span className="hype-meter" title={`Hype ${h}/10`}>
+      <span className="hype-track"><span style={{ width: `${h * 10}%`, background: hypeColor(h) }} /></span>
+      <b style={{ color: hypeColor(h) }}>{h.toFixed(1)}</b>
+      <small>{hypeLabel(h)}</small>
+    </span>
   );
 }
 

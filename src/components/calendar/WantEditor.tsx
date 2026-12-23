@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { api, posterSrc } from "@/lib/client/api";
 import { useAction } from "../useAction";
 import { formatDate } from "@/lib/format";
-import type { PlannedIn, ReleaseMine, ReleaseMovie } from "@/lib/domain/releases";
+import { hypeColor, hypeLabel, type PlannedIn, type ReleaseMine, type ReleaseMovie } from "@/lib/domain/releases";
 
 export interface Plan {
   plannedIn: PlannedIn | null;
@@ -14,7 +14,8 @@ export interface Plan {
 
 /** What the editor is about: a release from the calendar, or a movie already on your watchlist. */
 export interface EditTarget {
-  movie: Pick<ReleaseMovie, "title" | "posterUrl" | "backdropUrl" | "overview" | "genres" | "theater" | "digital" | "limited"> & Partial<Pick<ReleaseMovie, "physical" | "certification" | "tmdbId" | "originalTitle">>;
+  movie: Pick<ReleaseMovie, "title" | "posterUrl" | "backdropUrl" | "overview" | "genres" | "theater" | "digital" | "limited"> &
+    Partial<Pick<ReleaseMovie, "physical" | "certification" | "tmdbId" | "originalTitle" | "hype" | "popularity" | "imdbId" | "imdbVotes" | "imdbRating" | "tmdbVotes">>;
   mediaId?: number;
   wanted: boolean;
   plan: Plan;
@@ -94,7 +95,7 @@ export function WantEditor({
       <div className="want-hero" style={backdrop ? { backgroundImage: `linear-gradient(180deg, rgba(24,24,28,.15), var(--card) 96%), url(${backdrop})` } : undefined}>
         {posterSrc(m.posterUrl) && (
           // eslint-disable-next-line @next/next/no-img-element
-          <img className="want-poster" src={posterSrc(m.posterUrl)!} alt="" />
+          <img className="want-poster" src={posterSrc(m.posterUrl)!} alt="" onError={(e) => (e.currentTarget.style.display = "none")} />
         )}
         <div className="want-title">
           <h2>{m.title}</h2>
@@ -109,6 +110,28 @@ export function WantEditor({
         <button type="button" className="btn ghost small want-x" onClick={() => ref.current?.close()} aria-label="Close">✕</button>
       </div>
       <form className="want-body" onSubmit={save}>
+        {m.hype != null && m.hype > 0 && (
+          <div className="want-hype">
+            <div className="want-hype-score" style={{ color: hypeColor(m.hype) }}>
+              <b>🔥 {m.hype.toFixed(1)}</b>
+              <span>{hypeLabel(m.hype)}</span>
+            </div>
+            <div className="want-hype-bar"><span style={{ width: `${m.hype * 10}%`, background: hypeColor(m.hype) }} /></div>
+            <ul className="want-hype-why">
+              {m.popularity != null && <li><b>{Math.round(m.popularity).toLocaleString("en-GB")}</b> TMDB popularity</li>}
+              {m.imdbVotes != null ? (
+                <li>
+                  <b>{m.imdbVotes.toLocaleString("en-GB")}</b> IMDb votes{m.imdbRating ? ` · ★ ${m.imdbRating}/10` : ""}
+                </li>
+              ) : (
+                <li>No IMDb votes yet</li>
+              )}
+              {!!m.tmdbVotes && <li><b>{m.tmdbVotes.toLocaleString("en-GB")}</b> TMDB votes</li>}
+              {m.imdbId && <li><a href={`https://www.imdb.com/title/${m.imdbId}/`} target="_blank" rel="noreferrer">IMDb ↗</a></li>}
+              {m.tmdbId && <li><a href={`https://www.themoviedb.org/movie/${m.tmdbId}`} target="_blank" rel="noreferrer">TMDB ↗</a></li>}
+            </ul>
+          </div>
+        )}
         {m.overview && <p className="want-overview">{m.overview}</p>}
         {m.genres.length > 0 && <div className="chips">{m.genres.map((g) => <span key={g} className="chip static">{g}</span>)}</div>}
 

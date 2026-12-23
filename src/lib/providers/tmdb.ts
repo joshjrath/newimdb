@@ -384,12 +384,21 @@ export interface RegionalDates {
   physical: string | null;
   premiere: string | null;
   certification: string | null;
+  imdbId?: string | null;
+  /** TMDB's own vote count and popularity at the time of the lookup. */
+  tmdbVotes?: number;
+  popularity?: number;
 }
 
-/** When a movie opens in cinemas, on digital and on disc in one region. */
+/** When a movie opens in cinemas, on digital and on disc in one region, plus its IMDb id. */
 export async function tmdbReleaseDates(id: number, region: string): Promise<RegionalDates> {
-  const r = await get<{ results: { iso_3166_1: string; release_dates: { type: number; release_date: string; certification?: string }[] }[] }>(`/movie/${id}/release_dates`);
-  const at = r.results.find((x) => x.iso_3166_1 === region.toUpperCase())?.release_dates ?? [];
+  const r = await get<{
+    imdb_id?: string | null;
+    vote_count?: number;
+    popularity?: number;
+    release_dates?: { results: { iso_3166_1: string; release_dates: { type: number; release_date: string; certification?: string }[] }[] };
+  }>(`/movie/${id}`, { append_to_response: "release_dates" });
+  const at = r.release_dates?.results.find((x) => x.iso_3166_1 === region.toUpperCase())?.release_dates ?? [];
   const first = (t: number) => at.filter((d) => d.type === t).map((d) => d.release_date.slice(0, 10)).sort()[0] ?? null;
   const wide = first(3);
   const limited = first(2);
@@ -400,6 +409,9 @@ export async function tmdbReleaseDates(id: number, region: string): Promise<Regi
     physical: first(5),
     premiere: first(1),
     certification: at.find((d) => d.certification)?.certification || null,
+    imdbId: r.imdb_id || null,
+    tmdbVotes: r.vote_count ?? 0,
+    popularity: r.popularity,
   };
 }
 

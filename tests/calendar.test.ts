@@ -4,7 +4,7 @@ import { createMedia, updateMedia, getMediaDetail } from "@/lib/repo/media";
 import { createPerson } from "@/lib/repo/people";
 import { anticipationStats, getTimeline, listAnticipated, removeAnticipation, setAnticipation, skipAnticipation, type ReleaseSource } from "@/lib/repo/calendar";
 import { exportAll, restoreBackup } from "@/lib/repo/backup";
-import { relativeDay, weekOf } from "@/lib/domain/releases";
+import { hypeScore, relativeDay, weekOf } from "@/lib/domain/releases";
 import type { TmdbRelease } from "@/lib/providers/tmdb";
 
 beforeEach(() => {
@@ -35,11 +35,15 @@ function source(calls: string[]): ReleaseSource {
     },
     dates: async (id) => {
       calls.push(`dates ${id}`);
-      if (id === 1) return { theater: "2027-01-09", limited: false, digital: "2027-02-20", physical: null, premiere: null, certification: "PG-13" };
+      if (id === 1) return { theater: "2027-01-09", limited: false, digital: "2027-02-20", physical: null, premiere: null, certification: "PG-13", imdbId: "tt0000001", tmdbVotes: 0, popularity: 250 };
       if (id === 2) return { theater: "2027-01-02", limited: true, digital: null, physical: null, premiere: "2026-09-01", certification: null };
       return { theater: "2026-11-01", limited: false, digital: "2027-01-05", physical: null, premiere: null, certification: null };
     },
     genres: async () => ({ 28: "Action" }),
+    imdb: async (ids) => {
+      calls.push(`imdb ${[...ids].join(",")}`);
+      return new Map([["tt0000001", { rating: 8.1, votes: 1200 }]]);
+    },
   };
 }
 
@@ -54,6 +58,10 @@ describe("release calendar", () => {
     expect(byId[1].genres).toEqual(["Action"]);
     expect(byId[1].certification).toBe("PG-13");
     expect(byId[2].limited).toBe(true);
+    // hype: the tentpole beats the festival film, and IMDb votes are kept for the sheet
+    expect(byId[1].hype).toBeGreaterThan(9);
+    expect(byId[2].hype).toBeLessThan(byId[1].hype);
+    expect(byId[1].imdbVotes).toBe(1200);
     expect(byId[3].digital).toBe("2027-01-05"); // in cinemas earlier, digital in range
     const n = calls.length;
     await getTimeline("US", 31, { today: "2027-01-01", src: source(calls) });
@@ -100,6 +108,16 @@ describe("release calendar", () => {
     expect(listAnticipated("2026-12-20")).toHaveLength(2);
     await restoreBackup(backup, "replace");
     expect(listAnticipated("2026-12-20")).toHaveLength(3);
+  });
+
+  it("scores hype from 0 to 10 on a log scale", () => {
+    expect(hypeScore(0)).toBe(0);
+    expect(hypeScore(1)).toBeLessThan(2);
+    expect(hypeScore(20)).toBeGreaterThan(4.5);
+    expect(hypeScore(20)).toBeLessThan(6);
+    expect(hypeScore(400)).toBe(10);
+    expect(hypeScore(20, 50_000)).toBeGreaterThan(hypeScore(20));
+    expect(hypeScore(1000, 1_000_000)).toBe(10);
   });
 
   it("formats days", () => {
