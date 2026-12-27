@@ -24,6 +24,7 @@ export interface ListItemView {
   posterUrl: string | null;
   /** IMDb's public rating, out of 10. */
   imdbRating: number | null;
+  imdbVotes?: number | null;
   /** Episodes listed (a movie counts as 1). */
   episodeCount: number;
   rating: number | null;

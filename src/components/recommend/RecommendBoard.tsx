@@ -1,4 +1,5 @@
 "use client";
+import { ImdbSlider } from "@/components/ImdbSlider";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { api, posterSrc } from "@/lib/client/api";
@@ -147,6 +148,11 @@ export function RecommendBoard({ initial, rated }: { initial: Data; rated: numbe
       year: (a, b) => (b.year ?? 0) - (a.year ?? 0),
       episodes: (a, b) => (b.episodes ?? -1) - (a.episodes ?? -1),
     };
+    if (f.sort === "imdb") {
+      // highest (or lowest) first; a tie always goes to the title more people rated
+      const score = (r: Recommendation) => r.imdb?.rating ?? r.audience?.score ?? -1;
+      return [...list].sort((a, b) => (f.reversed ? score(a) - score(b) : score(b) - score(a)) || (b.imdb?.votes ?? 0) - (a.imdb?.votes ?? 0));
+    }
     const sorted = [...list].sort(by[f.sort]);
     return f.reversed ? sorted.reverse() : sorted;
   };
@@ -177,26 +183,7 @@ export function RecommendBoard({ initial, rated }: { initial: Data; rated: numbe
               </button>
             ))}
           </div>
-          <div className="chips min-imdb" role="group" aria-label="Minimum IMDb rating">
-            <span className="imdb-badge"><b>IMDb</b> at least</span>
-            <input
-              className="input small"
-              type="number"
-              inputMode="decimal"
-              min={0}
-              max={10}
-              step={0.1}
-              placeholder="any"
-              value={f.minImdb || ""}
-              onChange={(e) => update({ minImdb: Math.max(0, Math.min(10, Number(e.target.value) || 0)) })}
-              aria-label="Minimum IMDb rating, out of 10"
-            />
-            {[6, 7, 7.5, 8].map((n) => (
-              <button key={n} type="button" className="chip" aria-pressed={f.minImdb === n} onClick={() => update({ minImdb: f.minImdb === n ? 0 : n })}>
-                {n}+
-              </button>
-            ))}
-          </div>
+          <ImdbSlider value={f.minImdb} onChange={(n) => update({ minImdb: n })} />
           {filtering && (
             <button type="button" className="btn small ghost" onClick={() => update(DEFAULT_FILTERS)}>Reset</button>
           )}

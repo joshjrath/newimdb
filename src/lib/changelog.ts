@@ -12,6 +12,17 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2026-12-27-imdb-slider",
+    date: "2026-12-27",
+    title: "An IMDb slider everywhere, and clearer season arrows",
+    items: [
+      "Every IMDb filter is now a slider: Library, Recommended, anime Seasons and the release calendar. Slide to 7.5 and anything IMDb rates lower disappears. All the way left means any rating.",
+      "On Seasons and the release calendar, new titles often have no IMDb score yet. They stay unless you untick 'Keep … IMDb hasn't scored'. Films on your watchlist always stay.",
+      "Sorting by IMDb rating: when two titles have the same score, the one more people rated comes first (Library, lists, Recommended and Seasons).",
+      "Seasons: the season you're viewing is always the middle tab, the arrows move one season at a time, each tab says how far it is from now ('2 seasons ago', 'Next season'), and 'Back to this season' brings you home.",
+    ],
+  },
+  {
     id: "2026-12-27-seasons-progress",
     date: "2026-12-27",
     title: "Anime Seasons: IMDb progress bar, and hide sequels",

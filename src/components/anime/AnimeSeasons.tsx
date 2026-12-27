@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, posterSrc } from "@/lib/client/api";
 import { useAction } from "@/components/useAction";
+import { ImdbSlider, passesImdb } from "@/components/ImdbSlider";
 import {
   FORMAT_LABEL,
   SEASON_ICON,
@@ -39,6 +40,8 @@ const SORTS: Sort[] = ["popularity", "imdb", "mal", "anilist", "date"];
 const FMTS: Fmt[] = ["all", "tv", "movie", "other"];
 /** Your filters, kept between visits. The season is remembered relative to now (e.g. "next season"). */
 const PREFS = "as-prefs";
+/** "This season", "Last season", "Next season", "3 seasons ago", "In 2 seasons". */
+const relSeason = (d: number) => (d === 0 ? "This season" : d === -1 ? "Last season" : d === 1 ? "Next season" : d < 0 ? `${-d} seasons ago` : `In ${d} seasons`);
 const seasonIndex = (k: SeasonKey) => k.year * 4 + ["WINTER", "SPRING", "SUMMER", "FALL"].indexOf(k.season);
 type Fmt = "all" | "tv" | "movie" | "other";
 
@@ -75,12 +78,15 @@ export function AnimeSeasons() {
   const [showDropped, setShowDroppedState] = useState(false);
   // Later seasons of shows you haven't watched are rarely a place to start: hide them if you like.
   const [hideSequels, setHideSequels] = useState(false);
+  // IMDb at least…: new shows often have no IMDb score yet, so those stay unless you say otherwise.
+  const [minImdb, setMinImdb] = useState(0);
+  const [keepUnrated, setKeepUnrated] = useState(true);
   const [open, setOpen] = useState<SeasonEntry | null>(null);
   const { busy, run } = useAction();
 
   const [restored, setRestored] = useState(false);
   useEffect(() => {
-    let p: { sort?: string; fmt?: string; genre?: string; q?: string; dropped?: boolean; offset?: number; hideSequels?: boolean } = {};
+    let p: { sort?: string; fmt?: string; genre?: string; q?: string; dropped?: boolean; offset?: number; hideSequels?: boolean; minImdb?: number; keepUnrated?: boolean } = {};
     try {
       p = JSON.parse(window.localStorage.getItem(PREFS) ?? "{}") ?? {};
     } catch {}
@@ -91,6 +97,8 @@ export function AnimeSeasons() {
     if (typeof p.genre === "string") setGenre(p.genre.slice(0, 60));
     if (typeof p.q === "string") setQ(p.q.slice(0, 100));
     if (typeof p.hideSequels === "boolean") setHideSequels(p.hideSequels);
+    if (typeof p.minImdb === "number" && p.minImdb >= 0 && p.minImdb <= 10) setMinImdb(p.minImdb);
+    if (typeof p.keepUnrated === "boolean") setKeepUnrated(p.keepUnrated);
     setShowDroppedState(typeof p.dropped === "boolean" ? p.dropped : window.localStorage.getItem("as-dropped") === "1");
     const s = new URLSearchParams(window.location.search).get("season");
     const m = s && /^(winter|spring|summer|fall)-(\d{4})$/.exec(s);
@@ -104,9 +112,9 @@ export function AnimeSeasons() {
   useEffect(() => {
     if (!restored) return;
     try {
-      window.localStorage.setItem(PREFS, JSON.stringify({ sort, fmt, genre, q, dropped: showDropped, hideSequels, offset: seasonIndex(key) - seasonIndex(current) }));
+      window.localStorage.setItem(PREFS, JSON.stringify({ sort, fmt, genre, q, dropped: showDropped, hideSequels, minImdb, keepUnrated, offset: seasonIndex(key) - seasonIndex(current) }));
     } catch {}
-  }, [restored, sort, fmt, genre, q, showDropped, hideSequels, key, current]);
+  }, [restored, sort, fmt, genre, q, showDropped, hideSequels, minImdb, keepUnrated, key, current]);
 
   const param = seasonParam(key);
   const load = useCallback(
@@ -171,6 +179,7 @@ export function AnimeSeasons() {
     const list = (view?.entries ?? []).filter(
       (e) =>
         (fmt === "all" || fmtOf(e.format) === fmt) &&
+        passesImdb(e.imdbRating, minImdb, keepUnrated) &&
         (!genre || e.genres.includes(genre)) &&
         (!needle || e.title.toLowerCase().includes(needle) || (e.romaji ?? "").toLowerCase().includes(needle) || e.studios.some((s) => s.toLowerCase().includes(needle))),
     );
@@ -182,7 +191,7 @@ export function AnimeSeasons() {
       date: (a, b) => (a.startDate ?? "9999").localeCompare(b.startDate ?? "9999") || b.popularity - a.popularity,
     };
     return list.sort(by[sort]);
-  }, [view, fmt, genre, q, sort]);
+  }, [view, fmt, genre, q, sort, minImdb, keepUnrated]);
 
   const yours = filtered.filter((e) => e.state !== "new" && e.state !== "sequel_dropped" && e.state !== "dropped");
   const dropped = filtered.filter((e) => e.state === "sequel_dropped" || e.state === "dropped");
@@ -212,30 +221,40 @@ export function AnimeSeasons() {
     if (r) await load(key, true);
   };
 
-  const tabs = [shiftSeason(current, -1), current, shiftSeason(current, 1)];
-  const onTabs = tabs.some((t) => sameSeason(t, key));
+  // The season you're looking at is always the middle tab; the arrows move one season at a time.
+  const tabs = [shiftSeason(key, -1), key, shiftSeason(key, 1)];
+  const away = seasonIndex(key) - seasonIndex(current);
   const nowMs = now.getTime();
 
   return (
     <section className="as" aria-label="Anime by season">
       <div className="as-head">
-        <button type="button" className="as-arrow" aria-label="Earlier season" onClick={() => setKey(shiftSeason(key, -1))}>‹</button>
+        <button type="button" className="as-arrow" aria-label={`Back to ${seasonLabel(shiftSeason(key, -1))}`} title={`Back to ${seasonLabel(shiftSeason(key, -1))}`} onClick={() => setKey(shiftSeason(key, -1))}>
+          ‹
+        </button>
         <nav className="as-tabs" aria-label="Season">
           {tabs.map((t, i) => (
-            <button key={seasonParam(t)} type="button" aria-pressed={sameSeason(t, key)} className={`as-tab s-${t.season.toLowerCase()}`} onClick={() => setKey(t)}>
-              <small>{["Last season", "This season", "Next season"][i]}</small>
+            <button
+              key={seasonParam(t)}
+              type="button"
+              aria-pressed={i === 1}
+              className={`as-tab s-${t.season.toLowerCase()}${i !== 1 ? " side" : ""}${sameSeason(t, current) ? " now" : ""}`}
+              onClick={() => setKey(t)}
+            >
+              <small>{relSeason(seasonIndex(t) - seasonIndex(current))}</small>
               <span>{SEASON_ICON[t.season]} {seasonLabel(t)}</span>
             </button>
           ))}
-          {!onTabs && (
-            <span className={`as-tab off s-${key.season.toLowerCase()}`} aria-current="true">
-              <small>{key.year * 4 < current.year * 4 ? "Archive" : "Later"}</small>
-              <span>{SEASON_ICON[key.season]} {seasonLabel(key)}</span>
-            </span>
-          )}
         </nav>
-        <button type="button" className="as-arrow" aria-label="Later season" onClick={() => setKey(shiftSeason(key, 1))}>›</button>
+        <button type="button" className="as-arrow" aria-label={`On to ${seasonLabel(shiftSeason(key, 1))}`} title={`On to ${seasonLabel(shiftSeason(key, 1))}`} onClick={() => setKey(shiftSeason(key, 1))}>
+          ›
+        </button>
       </div>
+      {away !== 0 && (
+        <button type="button" className="as-back-now" onClick={() => setKey(current)}>
+          {away < 0 ? "→" : "←"} Back to this season ({seasonLabel(current)})
+        </button>
+      )}
 
       <div className="as-controls">
         <input type="search" className="input" placeholder="Search title or studio" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search this season" />
@@ -252,6 +271,7 @@ export function AnimeSeasons() {
         <button type="button" className="chip as-seq-toggle" aria-pressed={hideSequels} onClick={() => setHideSequels(!hideSequels)} title="Hide later seasons of shows you haven't watched. Sequels of your own shows always stay.">
           {hideSequels ? "Sequels hidden" : "Hide sequels"}
         </button>
+        <ImdbSlider value={minImdb} onChange={setMinImdb} unrated={keepUnrated} onUnrated={setKeepUnrated} unratedLabel="Keep shows IMDb hasn't scored" />
         <label className="as-sort">
           Sort
           <select className="input" value={sort} onChange={(e) => setSort(e.target.value as Sort)}>

@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { ImdbSlider, passesImdb } from "@/components/ImdbSlider";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, posterSrc } from "@/lib/client/api";
 import { useAction } from "../useAction";
@@ -202,6 +203,21 @@ function Timeline({
   const [onlyMine, setOnlyMine] = useState(false);
   const [everything, setEverything] = useState(false);
   const [minHype, setMinHype] = useState(0);
+  const [minImdb, setMinImdbState] = useState(0);
+  const [keepUnrated, setKeepUnratedState] = useState(true);
+  useEffect(() => {
+    const n = Number(window.localStorage.getItem("cal-imdb"));
+    if (n > 0 && n <= 10) setMinImdbState(n);
+    setKeepUnratedState(window.localStorage.getItem("cal-imdb-unrated") !== "0");
+  }, []);
+  const setMinImdb = (n: number) => {
+    setMinImdbState(n);
+    window.localStorage.setItem("cal-imdb", String(n));
+  };
+  const setKeepUnrated = (v: boolean) => {
+    setKeepUnratedState(v);
+    window.localStorage.setItem("cal-imdb-unrated", v ? "1" : "0");
+  };
   const [view, setViewState] = useState<"line" | "grid">("line");
   useEffect(() => setViewState(stored("cal-view", "line", ["line", "grid"])), []);
   const setView = (v: "line" | "grid") => {
@@ -219,6 +235,7 @@ function Timeline({
       if (onlyMine && !mine?.wanted) continue;
       if (!everything && !mine && (!m.posterUrl || (m.hype ?? 0) < 2.5)) continue;
       if (minHype && (m.hype ?? 0) < minHype && !mine?.wanted) continue;
+      if (!passesImdb(m.imdbRating, minImdb, keepUnrated) && !mine?.wanted) continue;
       if (genre && !m.genres.includes(genre)) continue;
       if (ql && !m.title.toLowerCase().includes(ql) && !(m.originalTitle ?? "").toLowerCase().includes(ql)) continue;
       const inRange = (d: string | null): d is string => Boolean(d && d >= data.from && d <= data.to);
@@ -226,7 +243,7 @@ function Timeline({
       if (show !== "cinema" && inRange(m.digital)) out.push({ key: `${m.tmdbId}d`, date: m.digital, kind: "digital", movie: m });
     }
     return out.sort((a, b) => a.date.localeCompare(b.date) || Number(Boolean(data.mine[b.movie.tmdbId]?.wanted)) - Number(Boolean(data.mine[a.movie.tmdbId]?.wanted)) || (b.movie.hype ?? 0) - (a.movie.hype ?? 0));
-  }, [data, q, genre, onlyMine, show, everything, minHype]);
+  }, [data, q, genre, onlyMine, show, everything, minHype, minImdb, keepUnrated]);
 
   // The most hyped films in this window (one card per film).
   const top = useMemo(() => {
@@ -282,6 +299,7 @@ function Timeline({
             <option value={7}>🔥 7+ Big</option>
             <option value={8.5}>🔥 8.5+ Events only</option>
           </select>
+          <ImdbSlider value={minImdb} onChange={setMinImdb} unrated={keepUnrated} onUnrated={setKeepUnrated} unratedLabel="Keep films IMDb hasn't scored" />
           <label className="check small-check"><input type="checkbox" checked={onlyMine} onChange={(e) => setOnlyMine(e.target.checked)} /> Only my watchlist</label>
           <label className="check small-check"><input type="checkbox" checked={everything} onChange={(e) => setEverything(e.target.checked)} /> Include small releases</label>
         </div>
