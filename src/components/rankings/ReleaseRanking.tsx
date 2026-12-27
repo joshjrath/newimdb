@@ -30,6 +30,8 @@ export function ReleaseRanking({ initial, month: month0 }: { initial: Ranking; m
   const [data, setData] = useState(initial);
   const [month, setMonthState] = useState<number | null>(month0);
   const [look, setLook] = useState<Look>("list");
+  // Just one rating (e.g. only your 5-star movies), still numbered by their place overall
+  const [stars, setStars] = useState<number | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => setData(initial), [initial]);
   useEffect(() => {
@@ -42,6 +44,7 @@ export function ReleaseRanking({ initial, month: month0 }: { initial: Ranking; m
   };
   const setMonth = (m: number | null) => {
     setMonthState(m);
+    if (stars != null && !ranked.some((i) => i.rating === stars && (!m || i.month === m))) setStars(null);
     const u = new URL(window.location.href);
     if (m) u.searchParams.set("month", String(m));
     else u.searchParams.delete("month");
@@ -54,7 +57,14 @@ export function ReleaseRanking({ initial, month: month0 }: { initial: Ranking; m
     for (const i of ranked) if (i.month) c[i.month - 1]++;
     return c;
   }, [ranked]);
-  const shown = month ? ranked.filter((i) => i.month === month) : ranked;
+  const inMonth = month ? ranked.filter((i) => i.month === month) : ranked;
+  const starCounts = useMemo(() => {
+    const c = new Map<number, number>();
+    for (const i of inMonth) c.set(i.rating!, (c.get(i.rating!) ?? 0) + 1);
+    return [...c].sort((a, b) => b[0] - a[0]);
+  }, [inMonth]);
+  const shown = stars != null ? inMonth.filter((i) => i.rating === stars) : inMonth;
+  const placeOf = new Map(inMonth.map((i, n) => [i.id, n + 1]));
   const shownUnrated = month ? unrated.filter((i) => i.month === month) : unrated;
   const undated = month ? 0 : ranked.filter((i) => !i.month).length;
 
@@ -112,6 +122,16 @@ export function ReleaseRanking({ initial, month: month0 }: { initial: Ranking; m
             </button>
           ))}
         </div>
+        {starCounts.length > 1 && (
+          <span className="rr-stars-filter" role="group" aria-label="Only this rating">
+            <button type="button" aria-pressed={stars == null} onClick={() => setStars(null)}>All</button>
+            {starCounts.map(([r, n]) => (
+              <button key={r} type="button" aria-pressed={stars === r} onClick={() => setStars(stars === r ? null : r)} aria-label={`Only ${r}-star movies (${n})`}>
+                <span className="rr-stars-glyph">{starText(r)}</span> <small>{n}</small>
+              </button>
+            ))}
+          </span>
+        )}
         <span className="mini-seg" role="group" aria-label="Look">
           <button type="button" aria-pressed={look === "list"} onClick={() => pickLook("list")}>☰ List</button>
           <button type="button" aria-pressed={look === "posters"} onClick={() => pickLook("posters")}>▦ Posters</button>
@@ -120,7 +140,7 @@ export function ReleaseRanking({ initial, month: month0 }: { initial: Ranking; m
 
       <header className="rr-head">
         <h2>
-          Best of {scope}
+          {stars != null ? `Your ${starText(stars)} from ${scope}` : `Best of ${scope}`}
           <span className="hint">
             {shown.length ? `${shown.length} ${shown.length === 1 ? "movie" : "movies"} released ${month ? "that month" : "that year"}, by your rating` : ""}
             {undated > 0 ? ` · ${undated} with only a year, so they're in the whole year only` : ""}
@@ -140,16 +160,16 @@ export function ReleaseRanking({ initial, month: month0 }: { initial: Ranking; m
       ) : look === "list" ? (
         <ol className="rr-list">
           {shown.map((it, i) => (
-            <Row key={it.id} it={it} place={i + 1} tied={ties.has(it.id)} up={tiedWith(i, -1) ? () => move(i, -1) : null} down={tiedWith(i, 1) ? () => move(i, 1) : null} />
+            <Row key={it.id} it={it} place={placeOf.get(it.id) ?? i + 1} tied={ties.has(it.id)} up={tiedWith(i, -1) ? () => move(i, -1) : null} down={tiedWith(i, 1) ? () => move(i, 1) : null} />
           ))}
         </ol>
       ) : (
         <ol className="rr-grid">
           {shown.map((it, i) => (
-            <li key={it.id} className={i < 3 ? `top top-${i + 1}` : undefined}>
+            <li key={it.id} className={(placeOf.get(it.id) ?? i + 1) <= 3 ? `top top-${placeOf.get(it.id) ?? i + 1}` : undefined}>
               <Link href={mediaHref(it)} className="rr-grid-poster" title={it.title}>
                 <Poster url={it.posterUrl} title={it.title} />
-                <span className="rr-grid-n">{i + 1}</span>
+                <span className="rr-grid-n">{placeOf.get(it.id) ?? i + 1}</span>
               </Link>
               <span className="rr-grid-stars" aria-label={`${it.rating} stars`}>{starText(it.rating!)}</span>
             </li>
@@ -157,7 +177,7 @@ export function ReleaseRanking({ initial, month: month0 }: { initial: Ranking; m
         </ol>
       )}
 
-      {shownUnrated.length > 0 && (
+      {shownUnrated.length > 0 && stars == null && (
         <section className="rr-unrated">
           <h3>Seen, not rated yet <span className="hint">Rate them to rank them</span></h3>
           <div className="rr-unrated-list">

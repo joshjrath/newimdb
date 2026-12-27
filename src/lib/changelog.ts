@@ -20,6 +20,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       "Pick a month to see that month's ranking. Movies you've seen but not rated wait underneath until you rate them.",
       "Movies tied on a rating get ▲▼ so you can put them in your order. Your order is kept, but a new rating still moves a movie.",
       "Two looks: a numbered list, or a Letterboxd-style poster grid with stars.",
+      "Star filter: tap ★★★★★ (or any rating you've given) to see just those movies, still numbered by where they rank overall.",
     ],
   },
   {
