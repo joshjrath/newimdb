@@ -12,6 +12,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2026-12-27-drag-fill-ratings",
+    date: "2026-12-27",
+    title: "Drag a rating across episodes",
+    items: [
+      "In the episode grid, press on an episode you've rated and drag across others: they all get the same rating, like a spreadsheet's fill handle. On a phone, hold the episode for a moment, then drag.",
+      "It fills the run of episodes between where you started and where you let go (episodes not out yet are skipped), and an Undo button puts the old ratings back.",
+      "A plain click still opens the episode as before.",
+    ],
+  },
+  {
     id: "2026-12-27-release-rankings",
     date: "2026-12-27",
     title: "Rankings by release year (and month)",

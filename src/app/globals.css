@@ -2088,3 +2088,10 @@ dialog.want-sheet { padding: 0; width: min(620px, calc(100vw - 20px)); max-heigh
 .rr-where button[aria-pressed="true"] { background: var(--sunk); color: var(--ink); }
 .rr-where button:disabled { opacity: .35; cursor: default; }
 .rr-where-tag { font: 700 12px/1 var(--ui); padding: 5px 9px; border-radius: 999px; background: var(--card); color: var(--ink2); letter-spacing: 0; }
+/* drag to fill a rating */
+body.filling, body.filling * { user-select: none; -webkit-user-select: none; cursor: copy !important; }
+.cell { -webkit-touch-callout: none; }
+.cell.fill-src { outline: 2px solid #fff; outline-offset: 1px; z-index: 2; position: relative; }
+.cell.fill-hit { outline: 2px dashed #fff; outline-offset: -2px; filter: brightness(1.25); }
+.toast button.toast-action { opacity: 1; font: 800 13px/1 var(--ui); padding: 6px 10px; border-radius: 8px; background: rgba(255, 255, 255, .14); text-decoration: none; }
+.toast button.toast-action:hover { background: rgba(255, 255, 255, .24); }

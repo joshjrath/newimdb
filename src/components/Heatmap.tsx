@@ -189,12 +189,12 @@ export function Heatmap({ mediaId, initial, initialSegment, onSegments, ignoreFi
     }
   };
 
-  const bulkIds = async (ids: number[], action: BulkAssessAction, rating: number | undefined, label: string) => {
+  const bulkIds = async (ids: number[], action: BulkAssessAction, rating: number | undefined, label: string, undo?: () => void) => {
     if (!ids.length) return;
     try {
       const r = await api<{ segments: SegmentView[] }>(`/api/media/${mediaId}/episodes/bulk`, { body: { episodeIds: ids, action, rating } });
       setSegments(r.segments);
-      toast.push("ok", label);
+      toast.push("ok", label, undo ? { label: "Undo", run: undo } : undefined);
     } catch (e) {
       toast.push("error", `Not saved: ${(e as Error).message}`);
     }
@@ -207,6 +207,106 @@ export function Heatmap({ mediaId, initial, initialSegment, onSegments, ignoreFi
     const ids = flat.slice(0, i + 1).filter((f) => f.ep.state === "unwatched").map((f) => f.ep.id);
     bulkIds(ids, "watched", undefined, ids.length ? `Marked ${ids.length} episode${ids.length === 1 ? "" : "s"} watched.` : "Already watched.");
   };
+
+  /*
+   * Drag to fill: press on a rated episode and drag across others to give them the same rating,
+   * like a spreadsheet's fill handle. With a mouse it starts once you move; on a touch screen,
+   * hold for a moment first (so scrolling still works). It covers the run of episodes, in watch
+   * order, between where you started and where you are; episodes not out yet are left alone.
+   */
+  const fill = useRef<{ from: number; rating: number; x: number; y: number; on: boolean; hits: number[]; timer: ReturnType<typeof setTimeout> | null; touch: boolean } | null>(null);
+  const suppressClick = useRef(false);
+  const paint = (ids: number[]) => {
+    document.querySelectorAll(".cell.fill-hit, .cell.fill-src").forEach((el) => el.classList.remove("fill-hit", "fill-src"));
+    const f = fill.current;
+    if (!f) return;
+    document.getElementById(`ep-${f.from}`)?.classList.add("fill-src");
+    for (const id of ids) document.getElementById(`ep-${id}`)?.classList.add("fill-hit");
+  };
+  const fillTo = (epId: number) => {
+    const f = fill.current;
+    if (!f) return;
+    const [i, j] = [indexOf.get(f.from) ?? 0, indexOf.get(epId) ?? 0].sort((a, b) => a - b);
+    f.hits = flat
+      .slice(i, j + 1)
+      .filter((x) => x.ep.id !== f.from && !isUnaired(x.ep) && document.getElementById(`ep-${x.ep.id}`))
+      .map((x) => x.ep.id);
+    paint(f.hits);
+  };
+  const endFill = (commit: boolean) => {
+    const f = fill.current;
+    if (!f) return;
+    if (f.timer) clearTimeout(f.timer);
+    fill.current = null;
+    paint([]);
+    document.body.classList.remove("filling");
+    if (!f.on) return;
+    suppressClick.current = true;
+    setTimeout(() => (suppressClick.current = false), 50);
+    const ids = f.hits.filter((id) => flat[indexOf.get(id) ?? -1]?.ep.rating !== f.rating);
+    if (!commit || !ids.length) return;
+    // what they were before, so Undo puts each one back
+    const before = ids.map((id) => flat[indexOf.get(id) ?? -1]?.ep).filter((ep): ep is EpisodeView => Boolean(ep));
+    const undo = () => {
+      for (const ep of before) {
+        const now = flat.find((x) => x.ep.id === ep.id)?.ep ?? ep;
+        void save({ ...now, rating: f.rating, state: "watched" }, { rating: ep.rating, state: ep.state });
+      }
+    };
+    bulkIds(ids, "rate", f.rating, `Gave ${ids.length} more episode${ids.length === 1 ? "" : "s"} ★ ${formatScore(f.rating)}.`, undo);
+  };
+  const startFill = () => {
+    const f = fill.current;
+    if (!f || f.on) return;
+    f.on = true;
+    document.body.classList.add("filling");
+    setOpen(null);
+    paint([]);
+  };
+  const onFillDown = (e: React.PointerEvent) => {
+    if (e.button !== 0 || e.shiftKey || e.metaKey || e.ctrlKey) return;
+    const el = (e.target as HTMLElement).closest<HTMLElement>(".cell[data-ep]");
+    const id = Number(el?.dataset.ep);
+    const f0 = id ? flat[indexOf.get(id) ?? -1] : undefined;
+    if (!f0 || f0.ep.rating == null) return;
+    const touch = e.pointerType === "touch";
+    fill.current = { from: id, rating: f0.ep.rating, x: e.clientX, y: e.clientY, on: false, hits: [], timer: null, touch };
+    if (touch) fill.current.timer = setTimeout(() => {
+      startFill();
+      navigator.vibrate?.(15);
+    }, 380);
+  };
+  useEffect(() => {
+    const move = (e: PointerEvent) => {
+      const f = fill.current;
+      if (!f) return;
+      const far = Math.hypot(e.clientX - f.x, e.clientY - f.y) > 6;
+      if (!f.on) {
+        if (!far) return;
+        if (f.touch) return endFill(false); // moved before the hold: it's a scroll
+        startFill();
+      }
+      const id = Number((document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null)?.closest<HTMLElement>(".cell[data-ep]")?.dataset.ep);
+      if (id) fillTo(id);
+    };
+    const up = () => endFill(true);
+    const cancel = () => endFill(false);
+    // while filling on a touch screen, the finger paints instead of scrolling the page
+    const touchMove = (e: TouchEvent) => fill.current?.on && e.preventDefault();
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && endFill(false);
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", cancel);
+    window.addEventListener("touchmove", touchMove, { passive: false });
+    window.addEventListener("keydown", esc);
+    return () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", cancel);
+      window.removeEventListener("touchmove", touchMove);
+      window.removeEventListener("keydown", esc);
+    };
+  });
 
   /** The episodes an action applies to: the selection when the focused cell is in it, else just that cell. */
   const targetsFor = (epId: number): number[] => (selection.has(epId) && selection.size > 1 ? [...selection] : [epId]);
@@ -329,6 +429,7 @@ export function Heatmap({ mediaId, initial, initialSegment, onSegments, ignoreFi
 
   const onOpen = useCallback<OnOpen>(
     (seg, ep, el, ev) => {
+      if (suppressClick.current) return;
       setFocusId(ep.id);
       if (ev.shiftKey && anchor.current != null) {
         selectRange(anchor.current, ep.id);
@@ -479,7 +580,7 @@ export function Heatmap({ mediaId, initial, initialSegment, onSegments, ignoreFi
 
       <p className="hint keys-hint">
         Click an episode, or use the arrow keys, then type a rating: <kbd>4</kbd> = 4, <kbd>4</kbd><kbd>5</kbd> = 4.5. It saves and moves to the next one.{" "}
-        <kbd>W</kbd> watched · <kbd>S</kbd> skip · <kbd>F</kbd> filler · <kbd>*</kbd> favourite · <kbd>U</kbd> watched up to here{withName ? <> · <kbd>O</kbd> {def === "together" ? "on your own" : `with ${withName}`}</> : null} · <kbd>⌫</kbd> clear. Shift-click to select a run of episodes.
+        <kbd>W</kbd> watched · <kbd>S</kbd> skip · <kbd>F</kbd> filler · <kbd>*</kbd> favourite · <kbd>U</kbd> watched up to here{withName ? <> · <kbd>O</kbd> {def === "together" ? "on your own" : `with ${withName}`}</> : null} · <kbd>⌫</kbd> clear. Shift-click to select a run of episodes. Drag a rated episode across others to give them the same rating (on a phone, hold it first).
       </p>
 
       {selection.size > 1 && (
@@ -502,11 +603,11 @@ export function Heatmap({ mediaId, initial, initialSegment, onSegments, ignoreFi
         <p className="notice">{solo ? (solo === "alone" ? `Nothing left to watch on your own.` : `Nothing left to watch with ${withName}.`) : onlyLeft ? (progress.remaining > 0 ? "Nothing left with these filters." : "All caught up: nothing left to watch that's out.") : "No episodes to show."}</p>
       )}
       {current ? (
-        <div onKeyDown={onCellKey}>
+        <div onKeyDown={onCellKey} onPointerDown={onFillDown} onContextMenu={(e) => fill.current?.touch && e.preventDefault()}>
           <SeasonList seg={current} cell={cell} ignoreFiller={ignoreFiller} visible={visible} withName={withName} def={def} onBulk={(action, rating) => bulk(current, action, rating)} />
         </div>
       ) : (
-        <div className="heatmap-wrap" onKeyDown={onCellKey} aria-label="Episode ratings grid. Scroll sideways for more episodes.">
+        <div className="heatmap-wrap" onKeyDown={onCellKey} onPointerDown={onFillDown} onContextMenu={(e) => fill.current?.touch && e.preventDefault()} aria-label="Episode ratings grid. Scroll sideways for more episodes.">
           <table className="heatmap">
             <thead>
               <tr>
