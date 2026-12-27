@@ -264,3 +264,154 @@ export async function anilistDetails(id: string): Promise<ProviderDetails> {
     warnings: ["AniList doesn't provide episode titles; counts only."],
   };
 }
+
+/* ---------------- Seasons (AniList chart + MyAnimeList scores) ---------------- */
+
+export type AnimeSeasonName = "WINTER" | "SPRING" | "SUMMER" | "FALL";
+
+export interface AniRelation {
+  type: string; // PREQUEL, SEQUEL, PARENT, SIDE_STORY…
+  id: number;
+  idMal: number | null;
+  format: string | null;
+  title: string;
+}
+
+export interface SeasonAnime {
+  id: number;
+  idMal: number | null;
+  title: string;
+  romaji: string | null;
+  native: string | null;
+  coverUrl: string | null;
+  color: string | null;
+  bannerUrl: string | null;
+  format: string | null;
+  episodes: number | null;
+  duration: number | null;
+  status: string | null; // RELEASING, NOT_YET_RELEASED, FINISHED…
+  startDate: string | null;
+  endDate: string | null;
+  averageScore: number | null;
+  popularity: number;
+  favourites: number;
+  genres: string[];
+  studios: string[];
+  source: string | null;
+  description: string | null;
+  nextEpisode: { episode: number; airingAt: string } | null;
+  relations: AniRelation[];
+  siteUrl: string | null;
+}
+
+const SEASON_FIELDS = `id idMal title { romaji english native } coverImage { extraLarge large color } bannerImage format episodes duration status
+  startDate { year month day } endDate { year month day } averageScore popularity favourites genres source isAdult siteUrl
+  studios(isMain: true) { nodes { name } } description(asHtml: false) nextAiringEpisode { episode airingAt }
+  relations { edges { relationType node { id idMal type format title { romaji english } } } }`;
+
+type AniSeasonRaw = {
+  id: number;
+  idMal: number | null;
+  title: { romaji: string | null; english: string | null; native: string | null };
+  coverImage: { extraLarge: string | null; large: string | null; color: string | null };
+  bannerImage: string | null;
+  format: string | null;
+  episodes: number | null;
+  duration: number | null;
+  status: string | null;
+  startDate: { year: number | null; month: number | null; day: number | null };
+  endDate: { year: number | null; month: number | null; day: number | null };
+  averageScore: number | null;
+  popularity: number | null;
+  favourites: number | null;
+  genres: string[];
+  source: string | null;
+  isAdult: boolean;
+  siteUrl: string | null;
+  studios: { nodes: { name: string }[] } | null;
+  description: string | null;
+  nextAiringEpisode: { episode: number; airingAt: number } | null;
+  relations: { edges: { relationType: string; node: { id: number; idMal: number | null; type: string; format: string | null; title: { romaji: string | null; english: string | null } } }[] } | null;
+};
+
+const fuzzy = (d: { year: number | null; month: number | null; day: number | null }) =>
+  d.year ? `${d.year}-${String(d.month ?? 1).padStart(2, "0")}-${String(d.day ?? 1).padStart(2, "0")}` : null;
+
+function mapSeason(m: AniSeasonRaw): SeasonAnime {
+  return {
+    id: m.id,
+    idMal: m.idMal,
+    title: m.title.english || m.title.romaji || "Untitled",
+    romaji: m.title.romaji,
+    native: m.title.native,
+    coverUrl: m.coverImage.extraLarge ?? m.coverImage.large,
+    color: m.coverImage.color,
+    bannerUrl: m.bannerImage,
+    format: m.format,
+    episodes: m.episodes,
+    duration: m.duration,
+    status: m.status,
+    startDate: fuzzy(m.startDate),
+    endDate: fuzzy(m.endDate),
+    averageScore: m.averageScore,
+    popularity: m.popularity ?? 0,
+    favourites: m.favourites ?? 0,
+    genres: m.genres,
+    studios: m.studios?.nodes.map((s) => s.name) ?? [],
+    source: m.source,
+    description: htmlToTextOrNull(m.description),
+    nextEpisode: m.nextAiringEpisode ? { episode: m.nextAiringEpisode.episode, airingAt: new Date(m.nextAiringEpisode.airingAt * 1000).toISOString() } : null,
+    relations: (m.relations?.edges ?? [])
+      .filter((e) => e.node.type === "ANIME")
+      .map((e) => ({ type: e.relationType, id: e.node.id, idMal: e.node.idMal, format: e.node.format, title: e.node.title.english || e.node.title.romaji || "" })),
+    siteUrl: m.siteUrl,
+  };
+}
+
+/** Every anime in one season (AniList's seasonal chart), most popular first. */
+export async function anilistSeason(season: AnimeSeasonName, year: number, maxPages = 6): Promise<SeasonAnime[]> {
+  const out: SeasonAnime[] = [];
+  for (let page = 1; page <= maxPages; page++) {
+    const r = await anilist<{ Page: { pageInfo: { hasNextPage: boolean }; media: AniSeasonRaw[] } }>(
+      `query ($season: MediaSeason, $year: Int, $page: Int) { Page(page: $page, perPage: 50) { pageInfo { hasNextPage }
+        media(season: $season, seasonYear: $year, type: ANIME, sort: POPULARITY_DESC, isAdult: false) { ${SEASON_FIELDS} } } }`,
+      { season, year, page },
+    );
+    out.push(...r.Page.media.filter((m) => !m.isAdult).map(mapSeason));
+    if (!r.Page.pageInfo.hasNextPage) break;
+  }
+  return out;
+}
+
+/** Relations for a batch of AniList ids (to walk back through earlier cours). */
+export async function anilistRelations(ids: number[]): Promise<Map<number, { idMal: number | null; relations: AniRelation[] }>> {
+  const out = new Map<number, { idMal: number | null; relations: AniRelation[] }>();
+  for (let i = 0; i < ids.length; i += 50) {
+    const r = await anilist<{ Page: { media: AniSeasonRaw[] } }>(
+      `query ($ids: [Int]) { Page(perPage: 50) { media(id_in: $ids, type: ANIME) { id idMal title { romaji english native } coverImage { large extraLarge color } isAdult
+        relations { edges { relationType node { id idMal type format title { romaji english } } } } } } }`,
+      { ids: ids.slice(i, i + 50) },
+    );
+    for (const m of r.Page.media)
+      out.set(m.id, {
+        idMal: m.idMal,
+        relations: (m.relations?.edges ?? []).filter((e) => e.node.type === "ANIME").map((e) => ({ type: e.relationType, id: e.node.id, idMal: e.node.idMal, format: e.node.format, title: e.node.title.english || e.node.title.romaji || "" })),
+      });
+  }
+  return out;
+}
+
+/** MyAnimeList scores and member counts for a season (Jikan), by MAL id. */
+export async function jikanSeasonScores(season: AnimeSeasonName, year: number, maxPages = 8): Promise<Map<number, { score: number | null; members: number; scoredBy: number | null }>> {
+  const out = new Map<number, { score: number | null; members: number; scoredBy: number | null }>();
+  for (let page = 1; page <= maxPages; page++) {
+    const r = await fetchJson<{ data: { mal_id: number; score: number | null; scored_by: number | null; members: number | null }[]; pagination: { has_next_page: boolean } }>(
+      "jikan",
+      `${JIKAN}/seasons/${year}/${season.toLowerCase()}?page=${page}&sfw=true`,
+    );
+    for (const a of r.data) out.set(a.mal_id, { score: a.score, members: a.members ?? 0, scoredBy: a.scored_by });
+    if (!r.pagination.has_next_page) break;
+    await sleep(450); // Jikan allows ~3 requests/second
+  }
+  return out;
+}

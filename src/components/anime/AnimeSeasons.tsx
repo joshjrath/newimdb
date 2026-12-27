@@ -1,0 +1,394 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { api, posterSrc } from "@/lib/client/api";
+import { useAction } from "@/components/useAction";
+import {
+  FORMAT_LABEL,
+  SEASON_ICON,
+  sameSeason,
+  seasonFor,
+  seasonLabel,
+  seasonParam,
+  shiftSeason,
+  type SeasonEntry,
+  type SeasonKey,
+  type SeasonState,
+  type SeasonView,
+} from "@/lib/domain/animeSeasons";
+
+/**
+ * Anime by season: the previous, current and next season's chart, matched against your
+ * list cour by cour. Your own shows come first (keep watching, a new cour of something you
+ * finished…); everything else is a pick you can add in one click.
+ */
+
+const STATE: Record<SeasonState, { label: string; tone: string }> = {
+  continue: { label: "Watching", tone: "go" },
+  seen: { label: "Seen", tone: "done" },
+  planned: { label: "On your list", tone: "plan" },
+  dropped: { label: "Dropped", tone: "drop" },
+  sequel: { label: "New cour", tone: "seq" },
+  sequel_dropped: { label: "You dropped this", tone: "drop" },
+  new: { label: "", tone: "" },
+};
+
+type Sort = "popularity" | "mal" | "anilist" | "date";
+type Fmt = "all" | "tv" | "movie" | "other";
+
+function stored<T extends string>(key: string, fallback: T, allowed: readonly T[]): T {
+  if (typeof window === "undefined") return fallback;
+  const v = window.localStorage.getItem(key) as T | null;
+  return v && allowed.includes(v) ? v : fallback;
+}
+
+const fmtOf = (f: string | null): Fmt => (f === "TV" || f === "TV_SHORT" ? "tv" : f === "MOVIE" ? "movie" : "other");
+
+function airing(e: SeasonEntry, now: number): string | null {
+  if (e.nextEpisode) {
+    const ms = Date.parse(e.nextEpisode.airingAt) - now;
+    const d = Math.floor(ms / 86_400_000);
+    const h = Math.floor(ms / 3_600_000);
+    return `Ep ${e.nextEpisode.episode} ${d >= 1 ? `in ${d}d` : h >= 1 ? `in ${h}h` : "soon"}`;
+  }
+  if (e.status === "NOT_YET_RELEASED") return e.startDate ? `Starts ${new Date(e.startDate + "T00:00:00Z").toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: "UTC" })}` : "Date TBA";
+  if (e.status === "FINISHED") return "Finished";
+  return null;
+}
+
+export function AnimeSeasons() {
+  const now = useMemo(() => new Date(), []);
+  const current = useMemo(() => seasonFor(now), [now]);
+  const [key, setKey] = useState<SeasonKey>(current);
+  const [cache, setCache] = useState<Record<string, SeasonView>>({});
+  const [loading, setLoading] = useState(false);
+  const [sort, setSortState] = useState<Sort>("popularity");
+  const [fmt, setFmt] = useState<Fmt>("all");
+  const [genre, setGenre] = useState("");
+  const [q, setQ] = useState("");
+  const [showDropped, setShowDroppedState] = useState(false);
+  const [open, setOpen] = useState<SeasonEntry | null>(null);
+  const { busy, run } = useAction();
+
+  useEffect(() => {
+    setSortState(stored<Sort>("as-sort", "popularity", ["popularity", "mal", "anilist", "date"]));
+    setShowDroppedState(window.localStorage.getItem("as-dropped") === "1");
+    const s = new URLSearchParams(window.location.search).get("season");
+    const m = s && /^(winter|spring|summer|fall)-(\d{4})$/.exec(s);
+    if (m) setKey({ season: m[1].toUpperCase() as SeasonKey["season"], year: Number(m[2]) });
+  }, []);
+  const setSort = (s: Sort) => {
+    setSortState(s);
+    window.localStorage.setItem("as-sort", s);
+  };
+  const setShowDropped = (v: boolean) => {
+    setShowDroppedState(v);
+    window.localStorage.setItem("as-dropped", v ? "1" : "0");
+  };
+
+  const param = seasonParam(key);
+  const load = useCallback(
+    async (k: SeasonKey, force = false) => {
+      const p = seasonParam(k);
+      if (cache[p] && !force) return;
+      setLoading(true);
+      try {
+        const v = await api<SeasonView>(`/api/anime/seasons?season=${p}`);
+        setCache((c) => ({ ...c, [p]: v }));
+      } catch (e) {
+        setCache((c) => ({ ...c, [p]: { key: k, label: seasonLabel(k), fetchedAt: null, entries: [], error: (e as Error).message } }));
+      } finally {
+        setLoading(false);
+      }
+    },
+    [cache],
+  );
+  useEffect(() => {
+    void load(key);
+    const u = new URL(window.location.href);
+    u.searchParams.set("season", param);
+    window.history.replaceState(null, "", u);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [param]);
+
+  const view = cache[param];
+  const genres = useMemo(() => {
+    const c = new Map<string, number>();
+    for (const e of view?.entries ?? []) for (const g of e.genres) c.set(g, (c.get(g) ?? 0) + 1);
+    return [...c].sort((a, b) => b[1] - a[1]).map(([g]) => g);
+  }, [view]);
+
+  const filtered = useMemo(() => {
+    const needle = q.trim().toLowerCase();
+    const list = (view?.entries ?? []).filter(
+      (e) =>
+        (fmt === "all" || fmtOf(e.format) === fmt) &&
+        (!genre || e.genres.includes(genre)) &&
+        (!needle || e.title.toLowerCase().includes(needle) || (e.romaji ?? "").toLowerCase().includes(needle) || e.studios.some((s) => s.toLowerCase().includes(needle))),
+    );
+    const by: Record<Sort, (a: SeasonEntry, b: SeasonEntry) => number> = {
+      popularity: (a, b) => b.popularity - a.popularity,
+      mal: (a, b) => (b.malScore ?? -1) - (a.malScore ?? -1) || b.popularity - a.popularity,
+      anilist: (a, b) => (b.averageScore ?? -1) - (a.averageScore ?? -1) || b.popularity - a.popularity,
+      date: (a, b) => (a.startDate ?? "9999").localeCompare(b.startDate ?? "9999") || b.popularity - a.popularity,
+    };
+    return list.sort(by[sort]);
+  }, [view, fmt, genre, q, sort]);
+
+  const yours = filtered.filter((e) => e.state !== "new" && e.state !== "sequel_dropped" && e.state !== "dropped");
+  const dropped = filtered.filter((e) => e.state === "sequel_dropped" || e.state === "dropped");
+  const fresh = filtered.filter((e) => e.state === "new");
+
+  const add = async (e: SeasonEntry, into?: number) => {
+    const r = await run(
+      () =>
+        api<{ mediaId: number; href: string; folded: boolean }>("/api/anime/seasons/add", {
+          body: {
+            anilistId: e.id,
+            malId: e.idMal,
+            title: e.title,
+            coverUrl: e.coverUrl,
+            description: e.description,
+            genres: e.genres,
+            startDate: e.startDate,
+            episodes: e.episodes,
+            format: e.format,
+            intoMediaId: into ?? null,
+          },
+        }),
+      { ok: (r) => (r.folded ? `Added ${e.courLabel ?? "the new cour"} to ${e.mine?.title}` : `Added ${e.title} to Plan to watch`) },
+    );
+    if (r) await load(key, true);
+  };
+
+  const tabs = [shiftSeason(current, -1), current, shiftSeason(current, 1)];
+  const onTabs = tabs.some((t) => sameSeason(t, key));
+  const nowMs = now.getTime();
+
+  return (
+    <section className="as" aria-label="Anime by season">
+      <div className="as-head">
+        <button type="button" className="as-arrow" aria-label="Earlier season" onClick={() => setKey(shiftSeason(key, -1))}>‹</button>
+        <nav className="as-tabs" aria-label="Season">
+          {tabs.map((t, i) => (
+            <button key={seasonParam(t)} type="button" aria-pressed={sameSeason(t, key)} className={`as-tab s-${t.season.toLowerCase()}`} onClick={() => setKey(t)}>
+              <small>{["Last season", "This season", "Next season"][i]}</small>
+              <span>{SEASON_ICON[t.season]} {seasonLabel(t)}</span>
+            </button>
+          ))}
+          {!onTabs && (
+            <span className={`as-tab off s-${key.season.toLowerCase()}`} aria-current="true">
+              <small>{key.year * 4 < current.year * 4 ? "Archive" : "Later"}</small>
+              <span>{SEASON_ICON[key.season]} {seasonLabel(key)}</span>
+            </span>
+          )}
+        </nav>
+        <button type="button" className="as-arrow" aria-label="Later season" onClick={() => setKey(shiftSeason(key, 1))}>›</button>
+      </div>
+
+      <div className="as-controls">
+        <input type="search" className="input" placeholder="Search title or studio" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search this season" />
+        <span className="mini-seg" role="group" aria-label="Format">
+          {(["all", "tv", "movie", "other"] as Fmt[]).map((f) => (
+            <button key={f} type="button" aria-pressed={fmt === f} onClick={() => setFmt(f)}>{{ all: "All", tv: "TV", movie: "Movies", other: "ONA · OVA" }[f]}</button>
+          ))}
+        </span>
+        <select className="input" value={genre} onChange={(e) => setGenre(e.target.value)} aria-label="Genre">
+          <option value="">All genres</option>
+          {genres.map((g) => <option key={g}>{g}</option>)}
+        </select>
+        <label className="as-sort">
+          Sort
+          <select className="input" value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
+            <option value="popularity">Most popular</option>
+            <option value="mal">MAL score</option>
+            <option value="anilist">AniList score</option>
+            <option value="date">Start date</option>
+          </select>
+        </label>
+      </div>
+
+      {!view && loading && <div className="as-grid">{Array.from({ length: 8 }, (_, i) => <div key={i} className="as-card skel" />)}</div>}
+      {view?.error && <p className="as-error">{view.error}</p>}
+      {view && !view.error && view.entries.length === 0 && <p className="empty-state">Nothing listed for {view.label} yet.</p>}
+
+      {yours.length > 0 && (
+        <div className="as-group">
+          <h2>Your shows <span className="hint">{yours.length} · continuing, new cours and ones on your list</span></h2>
+          <div className="as-mine">
+            {yours.map((e) => <MineRow key={e.id} e={e} now={nowMs} busy={busy} onAdd={add} onOpen={setOpen} />)}
+          </div>
+        </div>
+      )}
+
+      {fresh.length > 0 && (
+        <div className="as-group">
+          <h2>{sameSeason(key, current) ? "Airing this season" : key.year * 4 + ["WINTER", "SPRING", "SUMMER", "FALL"].indexOf(key.season) > current.year * 4 + ["WINTER", "SPRING", "SUMMER", "FALL"].indexOf(current.season) ? "Coming up" : "From that season"} <span className="hint">{fresh.length} new to you</span></h2>
+          <div className="as-grid">
+            {fresh.map((e) => <Card key={e.id} e={e} now={nowMs} busy={busy} onAdd={add} onOpen={setOpen} />)}
+          </div>
+        </div>
+      )}
+
+      {dropped.length > 0 && (
+        <div className="as-group dim">
+          <h2>
+            From shows you dropped <span className="hint">{dropped.length}</span>
+            <button type="button" className="btn small ghost" onClick={() => setShowDropped(!showDropped)} aria-expanded={showDropped}>{showDropped ? "Hide" : "Show"}</button>
+          </h2>
+          {showDropped && <div className="as-mine">{dropped.map((e) => <MineRow key={e.id} e={e} now={nowMs} busy={busy} onAdd={add} onOpen={setOpen} />)}</div>}
+        </div>
+      )}
+
+      {open && <Sheet e={open} now={nowMs} busy={busy} onAdd={add} onClose={() => setOpen(null)} />}
+    </section>
+  );
+}
+
+function Cover({ e }: { e: SeasonEntry }) {
+  const [failed, setFailed] = useState(false);
+  const src = posterSrc(e.coverUrl);
+  return (
+    <span className="as-cover" style={{ ["--tint" as string]: e.color ?? "#333" }}>
+      {src && !failed ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={src} alt="" loading="lazy" decoding="async" onError={() => setFailed(true)} />
+      ) : (
+        <span className="rel-noposter">{e.title}</span>
+      )}
+    </span>
+  );
+}
+
+function Scores({ e }: { e: SeasonEntry }) {
+  if (e.malScore == null && e.averageScore == null) return <span className="as-score none">Not scored yet</span>;
+  return (
+    <span className="as-scores">
+      {e.malScore != null && <span className="as-score mal" title={e.malMembers ? `${e.malMembers.toLocaleString()} MyAnimeList members` : undefined}>★ {e.malScore.toFixed(2)} <small>MAL</small></span>}
+      {e.averageScore != null && <span className="as-score ani">{e.averageScore}% <small>AniList</small></span>}
+    </span>
+  );
+}
+
+function meta(e: SeasonEntry) {
+  return [e.format ? FORMAT_LABEL[e.format] ?? e.format : null, e.episodes ? `${e.episodes} eps` : null, e.studios[0]].filter(Boolean).join(" · ");
+}
+
+interface RowProps {
+  e: SeasonEntry;
+  now: number;
+  busy: boolean;
+  onAdd: (e: SeasonEntry, into?: number) => void;
+  onOpen?: (e: SeasonEntry) => void;
+}
+
+function Action({ e, busy, onAdd }: Omit<RowProps, "now">) {
+  const m = e.mine;
+  if ((e.state === "sequel" || e.state === "sequel_dropped") && m && !m.segmentLabel)
+    return (
+      <span className="as-acts">
+        <button type="button" className="btn small primary" disabled={busy} onClick={() => onAdd(e, m.mediaId)}>+ Add {e.courLabel ?? "this cour"} to {m.title}</button>
+        <Link className="btn small ghost" href={m.href}>Open</Link>
+      </span>
+    );
+  if (m)
+    return (
+      <span className="as-acts">
+        <Link className={`btn small${e.state === "continue" ? " primary" : ""}`} href={m.href}>{e.state === "continue" ? "Continue watching" : e.state === "seen" ? "View" : "Open"}</Link>
+      </span>
+    );
+  return (
+    <span className="as-acts">
+      <button type="button" className="btn small" disabled={busy} onClick={() => onAdd(e)}>+ Plan to watch</button>
+    </span>
+  );
+}
+
+/** One of your shows: what this season means for you, with progress. */
+function MineRow({ e, now, busy, onAdd, onOpen }: RowProps) {
+  const m = e.mine!;
+  const st = STATE[e.state];
+  const segDone = m.segmentTotal ? m.segmentWatched! / m.segmentTotal : null;
+  const allDone = m.total ? m.watched / m.total : 0;
+  const earlier = m.status === "completed" ? " · you finished everything before it" : m.status === "dropped" ? " · you dropped it" : m.total ? ` · ${m.watched}/${m.total} eps watched so far` : "";
+  const line =
+    (e.state === "sequel" || e.state === "sequel_dropped") && !m.segmentLabel
+      ? `${e.courLabel ?? "New cour"} of ${m.title}${earlier}`
+      : m.segmentLabel && e.courLabel
+        ? `${m.segmentLabel} of ${m.title} · ${m.segmentWatched}/${m.segmentTotal} eps`
+        : m.segmentLabel
+          ? `${m.segmentWatched}/${m.segmentTotal} eps watched`
+          : `${m.watched}/${m.total || "?"} eps watched`;
+  return (
+    <article className={`as-row t-${st.tone}`}>
+      <button type="button" className="as-row-cover" onClick={() => onOpen?.(e)} aria-label={`About ${e.title}`}><Cover e={e} /></button>
+      <div className="as-row-main">
+        <span className={`as-state t-${st.tone}`}>{st.label}</span>
+        <button type="button" className="as-row-title" onClick={() => onOpen?.(e)}>{e.title}</button>
+        <span className="as-meta">{meta(e)}{airing(e, now) ? ` · ${airing(e, now)}` : ""}</span>
+        <span className="as-line">{line}</span>
+        <span className="as-prog" aria-hidden><i style={{ width: `${Math.round((segDone ?? allDone) * 100)}%` }} /></span>
+      </div>
+      <div className="as-row-side">
+        <Scores e={e} />
+        <Action e={e} busy={busy} onAdd={onAdd} />
+      </div>
+    </article>
+  );
+}
+
+function Card({ e, now, busy, onAdd, onOpen }: RowProps) {
+  const air = airing(e, now);
+  return (
+    <article className="as-card">
+      <button type="button" className="as-card-cover" onClick={() => onOpen?.(e)} aria-label={`About ${e.title}`}>
+        <Cover e={e} />
+        {air && <span className="as-air">{air}</span>}
+        {e.courLabel && <span className="as-cour">{e.courLabel}</span>}
+      </button>
+      <div className="as-card-body">
+        <Scores e={e} />
+        <button type="button" className="as-card-title" onClick={() => onOpen?.(e)}>{e.title}</button>
+        <span className="as-meta">{meta(e)}</span>
+        <span className="as-genres">{e.genres.slice(0, 3).join(" · ")}</span>
+        <Action e={e} busy={busy} onAdd={onAdd} />
+      </div>
+    </article>
+  );
+}
+
+function Sheet({ e, now, busy, onAdd, onClose }: RowProps & { onClose: () => void }) {
+  useEffect(() => {
+    const k = (ev: KeyboardEvent) => ev.key === "Escape" && onClose();
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [onClose]);
+  const st = STATE[e.state];
+  return (
+    <div className="as-sheet-bg" onClick={onClose}>
+      <div className="as-sheet panel" role="dialog" aria-modal="true" aria-label={e.title} onClick={(ev) => ev.stopPropagation()}>
+        <button type="button" className="as-close" onClick={onClose} aria-label="Close">×</button>
+        <div className="as-sheet-top">
+          <Cover e={e} />
+          <div>
+            {st.label && <span className={`as-state t-${st.tone}`}>{st.label}</span>}
+            <h2>{e.title}</h2>
+            {e.romaji && e.romaji !== e.title && <p className="hint">{e.romaji}</p>}
+            <p className="as-meta">{meta(e)}{e.source ? ` · from ${e.source.replace(/_/g, " ").toLowerCase()}` : ""}</p>
+            {airing(e, now) && <p className="as-meta">{airing(e, now)}</p>}
+            {e.prequelTitle && <p className="as-meta">Follows <b>{e.prequelTitle}</b></p>}
+            <Scores e={e} />
+            <p className="as-genres">{e.genres.join(" · ")}</p>
+          </div>
+        </div>
+        {e.description && <p className="as-desc">{e.description}</p>}
+        <div className="as-sheet-acts">
+          <Action e={e} busy={busy} onAdd={onAdd} />
+          {e.siteUrl && <a className="btn small ghost" href={e.siteUrl} target="_blank" rel="noreferrer">AniList ↗</a>}
+          {e.idMal && <a className="btn small ghost" href={`https://myanimelist.net/anime/${e.idMal}`} target="_blank" rel="noreferrer">MyAnimeList ↗</a>}
+        </div>
+      </div>
+    </div>
+  );
+}

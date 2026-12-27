@@ -11,6 +11,7 @@ import { SelectableGrid } from "@/components/SelectableGrid";
 import { listLists } from "@/lib/repo/lists";
 import { countRewatches, rewatchDiary } from "@/lib/repo/rewatches";
 import { RewatchDiary } from "@/components/RewatchDiary";
+import { AnimeSeasons } from "@/components/anime/AnimeSeasons";
 import { NowStrip } from "@/components/NowStrip";
 import { ReturningStrip } from "@/components/ReturningStrip";
 import { AiringStrip, UpcomingStrip } from "@/components/AiringStrips";
@@ -115,7 +116,20 @@ export default async function LibraryPage({ params, searchParams }: { params: Pr
       <Link href="/watch/movies" aria-current={sp.view !== "rewatches" ? "page" : undefined}>Library <span className="n">{counts.movie}</span></Link>
       <Link href="/watch/movies?view=rewatches" aria-current={sp.view === "rewatches" ? "page" : undefined}>↻ Rewatches <span className="n">{rewatchCount}</span></Link>
     </nav>
+  ) : cat === "anime" ? (
+    <nav className="view-switch" aria-label="Anime view">
+      <Link href="/watch/anime" aria-current={sp.view !== "seasons" ? "page" : undefined}>Library <span className="n">{counts.anime}</span></Link>
+      <Link href="/watch/anime?view=seasons" aria-current={sp.view === "seasons" ? "page" : undefined}>✿ Seasons</Link>
+    </nav>
   ) : null;
+  if (cat === "anime" && sp.view === "seasons")
+    return (
+      <Shell active={cat}>
+        {headerEl}
+        {viewSwitch}
+        <AnimeSeasons />
+      </Shell>
+    );
   if (cat === "movies" && sp.view === "rewatches")
     return (
       <Shell active={cat}>

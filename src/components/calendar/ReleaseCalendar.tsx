@@ -613,6 +613,30 @@ function Watchlist({ watch, onOpen, reload, goTimeline }: { watch: { items: Anti
         </div>
       </section>
 
+      {out.length > 0 && (
+        <section className="wl-section">
+          <h2>Out now, not seen yet <span className="hint">{out.length}</span></h2>
+          <div className="wl-grid">
+            {out.map((a) => (
+              <article key={a.mediaId} className={`wl-card out prio-${a.priority}`}>
+                <WlPoster a={a} />
+                <div className="wl-info">
+                  <span className="out-since">Out {a.releaseDate ? relativeDay(a.releaseDate, today) : ""}</span>
+                  <Link href={a.href} className="wl-title">{a.title}</Link>
+                  {a.digitalDate && <span className="hint">{a.digitalDate > today ? `Digital ${relativeDay(a.digitalDate, today)}` : `On digital since ${formatDate(a.digitalDate)}`}</span>}
+                  <PlanLine a={a} />
+                  <div className="wl-actions">
+                    <Link className="btn small primary" href={a.href}>Log it</Link>
+                    <button type="button" className="btn small" onClick={() => onOpen(a)}>Edit</button>
+                    <button type="button" className="btn small ghost" disabled={busy} onClick={() => skip(a, true)}>Skip it</button>
+                  </div>
+                </div>
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
+
       {upcoming.length > 0 && (
         <section className="wl-section">
           <h2>Coming up <span className="hint">{upcoming.length}</span></h2>
@@ -636,30 +660,6 @@ function Watchlist({ watch, onOpen, reload, goTimeline }: { watch: { items: Anti
                 </article>
               );
             })}
-          </div>
-        </section>
-      )}
-
-      {out.length > 0 && (
-        <section className="wl-section">
-          <h2>Out now, not seen yet <span className="hint">{out.length}</span></h2>
-          <div className="wl-grid">
-            {out.map((a) => (
-              <article key={a.mediaId} className={`wl-card out prio-${a.priority}`}>
-                <WlPoster a={a} />
-                <div className="wl-info">
-                  <span className="out-since">Out {a.releaseDate ? relativeDay(a.releaseDate, today) : ""}</span>
-                  <Link href={a.href} className="wl-title">{a.title}</Link>
-                  {a.digitalDate && <span className="hint">{a.digitalDate > today ? `Digital ${relativeDay(a.digitalDate, today)}` : `On digital since ${formatDate(a.digitalDate)}`}</span>}
-                  <PlanLine a={a} />
-                  <div className="wl-actions">
-                    <Link className="btn small primary" href={a.href}>Log it</Link>
-                    <button type="button" className="btn small" onClick={() => onOpen(a)}>Edit</button>
-                    <button type="button" className="btn small ghost" disabled={busy} onClick={() => skip(a, true)}>Skip it</button>
-                  </div>
-                </div>
-              </article>
-            ))}
           </div>
         </section>
       )}

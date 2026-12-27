@@ -12,6 +12,18 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2026-12-27-anime-seasons",
+    date: "2026-12-27",
+    title: "Anime: browse by season",
+    items: [
+      "New Seasons view in Anime: last season, this season and next season (and any other with the arrows), from AniList's seasonal chart.",
+      "Every show carries its MyAnimeList score (the same one your anime list shows) and its AniList score. Sort by popularity, either score or start date, and filter by format, genre or studio.",
+      "It knows your list cour by cour. Shows you're watching say so with a Continue button. A new cour of something you've seen is marked 'New cour', not suggested as a new show, and one click adds it to that series as its next season. New shows are one click from Plan to watch.",
+      "Cours of shows you dropped are tucked into their own section, hidden until you open it (your choice is remembered).",
+      "Release calendar: in My watchlist, 'Out now, not seen yet' now comes before 'Coming up'.",
+    ],
+  },
+  {
     id: "2026-12-23-release-line",
     date: "2026-12-23",
     title: "Release calendar: a left-to-right timeline",

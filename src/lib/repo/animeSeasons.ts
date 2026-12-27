@@ -1,0 +1,304 @@
+import { getDb, nowIso, type DB } from "../db";
+import { mediaHref } from "../domain/links";
+import { anilistRelations, anilistSeason, jikanSeasonScores, type AniRelation, type SeasonAnime } from "../providers/anime";
+import { baseTitle, courLabelOf, seasonFor, seasonLabel, shiftSeason, type LibraryRef, type SeasonEntry, type SeasonKey, type SeasonState, type SeasonView } from "../domain/animeSeasons";
+import { cacheGet, cacheSet } from "./calendar";
+import { createMedia, findByProviderIds } from "./media";
+import { foldIntoSeries } from "./franchise";
+import { fetchDetails } from "../providers";
+import { kindForAnimeType } from "../providers/anime";
+import type { ProviderDetails } from "../providers/types";
+import { defaultSegmentLabel } from "../domain/types";
+
+/**
+ * The anime season chart (previous, current and next season), matched against your list
+ * cour by cour: a new cour of something you watch shows as that, not as a fresh pick, and
+ * your own MyAnimeList-style score (the one your anime list shows) sits on every card.
+ */
+
+const HOUR = 3_600_000;
+
+export interface SeasonSource {
+  season: typeof anilistSeason;
+  relations: typeof anilistRelations;
+  malScores: typeof jikanSeasonScores;
+}
+const LIVE: SeasonSource = { season: anilistSeason, relations: anilistRelations, malScores: jikanSeasonScores };
+
+interface RawSeason {
+  anime: SeasonAnime[];
+  mal: [number, { score: number | null; members: number }][];
+  /** AniList id → its relations, for earlier cours that aren't in this season. */
+  ancestors: [number, { idMal: number | null; relations: AniRelation[] }][];
+}
+
+const UP = new Set(["PREQUEL", "PARENT"]);
+
+/** Fetch (or reuse) one season: the chart, MAL scores, and the chain of earlier cours behind each show. */
+async function rawSeason(k: SeasonKey, src: SeasonSource, db: DB, now: Date): Promise<RawSeason & { fetchedAt: string }> {
+  const key = `anime-season:${k.season}:${k.year}`;
+  const cur = seasonFor(now);
+  const past = k.year * 4 + ["WINTER", "SPRING", "SUMMER", "FALL"].indexOf(k.season) < cur.year * 4 + ["WINTER", "SPRING", "SUMMER", "FALL"].indexOf(cur.season);
+  const hit = cacheGet<RawSeason>(key, (past ? 72 : 12) * HOUR, db);
+  if (hit) {
+    const at = (db.prepare(`SELECT fetched_at FROM release_cache WHERE key = ?`).get(key) as { fetched_at: string }).fetched_at;
+    return { ...hit, fetchedAt: at };
+  }
+  const anime = await src.season(k.season, k.year);
+  let mal = new Map<number, { score: number | null; members: number }>();
+  try {
+    mal = await src.malScores(k.season, k.year);
+  } catch {
+    /* scores are a bonus; the chart still works */
+  }
+  // Walk back through prequels/parents (up to 4 steps) so a third cour finds the first.
+  const known = new Map<number, { idMal: number | null; relations: AniRelation[] }>(anime.map((a) => [a.id, { idMal: a.idMal, relations: a.relations }]));
+  let frontier = anime.flatMap((a) => a.relations.filter((r) => UP.has(r.type)).map((r) => r.id));
+  for (let hop = 0; hop < 4 && frontier.length; hop++) {
+    const todo = [...new Set(frontier)].filter((id) => !known.has(id)).slice(0, 300);
+    if (!todo.length) break;
+    let got = new Map<number, { idMal: number | null; relations: AniRelation[] }>();
+    try {
+      got = await src.relations(todo);
+    } catch {
+      break;
+    }
+    for (const [id, v] of got) known.set(id, v);
+    frontier = [...got.values()].flatMap((v) => v.relations.filter((r) => UP.has(r.type)).map((r) => r.id));
+  }
+  const inSeason = new Set(anime.map((a) => a.id));
+  const raw: RawSeason = { anime, mal: [...mal], ancestors: [...known].filter(([id]) => !inSeason.has(id)) };
+  cacheSet(key, raw, db);
+  return { ...raw, fetchedAt: nowIso() };
+}
+
+interface LibRow {
+  id: number;
+  title: string;
+  original_title: string | null;
+  mal_id: number | null;
+  anilist_id: number | null;
+  status: string | null;
+}
+
+/** Your anime, indexed by MAL id, AniList id and base title (including each cour inside a series). */
+function libraryIndex(db: DB) {
+  const rows = db.prepare(`SELECT m.id, m.title, m.original_title, m.mal_id, m.anilist_id, r.status FROM media m LEFT JOIN review r ON r.media_id = m.id WHERE m.type = 'anime'`).all() as LibRow[];
+  const progress = new Map<number, { watched: number; total: number }>();
+  for (const p of db
+    .prepare(
+      `SELECT s.media_id, COUNT(e.id) total, COALESCE(SUM(a.state = 'watched'), 0) watched FROM segment s JOIN episode e ON e.segment_id = s.id
+       LEFT JOIN episode_assessment a ON a.episode_id = e.id WHERE s.media_id IN (SELECT id FROM media WHERE type = 'anime') GROUP BY s.media_id`,
+    )
+    .all() as { media_id: number; total: number; watched: number }[])
+    progress.set(p.media_id, p);
+  const segs = db
+    .prepare(
+      `SELECT s.id, s.media_id, s.provider, s.provider_ref, s.label, COUNT(e.id) total, COALESCE(SUM(a.state = 'watched'), 0) watched
+       FROM segment s LEFT JOIN episode e ON e.segment_id = s.id LEFT JOIN episode_assessment a ON a.episode_id = e.id
+       WHERE s.media_id IN (SELECT id FROM media WHERE type = 'anime') AND s.provider IN ('jikan', 'anilist') AND s.provider_ref IS NOT NULL GROUP BY s.id`,
+    )
+    .all() as { id: number; media_id: number; provider: string; provider_ref: string; label: string; total: number; watched: number }[];
+
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  const mal = new Map<number, { mediaId: number; seg?: (typeof segs)[number] }>();
+  const ani = new Map<number, { mediaId: number; seg?: (typeof segs)[number] }>();
+  for (const r of rows) {
+    if (r.mal_id) mal.set(r.mal_id, { mediaId: r.id });
+    if (r.anilist_id) ani.set(r.anilist_id, { mediaId: r.id });
+  }
+  for (const s of segs) {
+    const n = Number(s.provider_ref.split(":")[0]);
+    if (!Number.isFinite(n)) continue;
+    // a cour inside a series beats the series' own id (it's more exact)
+    (s.provider === "jikan" ? mal : ani).set(n, { mediaId: s.media_id, seg: s });
+  }
+  const titles = new Map<string, number>();
+  for (const r of rows) for (const t of [r.title, r.original_title]) if (t && baseTitle(t).length >= 3) titles.set(baseTitle(t), r.id);
+
+  const ref = (hit: { mediaId: number; seg?: (typeof segs)[number] }): LibraryRef => {
+    const r = byId.get(hit.mediaId)!;
+    const p = progress.get(r.id) ?? { watched: 0, total: 0 };
+    return {
+      mediaId: r.id,
+      href: mediaHref({ id: r.id, type: "anime", title: r.title }),
+      title: r.title,
+      status: r.status,
+      watched: p.watched,
+      total: p.total,
+      segmentLabel: hit.seg?.label ?? null,
+      segmentWatched: hit.seg ? hit.seg.watched : null,
+      segmentTotal: hit.seg ? hit.seg.total : null,
+    };
+  };
+  return { mal, ani, titles, ref, byId };
+}
+
+function stateForOwn(m: LibraryRef): SeasonState {
+  if (m.segmentLabel != null && m.segmentTotal) {
+    // this cour is a part of a series you have: judge by that cour's episodes
+    if (m.segmentWatched! >= m.segmentTotal) return "seen";
+    if (m.segmentWatched! > 0) return "continue";
+    // an unstarted cour after parts you've watched is the new cour; otherwise go by the show
+    if (m.watched > 0 || m.status === "completed") return m.status === "dropped" ? "dropped" : "sequel";
+  }
+  switch (m.status) {
+    case "watching":
+    case "on_hold":
+      return "continue";
+    case "completed":
+      return "seen";
+    case "dropped":
+      return "dropped";
+    case "plan":
+      return "planned";
+    default:
+      return m.watched > 0 ? "continue" : "planned";
+  }
+}
+
+/** One season, matched against your list. */
+export async function getAnimeSeason(k: SeasonKey, opts: { src?: SeasonSource; now?: Date } = {}, db = getDb()): Promise<SeasonView> {
+  const now = opts.now ?? new Date();
+  let raw: RawSeason & { fetchedAt: string };
+  try {
+    raw = await rawSeason(k, opts.src ?? LIVE, db, now);
+  } catch (e) {
+    const stale = cacheGet<RawSeason>(`anime-season:${k.season}:${k.year}`, 365 * 24 * HOUR, db);
+    if (!stale) return { key: k, label: seasonLabel(k), fetchedAt: null, entries: [], error: `Couldn't load this season from AniList (${(e as Error).message}).` };
+    raw = { ...stale, fetchedAt: "" };
+  }
+  const mal = new Map(raw.mal);
+  const rel = new Map(raw.ancestors);
+  for (const a of raw.anime) rel.set(a.id, { idMal: a.idMal, relations: a.relations });
+  const lib = libraryIndex(db);
+
+  const entries: SeasonEntry[] = raw.anime.map((a) => {
+    const own = (a.idMal ? lib.mal.get(a.idMal) : undefined) ?? lib.ani.get(a.id);
+    let state: SeasonState = "new";
+    let mine: LibraryRef | null = null;
+    const prequel = a.relations.find((r) => r.type === "PREQUEL") ?? a.relations.find((r) => r.type === "PARENT");
+    if (own) {
+      mine = lib.ref(own);
+      state = stateForOwn(mine);
+    } else {
+      // walk up through earlier cours until one is on your list
+      const seen = new Set<number>([a.id]);
+      let queue = a.relations.filter((r) => UP.has(r.type));
+      for (let hop = 0; hop < 5 && queue.length && !mine; hop++) {
+        const next: AniRelation[] = [];
+        for (const r of queue) {
+          if (seen.has(r.id)) continue;
+          seen.add(r.id);
+          const hit = (r.idMal ? lib.mal.get(r.idMal) : undefined) ?? lib.ani.get(r.id);
+          if (hit) {
+            mine = lib.ref(hit);
+            break;
+          }
+          next.push(...(rel.get(r.id)?.relations.filter((x) => UP.has(x.type)) ?? []));
+        }
+        queue = next;
+      }
+      // last resort for sequels: same base title as something you have
+      if (!mine && prequel) {
+        for (const t of [a.title, a.romaji]) {
+          const id = t ? lib.titles.get(baseTitle(t)) : undefined;
+          if (id) {
+            mine = lib.ref({ mediaId: id });
+            break;
+          }
+        }
+      }
+      if (mine) state = mine.status === "dropped" ? "sequel_dropped" : "sequel";
+    }
+    const m = a.idMal ? mal.get(a.idMal) : undefined;
+    return {
+      id: a.id,
+      idMal: a.idMal,
+      title: a.title,
+      romaji: a.romaji,
+      coverUrl: a.coverUrl,
+      color: a.color,
+      format: a.format,
+      episodes: a.episodes,
+      duration: a.duration,
+      status: a.status,
+      startDate: a.startDate,
+      averageScore: a.averageScore,
+      popularity: a.popularity,
+      genres: a.genres,
+      studios: a.studios,
+      source: a.source,
+      description: a.description,
+      nextEpisode: a.nextEpisode && Date.parse(a.nextEpisode.airingAt) > now.getTime() ? a.nextEpisode : null,
+      siteUrl: a.siteUrl,
+      malScore: m?.score ?? null,
+      malMembers: m?.members ?? null,
+      courLabel: prequel ? (courLabelOf(a.title) ?? courLabelOf(a.romaji ?? "") ?? (a.format === "MOVIE" ? "Movie" : "Sequel")) : null,
+      prequelTitle: prequel?.title ?? null,
+      state,
+      mine,
+    };
+  });
+  return { key: k, label: seasonLabel(k), fetchedAt: raw.fetchedAt || null, entries };
+}
+
+/** Previous, current and next season around a date. */
+export function seasonsAround(now = new Date()): SeasonKey[] {
+  const cur = seasonFor(now);
+  return [shiftSeason(cur, -1), cur, shiftSeason(cur, 1)];
+}
+
+export interface AddSeasonInput {
+  anilistId: number;
+  malId?: number | null;
+  title: string;
+  coverUrl?: string | null;
+  description?: string | null;
+  genres?: string[];
+  startDate?: string | null;
+  episodes?: number | null;
+  format?: string | null;
+  intoMediaId?: number | null;
+}
+
+/**
+ * Add a show from the season chart. Uses MyAnimeList (then AniList) for the full entry
+ * with episodes; if that's unreachable, what the chart already knows is enough. A new
+ * cour of a series you have is folded into it as the next season.
+ */
+export async function addSeasonAnime(b: AddSeasonInput, deps: { details?: typeof fetchDetails } = {}, db = getDb()): Promise<{ mediaId: number; href: string; folded: boolean }> {
+  const details = deps.details ?? fetchDetails;
+  let mediaId = findByProviderIds("anime", { malId: b.malId ?? undefined, anilistId: b.anilistId }, db);
+  if (!mediaId) {
+    let d: ProviderDetails | null = null;
+    for (const [p, id] of [["jikan", b.malId], ["anilist", b.anilistId]] as const) {
+      if (!id || d) continue;
+      try {
+        d = await details("anime", p, String(id));
+      } catch {
+        d = null;
+      }
+    }
+    const kind = kindForAnimeType(b.format === "TV_SHORT" ? "TV" : b.format);
+    const count = Math.max(b.episodes ?? 0, kind === "movie" ? 1 : 0);
+    mediaId = createMedia(
+      {
+        type: "anime",
+        metadata: { ...(d?.metadata ?? { title: b.title, year: b.startDate ? Number(b.startDate.slice(0, 4)) : null, releaseDate: b.startDate ?? null, overview: b.description ?? null, posterUrl: b.coverUrl ?? null, genres: b.genres ?? [] }), malId: b.malId ?? d?.metadata.malId ?? null, anilistId: b.anilistId },
+        review: { status: "plan", visibility: "private" },
+        segments: d?.segments ?? (count ? [{ kind, label: defaultSegmentLabel(kind, { season: kind === "season" ? 1 : null }), seasonNumber: kind === "season" ? 1 : null, courNumber: null, episodeCount: count, provider: "anilist", providerRef: String(b.anilistId) }] : []),
+      },
+      { source: "manual" },
+      db,
+    ).id;
+  }
+  let folded = false;
+  if (b.intoMediaId && b.intoMediaId !== mediaId && db.prepare(`SELECT 1 FROM media WHERE id = ? AND type = 'anime'`).get(b.intoMediaId)) {
+    foldIntoSeries(mediaId, b.intoMediaId, db);
+    mediaId = b.intoMediaId;
+    folded = true;
+  }
+  const m = db.prepare(`SELECT id, title FROM media WHERE id = ?`).get(mediaId) as { id: number; title: string };
+  return { mediaId, href: mediaHref({ id: m.id, type: "anime", title: m.title }), folded };
+}

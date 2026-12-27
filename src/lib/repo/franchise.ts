@@ -181,3 +181,11 @@ export function aliasFor(db: DB, t: { imdbId?: string | null; tmdbId?: number | 
   const row = r as { media_id: number; segment_id: number | null } | undefined;
   return row ? { mediaId: row.media_id, segmentId: row.segment_id } : null;
 }
+
+/** Fold one anime entry into a series you already have (used when you add a new cour). */
+export function foldIntoSeries(id: number, hostId: number, db = getDb()) {
+  if (id === hostId) return;
+  const e = entries(db).find((x) => x.id === id);
+  if (!e) return;
+  db.transaction(() => foldInto(db, hostId, e))();
+}
