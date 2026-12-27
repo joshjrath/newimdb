@@ -80,6 +80,8 @@ export interface SeasonEntry {
   /** "Season 3", "Part 2"… when it follows something. */
   courLabel: string | null;
   prequelTitle: string | null;
+  /** A separate show set in the same world (My Hero Academia: Vigilantes → My Hero Academia). */
+  spinoffOf?: string | null;
   state: SeasonState;
   mine: LibraryRef | null;
 }
@@ -111,11 +113,22 @@ export function courLabelOf(title: string): string | null {
   return nth ? `Season ${nth[1]}` : s.replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
+/**
+ * A title without its season/part markers but with its subtitle, for matching a later season
+ * to its show: "My Hero Academia: Vigilantes Season 2" stays "my hero academia vigilantes", not
+ * "my hero academia" (a different show).
+ */
+export function seriesKey(title: string): string {
+  return stripSeason(title.toLowerCase());
+}
+
 /** A title without its season/part markers, for matching "JJK Season 3" to "Jujutsu Kaisen". */
 export function baseTitle(title: string): string {
+  return stripSeason(title.toLowerCase().replace(/\s*[:\-–]\s+.*$/, "")); // drops the subtitle after ": " or " - "
+}
+
+function stripSeason(title: string): string {
   return title
-    .toLowerCase()
-    .replace(/\s*[:\-–]\s+.*$/, "") // subtitle after ": " or " - "
     .replace(/\b(the\s+)?(final\s+)?season\s*\d*\b|\b\d+(st|nd|rd|th)\s+season\b|\bpart\s*\d+\b|\bcour\s*\d+\b|\b(ii|iii|iv|v|vi)\b\s*$/g, " ")
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .replace(/\s+\d+\s*$/, "")

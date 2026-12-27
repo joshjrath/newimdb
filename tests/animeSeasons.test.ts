@@ -246,3 +246,52 @@ describe("anime seasons: IMDb lookup progress", () => {
     expect(imdbProgressFor(k)).toBeNull();
   });
 });
+
+describe("anime seasons: spin-offs and shows added from elsewhere", () => {
+  const parent = (id: number, idMal: number, title: string): AniRelation => ({ type: "PARENT", id, idMal, format: "TV", title });
+  const src = (list: SeasonAnime[], rels: Record<number, AniRelation[]> = {}): SeasonSource => ({
+    season: async () => list,
+    relations: async (ids) => new Map(ids.map((id) => [id, { idMal: null, relations: rels[id] ?? [] }])),
+    malScores: async () => new Map(),
+  });
+  const at = { season: "WINTER" as const, year: 2027 };
+  const now = new Date("2027-01-15T00:00:00Z");
+
+  it("never treats a spin-off as a season of the main show", async () => {
+    createMedia({ type: "anime", metadata: { title: "My Hero Academia", year: 2016, malId: 31964 }, review: { status: "completed" } });
+    const v = await getAnimeSeason(at, {
+      now,
+      src: src(
+        [show(10, 1010, "My Hero Academia: Vigilantes Season 2", [pre(9, 909, "My Hero Academia: Vigilantes")])],
+        { 9: [parent(8, 31964, "My Hero Academia")] },
+      ),
+    });
+    expect(v.entries[0].state).toBe("new");
+    expect(v.entries[0].mine).toBeNull();
+    const s1 = await getAnimeSeason({ season: "SPRING", year: 2027 }, { now, src: src([show(9, 909, "My Hero Academia: Vigilantes", [parent(8, 31964, "My Hero Academia")])]) });
+    expect(s1.entries[0]).toMatchObject({ state: "new", mine: null, prequelTitle: null, spinoffOf: "My Hero Academia" });
+  });
+
+  it("recognises a show you added from TMDB by its name, and adding it doesn't duplicate it", async () => {
+    const own = createMedia({ type: "anime", metadata: { title: "Sentenced to Be a Hero", year: 2027 }, review: { status: "watching" } }).id;
+    const entry = show(20, 2020, "Sentenced to Be a Hero: The Prison Records of Hero Penal Unit 9004");
+    const v = await getAnimeSeason(at, { now, src: src([entry]) });
+    expect(v.entries[0].mine?.mediaId).toBe(own);
+    expect(v.entries[0].state).not.toBe("new");
+    const r = await addSeasonAnime({ anilistId: 20, malId: 2020, title: entry.title, startDate: "2027-01-08" }, { details: async () => { throw new Error("offline"); } });
+    expect(r.mediaId).toBe(own);
+    expect(getDb().prepare(`SELECT COUNT(*) n FROM media WHERE type = 'anime'`).get()).toEqual({ n: 1 });
+    expect(getDb().prepare(`SELECT mal_id, anilist_id FROM media WHERE id = ?`).get(own)).toEqual({ mal_id: 2020, anilist_id: 20 });
+  });
+
+  it("merges an anime that was added twice under its short and full title", async () => {
+    const { findDuplicates } = await import("@/lib/repo/duplicates");
+    const a = createMedia({ type: "anime", metadata: { title: "Sentenced to Be a Hero", year: 2026 }, review: { status: "watching" } }).id;
+    createMedia({ type: "anime", metadata: { title: "Sentenced to Be a Hero: The Prison Records of Hero Penal Unit 9004", year: 2026, malId: 2020 }, review: { status: "plan" } });
+    createMedia({ type: "anime", metadata: { title: "My Hero Academia", year: 2016, malId: 1 } });
+    createMedia({ type: "anime", metadata: { title: "My Hero Academia: Vigilantes", year: 2025, malId: 2 } });
+    const g = findDuplicates();
+    expect(g).toHaveLength(1);
+    expect(g[0].keep.id).toBe(a);
+  });
+});

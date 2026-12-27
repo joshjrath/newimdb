@@ -15,6 +15,9 @@ const body = z
     format: z.string().max(20).nullable().optional(),
     /** Fold the new cour into this series you already have. */
     intoMediaId: z.number().int().positive().nullable().optional(),
+    romaji: z.string().max(300).nullable().optional(),
+    native: z.string().max(300).nullable().optional(),
+    spinoff: z.boolean().optional(),
   })
   .strict();
 

@@ -1932,3 +1932,4 @@ dialog.want-sheet { padding: 0; width: min(620px, calc(100vw - 20px)); max-heigh
   .imdb-slider-unrated { flex-basis: 100%; padding-left: 4px; }
 }
 .min-imdb-wrap { display: inline-flex; max-width: 100%; }
+.as-seq.spin { background: color-mix(in srgb, #7dd3fc 18%, transparent); color: #7dd3fc; }

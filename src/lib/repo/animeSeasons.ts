@@ -1,7 +1,7 @@
 import { getDb, nowIso, type DB } from "../db";
 import { mediaHref } from "../domain/links";
 import { anilistRelations, anilistSeason, jikanSeasonScores, type AniRelation, type SeasonAnime } from "../providers/anime";
-import { baseTitle, courLabelOf, seasonFor, seasonLabel, shiftSeason, type LibraryRef, type SeasonEntry, type SeasonKey, type SeasonState, type SeasonView } from "../domain/animeSeasons";
+import { baseTitle, courLabelOf, seriesKey, seasonFor, seasonLabel, shiftSeason, type LibraryRef, type SeasonEntry, type SeasonKey, type SeasonState, type SeasonView } from "../domain/animeSeasons";
 import { cacheGet, cacheSet } from "./calendar";
 import { findAnimeOnImdb, type AnimeImdbQuery } from "../imdb/datasets";
 import { createMedia, findByProviderIds } from "./media";
@@ -35,6 +35,15 @@ interface RawSeason {
 }
 
 const UP = new Set(["PREQUEL", "PARENT"]);
+/**
+ * AniList's PARENT means "belongs to" for a movie, OVA or special, but for a TV show it marks a
+ * spin-off (Vigilantes → My Hero Academia), which is its own show. So PARENT only counts as part
+ * of the series for the side formats; PREQUEL always does.
+ */
+const SIDE_FORMATS = new Set(["MOVIE", "OVA", "SPECIAL", "MUSIC", "TV_SHORT"]);
+const partOf = (format: string | null | undefined) => (r: AniRelation) => r.type === "PREQUEL" || (r.type === "PARENT" && SIDE_FORMATS.has(format ?? ""));
+const seriesUp = (relations: AniRelation[], format: string | null | undefined) =>
+  relations.find((r) => r.type === "PREQUEL") ?? relations.find(partOf(format));
 
 /** Fetch (or reuse) one season: the chart, MAL scores, and the chain of earlier cours behind each show. */
 async function rawSeason(k: SeasonKey, src: SeasonSource, db: DB, now: Date): Promise<RawSeason & { fetchedAt: string }> {
@@ -85,13 +94,14 @@ interface LibRow {
   imdb_id: string | null;
   imdb_rating: number | null;
   imdb_votes: number | null;
+  year: number | null;
 }
 
 type SegRow = { id: number; media_id: number; provider: string | null; provider_ref: string | null; label: string; season_number: number | null; first_air: string | null; total: number; watched: number };
 
 /** Your anime, indexed by MAL id, AniList id and base title (including each cour inside a series). */
 function libraryIndex(db: DB) {
-  const rows = db.prepare(`SELECT m.id, m.title, m.original_title, m.mal_id, m.anilist_id, r.status, m.imdb_id, m.imdb_rating, m.imdb_votes,
+  const rows = db.prepare(`SELECT m.id, m.title, m.original_title, m.year, m.mal_id, m.anilist_id, r.status, m.imdb_id, m.imdb_rating, m.imdb_votes,
     (m.tvmaze_id IS NOT NULL OR m.tmdb_id IS NOT NULL OR m.imdb_id IS NOT NULL) AS auto FROM media m LEFT JOIN review r ON r.media_id = m.id WHERE m.type = 'anime'`).all() as LibRow[];
   const progress = new Map<number, { watched: number; total: number }>();
   for (const p of db
@@ -127,8 +137,34 @@ function libraryIndex(db: DB) {
     // a cour inside a series beats the series' own id (it's more exact)
     (s.provider === "jikan" ? mal : ani).set(n, { mediaId: s.media_id, seg: s });
   }
+  // keyed with the subtitle kept, so a spin-off ("…: Vigilantes") never matches the main show
   const titles = new Map<string, number>();
-  for (const r of rows) for (const t of [r.title, r.original_title]) if (t && baseTitle(t).length >= 3) titles.set(baseTitle(t), r.id);
+  const bases = new Map<string, LibRow[]>();
+  for (const r of rows)
+    for (const t of [r.title, r.original_title]) {
+      if (t && seriesKey(t).length >= 3) titles.set(seriesKey(t), r.id);
+      const b = t ? baseTitle(t) : "";
+      if (b.length >= 3 && !bases.get(b)?.includes(r)) bases.set(b, [...(bases.get(b) ?? []), r]);
+    }
+  /**
+   * Find a show you added some other way (TMDB, TVmaze, IMDb import), which has no MAL/AniList id:
+   * the same full title first, then — only for a show that isn't a spin-off — the title without its
+   * subtitle and a year within one ("Sentenced to Be a Hero" ↔ "Sentenced to Be a Hero: The Prison
+   * Records of Hero Penal Unit 9004"). Shows that carry a different MAL/AniList id never match.
+   */
+  const byTitle = (names: (string | null | undefined)[], ids: { mal?: number | null; ani?: number | null }, year: number | null, allowBase: boolean): number | undefined => {
+    const clash = (r: LibRow) => (ids.mal && r.mal_id && r.mal_id !== ids.mal) || (ids.ani && r.anilist_id && r.anilist_id !== ids.ani);
+    for (const t of names) {
+      const id = t ? titles.get(seriesKey(t)) : undefined;
+      if (id && !clash(byId.get(id)!)) return id;
+    }
+    if (!allowBase) return undefined;
+    for (const t of names) {
+      const list = (t ? bases.get(baseTitle(t)) : undefined)?.filter((r) => !clash(r) && (year == null || r.year == null || Math.abs(r.year - year) <= 1));
+      if (list?.length === 1) return list[0].id;
+    }
+    return undefined;
+  };
 
   const ref = (hit: { mediaId: number; seg?: SegRow }): LibraryRef => {
     const r = byId.get(hit.mediaId)!;
@@ -163,7 +199,7 @@ function libraryIndex(db: DB) {
     const n = label ? /^Season (\d+)$/.exec(label)?.[1] : undefined;
     return n ? list.find((s) => s.season_number === Number(n) && s.total > 0) : undefined;
   };
-  return { mal, ani, titles, ref, byId, sameCour };
+  return { mal, ani, titles, byTitle, ref, byId, sameCour };
 }
 
 function stateForOwn(m: LibraryRef): SeasonState {
@@ -209,14 +245,15 @@ export async function getAnimeSeason(k: SeasonKey, opts: { src?: SeasonSource; n
     const own = (a.idMal ? lib.mal.get(a.idMal) : undefined) ?? lib.ani.get(a.id);
     let state: SeasonState = "new";
     let mine: LibraryRef | null = null;
-    const prequel = a.relations.find((r) => r.type === "PREQUEL") ?? a.relations.find((r) => r.type === "PARENT");
+    const prequel = seriesUp(a.relations, a.format);
+    const spinoff = prequel ? undefined : a.relations.find((r) => r.type === "PARENT");
     if (own) {
       mine = lib.ref(own);
       state = stateForOwn(mine);
     } else {
       // walk up through earlier cours until one is on your list
       const seen = new Set<number>([a.id]);
-      let queue = a.relations.filter((r) => UP.has(r.type));
+      let queue = a.relations.filter(partOf(a.format));
       for (let hop = 0; hop < 5 && queue.length && !mine; hop++) {
         const next: AniRelation[] = [];
         for (const r of queue) {
@@ -227,21 +264,28 @@ export async function getAnimeSeason(k: SeasonKey, opts: { src?: SeasonSource; n
             mine = lib.ref(hit);
             break;
           }
-          next.push(...(rel.get(r.id)?.relations.filter((x) => UP.has(x.type)) ?? []));
+          next.push(...(rel.get(r.id)?.relations.filter(partOf(r.format)) ?? []));
         }
         queue = next;
       }
-      // last resort for sequels: same base title as something you have
-      if (!mine && prequel) {
-        for (const t of [a.title, a.romaji]) {
-          const id = t ? lib.titles.get(baseTitle(t)) : undefined;
-          if (id) {
+      // last resort: the same show by name (added from TMDB/TVmaze, so it has no MAL/AniList id)
+      let sameShow = false;
+      if (!mine) {
+        const year = a.startDate ? Number(a.startDate.slice(0, 4)) : null;
+        const id = prequel
+          ? lib.byTitle([a.title, a.romaji, a.native, prequel.title], {}, null, false)
+          : lib.byTitle([a.title, a.romaji, a.native], { mal: a.idMal, ani: a.id }, year, !spinoff);
+        if (id) {
+          if (prequel) mine = lib.ref({ mediaId: id });
+          else {
+            // it's this very show, not a later season of it
             mine = lib.ref({ mediaId: id });
-            break;
+            state = stateForOwn(mine);
+            sameShow = true;
           }
         }
       }
-      if (mine) {
+      if (mine && !sameShow) {
         const label = prequel ? (courLabelOf(a.title) ?? courLabelOf(a.romaji ?? "")) : null;
         const seg = lib.sameCour(mine.mediaId, a.startDate, label);
         if (seg) {
@@ -280,6 +324,7 @@ export async function getAnimeSeason(k: SeasonKey, opts: { src?: SeasonSource; n
       imdbScope: null,
       courLabel: prequel ? (courLabelOf(a.title) ?? courLabelOf(a.romaji ?? "") ?? (a.format === "MOVIE" ? "Movie" : "Sequel")) : null,
       prequelTitle: prequel?.title ?? null,
+      spinoffOf: spinoff?.title ?? null,
       state,
       mine,
     };
@@ -306,6 +351,10 @@ export interface AddSeasonInput {
   episodes?: number | null;
   format?: string | null;
   intoMediaId?: number | null;
+  romaji?: string | null;
+  native?: string | null;
+  /** A spin-off of another show: never matched to that show by name. */
+  spinoff?: boolean;
 }
 
 /**
@@ -316,6 +365,15 @@ export interface AddSeasonInput {
 export async function addSeasonAnime(b: AddSeasonInput, deps: { details?: typeof fetchDetails } = {}, db = getDb()): Promise<{ mediaId: number; href: string; folded: boolean }> {
   const details = deps.details ?? fetchDetails;
   let mediaId = findByProviderIds("anime", { malId: b.malId ?? undefined, anilistId: b.anilistId }, db);
+  if (!mediaId && !b.intoMediaId) {
+    // Already in your list under another source (no MAL/AniList id)? Use that, and remember the ids.
+    const year = b.startDate ? Number(b.startDate.slice(0, 4)) : null;
+    const same = libraryIndex(db).byTitle([b.title, b.romaji, b.native], { mal: b.malId, ani: b.anilistId }, year, !b.spinoff);
+    if (same) {
+      db.prepare(`UPDATE media SET mal_id = COALESCE(mal_id, ?), anilist_id = COALESCE(anilist_id, ?), version = version + 1 WHERE id = ?`).run(b.malId ?? null, b.anilistId, same);
+      mediaId = same;
+    }
+  }
   if (!mediaId) {
     let d: ProviderDetails | null = null;
     for (const [p, id] of [["jikan", b.malId], ["anilist", b.anilistId]] as const) {
@@ -359,10 +417,10 @@ const imdbProgress = (globalThis as unknown as { __animeImdbProgress?: Map<strin
 (globalThis as unknown as { __animeImdbProgress?: Map<string, { stage: string; fraction: number | null }> }).__animeImdbProgress = imdbProgress;
 
 /** How far along a season's IMDb lookup is, while it runs. */
-export const imdbProgressFor = (k: SeasonKey) => imdbProgress.get(`anime-imdb:${k.season}:${k.year}`) ?? null;
+export const imdbProgressFor = (k: SeasonKey) => imdbProgress.get(`anime-imdb2:${k.season}:${k.year}`) ?? null;
 
 /** For tests: wait for a season's IMDb lookup to finish. */
-export const imdbJobFor = (k: SeasonKey) => imdbJobs.get(`anime-imdb:${k.season}:${k.year}`);
+export const imdbJobFor = (k: SeasonKey) => imdbJobs.get(`anime-imdb2:${k.season}:${k.year}`);
 
 /**
  * IMDb scores for a season. Shows in your library use their own IMDb entry; the rest are
@@ -370,7 +428,7 @@ export const imdbJobFor = (k: SeasonKey) => imdbJobs.get(`anime-imdb:${k.season}
  * the lookup is still running.
  */
 function attachImdb(k: SeasonKey, anime: SeasonAnime[], entries: SeasonEntry[], src: SeasonSource, db: DB): boolean {
-  const key = `anime-imdb:${k.season}:${k.year}`;
+  const key = `anime-imdb2:${k.season}:${k.year}`;
   const found = cacheGet<[number, ImdbHit][]>(key, 72 * HOUR, db);
   const hits = new Map(found ?? []);
   for (const e of entries) {
@@ -387,11 +445,13 @@ function attachImdb(k: SeasonKey, anime: SeasonAnime[], entries: SeasonEntry[], 
   if (!imdbJobs.has(key)) {
     const queries: AnimeImdbQuery[] = anime.map((a) => {
       const year = a.startDate ? Number(a.startDate.slice(0, 4)) : k.year;
-      const sequel = a.relations.some((r) => r.type === "PREQUEL" || r.type === "PARENT");
+      const pre = seriesUp(a.relations, a.format);
+      const sequel = Boolean(pre);
       const titles = [a.title, a.romaji, a.native].filter((t): t is string => Boolean(t));
-      if (sequel) for (const t of [...titles]) titles.push(baseTitle(t), t.replace(/\s*[:\-–]\s+.*$/, "").replace(/\b(season\s*\d+|\d+(st|nd|rd|th)\s+season|part\s*\d+|cour\s*\d+)\b/gi, "").trim());
-      const pre = a.relations.find((r) => r.type === "PREQUEL" || r.type === "PARENT");
-      if (pre?.title) titles.push(pre.title, baseTitle(pre.title));
+      // a later season is listed under its show's name on IMDb; keep subtitles so a spin-off
+      // ("My Hero Academia: Vigilantes") never borrows the main show's score
+      if (sequel) for (const t of [...titles]) titles.push(seriesKey(t));
+      if (pre?.title) titles.push(pre.title, seriesKey(pre.title));
       return { key: a.id, titles, year, movie: a.format === "MOVIE", sequel };
     });
     imdbProgress.set(key, { stage: "Starting", fraction: 0 });

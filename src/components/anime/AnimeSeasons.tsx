@@ -214,6 +214,8 @@ export function AnimeSeasons() {
             episodes: e.episodes,
             format: e.format,
             intoMediaId: into ?? null,
+            romaji: e.romaji,
+            spinoff: Boolean(e.spinoffOf),
           },
         }),
       { ok: (r) => (r.folded ? `Added the sequel to ${e.mine?.title}` : `Added ${e.title} to Plan to watch`) },
@@ -426,6 +428,7 @@ function Action({ e, busy, onAdd }: Omit<RowProps, "now">) {
 
 /** "Sequel · Season 3" (and what it follows), so a continuation never looks like a new show. */
 function SequelTag({ e }: { e: SeasonEntry }) {
+  if (e.spinoffOf) return <span className="as-seq spin" title={`A separate show set in the world of ${e.spinoffOf}`}>Spin-off of {e.spinoffOf}</span>;
   if (!e.prequelTitle && !e.courLabel) return null;
   const label = e.courLabel && e.courLabel !== "Sequel" ? `Sequel · ${e.courLabel}` : "Sequel";
   return <span className="as-seq">{label}</span>;

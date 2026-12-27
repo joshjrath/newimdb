@@ -1,6 +1,7 @@
 import path from "node:path";
 import { dataDir, getDb, snapshotSync, type DB } from "../db";
 import { normalizeTitle } from "../domain/text";
+import { baseTitle } from "../domain/animeSeasons";
 import type { MediaType, ReviewSource } from "../domain/types";
 import { audit } from "./audit";
 import { fillEmptyMetadata, getMedia, metadataOf } from "./media";
@@ -28,6 +29,8 @@ interface Row {
   year: number | null;
   imdb_id: string | null;
   tmdb_id: number | null;
+  mal_id: number | null;
+  anilist_id: number | null;
   letterboxd_url: string | null;
   source: ReviewSource | null;
   rating: number | null;
@@ -40,7 +43,7 @@ const key = (t: string | null) => (t ? normalizeTitle(t.replace(/^(the|a|an)\s+/
 export function findDuplicates(db = getDb()): DuplicateGroup[] {
   const rows = db
     .prepare(
-      `SELECT m.id, m.type, m.title, m.original_title, m.year, m.imdb_id, m.tmdb_id, m.letterboxd_url, r.source, r.rating, r.body
+      `SELECT m.id, m.type, m.title, m.original_title, m.year, m.imdb_id, m.tmdb_id, m.mal_id, m.anilist_id, m.letterboxd_url, r.source, r.rating, r.body
        FROM media m LEFT JOIN review r ON r.media_id = m.id ORDER BY m.id`,
     )
     .all() as Row[];
@@ -87,6 +90,22 @@ export function findDuplicates(db = getDb()): DuplicateGroup[] {
     const groupsHere = new Set(dated.map((r) => find(r.id)));
     if (groupsHere.size <= 1) for (const r of list) if (r.year == null) join(r.id, (dated[0] ?? list.find((x) => x.id !== r.id))!.id);
   }
+  // Anime added once from TMDB/TVmaze ("Sentenced to Be a Hero") and once from MAL/AniList with
+  // its full title ("Sentenced to Be a Hero: The Prison Records of Hero Penal Unit 9004"): same
+  // name before the subtitle, same year (±1), and one of them has no MAL/AniList id at all.
+  const anime = new Map<string, Row[]>();
+  for (const r of rows) {
+    if (r.type !== "anime") continue;
+    for (const t of new Set([r.title, r.original_title].map((x) => (x ? baseTitle(x) : "")))) if (t.length >= 3) anime.set(t, [...(anime.get(t) ?? []), r]);
+  }
+  const noIds = (r: Row) => !r.mal_id && !r.anilist_id;
+  for (const list of anime.values())
+    for (let i = 0; i < list.length; i++)
+      for (let j = i + 1; j < list.length; j++) {
+        const [a, b] = [list[i], list[j]];
+        if (a.year == null || b.year == null || Math.abs(a.year - b.year) > 1) continue;
+        if (noIds(a) !== noIds(b)) join(a.id, b.id);
+      }
   const groups = new Map<number, Row[]>();
   for (const r of rows) groups.set(find(r.id), [...(groups.get(find(r.id)) ?? []), r]);
   const view = (r: Row) => ({ id: r.id, title: r.title, year: r.year, source: (r.source ?? "manual") as ReviewSource, rating: r.rating });

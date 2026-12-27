@@ -12,6 +12,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2026-12-27-seasons-matching",
+    date: "2026-12-27",
+    title: "Anime Seasons: spin-offs and shows added from elsewhere",
+    items: [
+      "Spin-offs are their own shows now: My Hero Academia: Vigilantes no longer counts as a season of My Hero Academia (and no longer borrows its IMDb score). Cards say 'Spin-off of …' instead.",
+      "Shows you added from TMDB or TVmaze (no MyAnimeList id) are recognised by name, so they show as watching or seen instead of new (Sentenced to Be a Hero).",
+      "Adding a show you already have uses your entry instead of making a second one, and anime added twice under a short and a full title are merged automatically (your original entry, with its progress, is kept).",
+    ],
+  },
+  {
     id: "2026-12-27-imdb-slider",
     date: "2026-12-27",
     title: "An IMDb slider everywhere, and clearer season arrows",
