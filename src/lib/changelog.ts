@@ -12,6 +12,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2026-12-27-solo-episodes",
+    date: "2026-12-27",
+    title: "Episodes you can watch on your own",
+    items: [
+      "On a show you watch with someone, you can mark episodes that are okay to watch without them. Click an episode and tick 'Okay to watch without Kayla', press O, or select a run of episodes and use the button.",
+      "Those episodes get a small blue OK badge. 'Next without Kayla' jumps to the next one you haven't seen, and the 'Without Kayla' filter shows only those.",
+      "None of this appears on shows you watch alone. The marks are kept in backups.",
+    ],
+  },
+  {
     id: "2026-12-27-anime-seasons",
     date: "2026-12-27",
     title: "Anime: browse by season",

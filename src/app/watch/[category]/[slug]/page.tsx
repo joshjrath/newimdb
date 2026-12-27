@@ -151,7 +151,7 @@ export default async function DetailPage({ params, searchParams }: { params: Par
         {m.type === "movie" && <RewatchLog mediaId={m.id} initial={listRewatches(m.id)} firstWatch={r.watchedOn} title={m.title} />}
 
         {m.type !== "movie" && (
-          <EpisodesSection mediaId={m.id} type={m.type} title={m.title} version={m.version} initial={m.segments} initialSegment={Number((await searchParams).segment) || null} initialView={episodeViewOf(m.id)} initialArcs={listArcs(m.id)} fillerNote={m.type === "anime" ? readNote(getDb(), m.id) : null} />
+          <EpisodesSection mediaId={m.id} type={m.type} title={m.title} version={m.version} initial={m.segments} initialSegment={Number((await searchParams).segment) || null} initialView={episodeViewOf(m.id)} initialArcs={listArcs(m.id)} fillerNote={m.type === "anime" ? readNote(getDb(), m.id) : null} withName={m.people.length ? m.people.map((p) => p.name).join(" & ") : null} />
         )}
 
         {(m.overview || about.length > 0) && (

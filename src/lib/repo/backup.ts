@@ -96,7 +96,7 @@ export function exportAll(db = getDb()): Backup {
           courNumber,
           provider,
           providerRef,
-          episodes: episodes.map(({ number, title, airDate, overview, state, rating, filler, favorite, watchedAt }) => ({ number, title, airDate, overview, state, rating, filler, favorite: Boolean(favorite), watchedAt })),
+          episodes: episodes.map(({ number, title, airDate, overview, state, rating, filler, favorite, solo, watchedAt }) => ({ number, title, airDate, overview, state, rating, filler, favorite: Boolean(favorite), ...(solo ? { solo: true } : {}), watchedAt })),
         })),
         createdAt: m.createdAt,
       };

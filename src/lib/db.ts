@@ -409,6 +409,10 @@ const MIGRATIONS: string[] = [
     skipped_at   TEXT
   );
   `,
+  // 21 — episodes you're allowed to watch without the person you watch the show with
+  `
+  ALTER TABLE episode_assessment ADD COLUMN solo INTEGER NOT NULL DEFAULT 0;
+  `,
 ];
 
 /** Whether the database was created just now (no earlier data), per connection. */

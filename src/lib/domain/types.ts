@@ -97,6 +97,8 @@ export interface EpisodeView {
   filler: boolean;
   /** One of your favourite episodes. */
   favorite?: boolean;
+  /** Fine to watch without the person you watch this show with. */
+  solo?: boolean;
   watchedAt: string | null;
 }
 
