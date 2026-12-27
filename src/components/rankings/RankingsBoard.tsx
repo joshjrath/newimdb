@@ -71,6 +71,9 @@ export function RankingsBoard({ initial, target, mode: mode0, boards, lists, gen
               {k.label}
             </button>
           ))}
+          <button type="button" role="tab" className="rank-releases-tab" aria-selected={false} onClick={() => router.push("/rankings?view=releases")} title="The movies released in a year, ranked by your rating">
+            📅 By release year
+          </button>
         </div>
         <div className="rank-modes" role="tablist" aria-label="How to rank">
           <button type="button" role="tab" aria-selected={mode === "top"} onClick={() => pickMode("top")}>

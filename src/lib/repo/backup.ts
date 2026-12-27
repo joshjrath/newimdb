@@ -7,6 +7,7 @@ import { audit } from "./audit";
 import { getMediaDetail, insertMedia, metadataOf, restoreAssessments } from "./media";
 import { personIdForName } from "./people";
 import { exportRankings, restoreRankings } from "./rankings";
+import { exportReleaseOrder, restoreReleaseOrder } from "./releaseRanking";
 import { exportRewatches, restoreRewatches } from "./rewatches";
 import { exportAnticipation, restoreAnticipation } from "./calendar";
 import { applyGenres, listGenres, setMediaGenre } from "./genres";
@@ -47,6 +48,8 @@ export const backupSchema = z.object({
       tiers: z.array(z.object({ uid: z.string(), tier: z.enum(["S", "A", "B", "C", "D", "F"]), position: z.number().int() })).max(20000),
     })
     .optional(),
+  /** Your order for movies tied on rating in the release-year rankings (older backups don't have it). */
+  releaseOrder: z.array(z.object({ year: z.number().int(), uids: z.array(z.string()).max(5000) })).max(500).optional(),
   /** Rewatches, by title (older backups don't have them). */
   rewatches: z
     .array(z.object({ uid: z.string(), watchedOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), rating: z.number().nullable(), note: z.string().max(4000), watchedIn: z.enum(["theater", "streaming"]).nullable(), sourceRef: z.string().nullable() }))
@@ -79,6 +82,7 @@ export function exportAll(db = getDb()): Backup {
     exportedAt: nowIso(),
     genres: listGenres(db).map(({ name, rules }) => ({ name, rules })),
     rankings: exportRankings(db),
+    releaseOrder: exportReleaseOrder(db),
     rewatches: exportRewatches(db),
     anticipation: exportAnticipation(db),
     media: ids.map((id) => {
@@ -175,6 +179,7 @@ export async function restoreBackup(b: Backup, mode: "merge" | "replace", db = g
     }
     if (b.genres?.length) applyGenres(db);
     if (b.rankings) restoreRankings(b.rankings, db);
+    if (b.releaseOrder) restoreReleaseOrder(b.releaseOrder, db);
     if (b.rewatches) restoreRewatches(b.rewatches, db);
     if (b.anticipation) restoreAnticipation(b.anticipation, db);
     audit(db, "restore_backup", "library", null, { mode, ...counts, snapshot: path.basename(snapshot) });

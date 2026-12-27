@@ -12,6 +12,17 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2026-12-27-release-rankings",
+    date: "2026-12-27",
+    title: "Rankings by release year (and month)",
+    items: [
+      "New in Rankings: 📅 By release year. The movies that came out in a year, ranked automatically by your rating. A movie counts for the year it was released, so The Batman watched in 2026 stays in 2022.",
+      "Pick a month to see that month's ranking. Movies you've seen but not rated wait underneath until you rate them.",
+      "Movies tied on a rating get ▲▼ so you can put them in your order. Your order is kept, but a new rating still moves a movie.",
+      "Two looks: a numbered list, or a Letterboxd-style poster grid with stars.",
+    ],
+  },
+  {
     id: "2026-12-27-up-next",
     date: "2026-12-27",
     title: "Library: one compact Up next panel",

@@ -418,6 +418,15 @@ const MIGRATIONS: string[] = [
   `
   ALTER TABLE media ADD COLUMN watch_default TEXT;
   `,
+  // 23 — your order for movies tied on rating in the release-year rankings (one order per year)
+  `
+  CREATE TABLE IF NOT EXISTS release_rank (
+    year     INTEGER NOT NULL,
+    media_id INTEGER NOT NULL REFERENCES media(id) ON DELETE CASCADE,
+    position INTEGER NOT NULL,
+    PRIMARY KEY (year, media_id)
+  );
+  `,
 ];
 
 /** Whether the database was created just now (no earlier data), per connection. */
