@@ -410,6 +410,7 @@ export async function addSeasonAnime(b: AddSeasonInput, deps: { details?: typeof
 /* ---------------- IMDb scores ---------------- */
 
 type ImdbHit = { imdbId: string; rating: number | null; votes: number };
+const imdbQueue = ((globalThis as unknown as { __animeImdbQueue?: { current: Promise<unknown> } }).__animeImdbQueue ??= { current: Promise.resolve() });
 const imdbJobs = (globalThis as unknown as { __animeImdb?: Map<string, Promise<void>> }).__animeImdb ??= new Map();
 (globalThis as unknown as { __animeImdb?: Map<string, Promise<void>> }).__animeImdb = imdbJobs;
 
@@ -454,9 +455,12 @@ function attachImdb(k: SeasonKey, anime: SeasonAnime[], entries: SeasonEntry[], 
       if (pre?.title) titles.push(pre.title, seriesKey(pre.title));
       return { key: a.id, titles, year, movie: a.format === "MOVIE", sequel };
     });
-    imdbProgress.set(key, { stage: "Starting", fraction: 0 });
-    const job = src
-      .imdb(queries, { onProgress: (p) => imdbProgress.set(key, p) })
+    // One lookup at a time (picking several seasons at once would otherwise read IMDb's files in parallel)
+    const queued = imdbJobs.size > 0;
+    imdbProgress.set(key, { stage: queued ? "Waiting for another season's lookup to finish" : "Starting", fraction: queued ? null : 0 });
+    const before = imdbQueue.current;
+    const job = before
+      .then(() => src.imdb!(queries, { onProgress: (p) => imdbProgress.set(key, p) }))
       .then((m) => cacheSet(key, [...m], db))
       .catch(() => cacheSet(`${key}:failed`, true, db)) // unreachable: try again in an hour, not on every visit
       .finally(() => {
@@ -464,6 +468,7 @@ function attachImdb(k: SeasonKey, anime: SeasonAnime[], entries: SeasonEntry[], 
         imdbProgress.delete(key);
       });
     imdbJobs.set(key, job);
+    imdbQueue.current = job.catch(() => undefined);
   }
   return true;
 }

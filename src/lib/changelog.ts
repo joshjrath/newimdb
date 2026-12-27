@@ -12,6 +12,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2026-12-27-season-calendar",
+    date: "2026-12-27",
+    title: "Anime Seasons: a season calendar, and several seasons at once",
+    items: [
+      "The ▦ button next to the season arrows opens a calendar of every season back to 1990. Scroll, or jump by decade.",
+      "Tap seasons to pick several (up to 8), or tap a year to pick all four, then 'Show N seasons'. Every show appears once, tagged with its season, and all the filters and sorting work across them. Double-tap a season to jump straight to it.",
+      "Remove a season with its × chip; 'Back to this season' returns to one season. Your picks are remembered.",
+    ],
+  },
+  {
     id: "2026-12-27-seasons-matching",
     date: "2026-12-27",
     title: "Anime Seasons: spin-offs and shows added from elsewhere",

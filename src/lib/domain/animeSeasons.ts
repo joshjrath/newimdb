@@ -82,6 +82,8 @@ export interface SeasonEntry {
   prequelTitle: string | null;
   /** A separate show set in the same world (My Hero Academia: Vigilantes → My Hero Academia). */
   spinoffOf?: string | null;
+  /** Which season it's from, when several seasons are shown together (client-side only). */
+  seasonTag?: string;
   state: SeasonState;
   mine: LibraryRef | null;
 }

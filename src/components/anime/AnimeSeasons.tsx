@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, posterSrc } from "@/lib/client/api";
 import { useAction } from "@/components/useAction";
 import { ImdbSlider, passesImdb } from "@/components/ImdbSlider";
+import { MAX_SEASONS, SeasonGrid } from "./SeasonGrid";
 import {
   FORMAT_LABEL,
   SEASON_ICON,
@@ -68,7 +69,22 @@ function airing(e: SeasonEntry, now: number): string | null {
 export function AnimeSeasons() {
   const now = useMemo(() => new Date(), []);
   const current = useMemo(() => seasonFor(now), [now]);
-  const [key, setKey] = useState<SeasonKey>(current);
+  const [key, setKeyState] = useState<SeasonKey>(current);
+  // Several seasons at once, picked in the season calendar (null = just `key`)
+  const [multi, setMulti] = useState<SeasonKey[] | null>(null);
+  const [gridOpen, setGridOpen] = useState(false);
+  const setKey = (k: SeasonKey) => {
+    setMulti(null);
+    setKeyState(k);
+  };
+  const applyGrid = (keys: SeasonKey[]) => {
+    setGridOpen(false);
+    if (keys.length === 1) setKey(keys[0]);
+    else if (keys.length > 1) {
+      setKeyState(keys[keys.length - 1]);
+      setMulti(keys);
+    }
+  };
   const [cache, setCache] = useState<Record<string, SeasonView>>({});
   const [loading, setLoading] = useState(false);
   const [sort, setSortState] = useState<Sort>("popularity");
@@ -86,7 +102,7 @@ export function AnimeSeasons() {
 
   const [restored, setRestored] = useState(false);
   useEffect(() => {
-    let p: { sort?: string; fmt?: string; genre?: string; q?: string; dropped?: boolean; offset?: number; hideSequels?: boolean; minImdb?: number; keepUnrated?: boolean } = {};
+    let p: { sort?: string; fmt?: string; genre?: string; q?: string; dropped?: boolean; offset?: number; multi?: number[]; hideSequels?: boolean; minImdb?: number; keepUnrated?: boolean } = {};
     try {
       p = JSON.parse(window.localStorage.getItem(PREFS) ?? "{}") ?? {};
     } catch {}
@@ -101,8 +117,15 @@ export function AnimeSeasons() {
     if (typeof p.keepUnrated === "boolean") setKeepUnrated(p.keepUnrated);
     setShowDroppedState(typeof p.dropped === "boolean" ? p.dropped : window.localStorage.getItem("as-dropped") === "1");
     const s = new URLSearchParams(window.location.search).get("season");
-    const m = s && /^(winter|spring|summer|fall)-(\d{4})$/.exec(s);
-    if (m) setKey({ season: m[1].toUpperCase() as SeasonKey["season"], year: Number(m[2]) });
+    const fromUrl = (s ?? "")
+      .split(",")
+      .map((x) => /^(winter|spring|summer|fall)-(\d{4})$/.exec(x))
+      .filter((m): m is RegExpExecArray => Boolean(m))
+      .map((m) => ({ season: m[1].toUpperCase() as SeasonKey["season"], year: Number(m[2]) }))
+      .slice(0, MAX_SEASONS);
+    const fromPrefs = Array.isArray(p.multi) ? p.multi.filter((o) => typeof o === "number" && Math.abs(o) <= 400).slice(0, MAX_SEASONS).map((o) => shiftSeason(current, Math.round(o))) : [];
+    if (fromUrl.length) applyGrid(fromUrl);
+    else if (fromPrefs.length > 1) applyGrid(fromPrefs);
     else if (typeof p.offset === "number" && Math.abs(p.offset) <= 400) setKey(shiftSeason(current, Math.round(p.offset)));
     setRestored(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -112,11 +135,14 @@ export function AnimeSeasons() {
   useEffect(() => {
     if (!restored) return;
     try {
-      window.localStorage.setItem(PREFS, JSON.stringify({ sort, fmt, genre, q, dropped: showDropped, hideSequels, minImdb, keepUnrated, offset: seasonIndex(key) - seasonIndex(current) }));
+      window.localStorage.setItem(PREFS, JSON.stringify({ sort, fmt, genre, q, dropped: showDropped, hideSequels, minImdb, keepUnrated, offset: seasonIndex(key) - seasonIndex(current), multi: multi?.map((k) => seasonIndex(k) - seasonIndex(current)) }));
     } catch {}
-  }, [restored, sort, fmt, genre, q, showDropped, hideSequels, minImdb, keepUnrated, key, current]);
+  }, [restored, sort, fmt, genre, q, showDropped, hideSequels, minImdb, keepUnrated, key, current, multi]);
 
   const param = seasonParam(key);
+  const active = useMemo(() => multi ?? [key], [multi, key]);
+  const activeParams = active.map(seasonParam);
+  const activeSig = activeParams.join(",");
   const load = useCallback(
     async (k: SeasonKey, force = false) => {
       const p = seasonParam(k);
@@ -134,20 +160,48 @@ export function AnimeSeasons() {
     [cache],
   );
   useEffect(() => {
-    void load(key);
+    let stop = false;
+    void (async () => {
+      for (const k of active) {
+        if (stop) return;
+        await load(k);
+      }
+    })();
     const u = new URL(window.location.href);
-    u.searchParams.set("season", param);
+    u.searchParams.set("season", activeSig);
     window.history.replaceState(null, "", u);
+    return () => {
+      stop = true;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [param]);
+  }, [activeSig]);
 
-  const view = cache[param];
+  // One season, or several merged (each show once, tagged with its season)
+  const view: SeasonView | undefined = useMemo(() => {
+    if (!multi) return cache[param];
+    const got = multi.map((k) => cache[seasonParam(k)]).filter((v): v is SeasonView => Boolean(v));
+    if (!got.length) return undefined;
+    const seen = new Set<number>();
+    const entries: SeasonEntry[] = [];
+    for (const v of got)
+      for (const e of v.entries)
+        if (!seen.has(e.id)) {
+          seen.add(e.id);
+          entries.push({ ...e, seasonTag: v.label });
+        }
+    const errors = got.filter((v) => v.error).map((v) => `${v.label}: ${v.error}`);
+    return { key, label: multi.map(seasonLabel).join(" + "), fetchedAt: null, entries, ...(errors.length ? { error: errors.join(" · ") } : {}) };
+  }, [multi, cache, param, key]);
+  const stillLoading = multi ? multi.filter((k) => !cache[seasonParam(k)]).length : 0;
   // IMDb scores are matched in the background the first time a season is opened: check back.
-  const pending = Boolean(view?.imdbPending);
+  const pendingParams = activeParams.filter((p) => cache[p]?.imdbPending);
+  const pendingParam = pendingParams[0] ?? null;
+  const pending = Boolean(pendingParam);
   const [imdbProg, setImdbProg] = useState<{ stage: string; fraction: number | null } | null>(null);
   useEffect(() => {
-    if (!pending) return;
-    setImdbProg(view?.imdbProgress ?? null);
+    if (!pendingParam) return;
+    const param = pendingParam;
+    setImdbProg(cache[param]?.imdbProgress ?? null);
     let stopped = false;
     let tries = 0;
     const t = setInterval(async () => {
@@ -167,7 +221,7 @@ export function AnimeSeasons() {
       clearInterval(t);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pending, param]);
+  }, [pendingParam]);
   const genres = useMemo(() => {
     const c = new Map<string, number>();
     for (const e of view?.entries ?? []) for (const g of e.genres) c.set(g, (c.get(g) ?? 0) + 1);
@@ -220,7 +274,7 @@ export function AnimeSeasons() {
         }),
       { ok: (r) => (r.folded ? `Added the sequel to ${e.mine?.title}` : `Added ${e.title} to Plan to watch`) },
     );
-    if (r) await load(key, true);
+    if (r) for (const k of active) await load(k, true);
   };
 
   // The season you're looking at is always the middle tab; the arrows move one season at a time.
@@ -230,7 +284,25 @@ export function AnimeSeasons() {
 
   return (
     <section className="as" aria-label="Anime by season">
+      {gridOpen && <SeasonGrid current={current} active={active} onApply={applyGrid} onClose={() => setGridOpen(false)} />}
+      {multi ? (
+        <div className="as-multi">
+          <button type="button" className="as-cal-btn" onClick={() => setGridOpen(true)} aria-label="Open the season calendar">▦</button>
+          <div className="as-multi-list">
+            <small>{multi.length} seasons together</small>
+            <span>
+              {multi.map((k) => (
+                <button key={seasonParam(k)} type="button" className={`as-multi-chip s-${k.season.toLowerCase()}`} onClick={() => setMulti(multi.length > 2 ? multi.filter((x) => !sameSeason(x, k)) : null)} title={`Remove ${seasonLabel(k)}`}>
+                  {SEASON_ICON[k.season]} {seasonLabel(k)} <i aria-hidden="true">×</i>
+                </button>
+              ))}
+            </span>
+          </div>
+          <button type="button" className="btn small ghost" onClick={() => setKey(current)}>Back to this season</button>
+        </div>
+      ) : (
       <div className="as-head">
+        <button type="button" className="as-cal-btn" onClick={() => setGridOpen(true)} aria-label="Open the season calendar" title="Season calendar: browse years, pick several seasons">▦</button>
         <button type="button" className="as-arrow" aria-label={`Back to ${seasonLabel(shiftSeason(key, -1))}`} title={`Back to ${seasonLabel(shiftSeason(key, -1))}`} onClick={() => setKey(shiftSeason(key, -1))}>
           ‹
         </button>
@@ -252,7 +324,8 @@ export function AnimeSeasons() {
           ›
         </button>
       </div>
-      {away !== 0 && (
+      )}
+      {!multi && away !== 0 && (
         <button type="button" className="as-back-now" onClick={() => setKey(current)}>
           {away < 0 ? "→" : "←"} Back to this season ({seasonLabel(current)})
         </button>
@@ -288,7 +361,8 @@ export function AnimeSeasons() {
 
       {!view && loading && <div className="as-grid">{Array.from({ length: 8 }, (_, i) => <div key={i} className="as-card skel" />)}</div>}
       {view?.error && <p className="as-error">{view.error}</p>}
-      {pending && <ImdbBar p={imdbProg} />}
+      {stillLoading > 0 && <p className="as-loading-note">Loading {stillLoading} more {stillLoading === 1 ? "season" : "seasons"}…</p>}
+      {pending && <ImdbBar p={imdbProg} season={multi ? cache[pendingParam!]?.label : undefined} left={pendingParams.length} />}
       {view && !view.error && view.entries.length === 0 && <p className="empty-state">Nothing listed for {view.label} yet.</p>}
 
       {yours.length > 0 && (
@@ -302,7 +376,7 @@ export function AnimeSeasons() {
 
       {(fresh.length > 0 || hiddenSequels > 0) && (
         <div className="as-group">
-          <h2>{sameSeason(key, current) ? "Airing this season" : key.year * 4 + ["WINTER", "SPRING", "SUMMER", "FALL"].indexOf(key.season) > current.year * 4 + ["WINTER", "SPRING", "SUMMER", "FALL"].indexOf(current.season) ? "Coming up" : "From that season"} <span className="as-count">{fresh.length} new to you</span>
+          <h2>{multi ? "From these seasons" : sameSeason(key, current) ? "Airing this season" : key.year * 4 + ["WINTER", "SPRING", "SUMMER", "FALL"].indexOf(key.season) > current.year * 4 + ["WINTER", "SPRING", "SUMMER", "FALL"].indexOf(current.season) ? "Coming up" : "From that season"} <span className="as-count">{fresh.length} new to you</span>
             {hiddenSequels > 0 && (
               <button type="button" className="as-hidden-note" onClick={() => setHideSequels(false)}>
                 {hiddenSequels} {hiddenSequels === 1 ? "sequel" : "sequels"} hidden · show
@@ -330,12 +404,12 @@ export function AnimeSeasons() {
 }
 
 /** The IMDb lookup's progress: IMDb's title list is big, so the first look at a season takes a while. */
-function ImdbBar({ p }: { p: { stage: string; fraction: number | null } | null }) {
+function ImdbBar({ p, season, left = 1 }: { p: { stage: string; fraction: number | null } | null; season?: string; left?: number }) {
   const pct = p?.fraction != null ? Math.max(1, Math.min(100, Math.round(p.fraction * 100))) : null;
   return (
     <div className="as-imdb-load" role="progressbar" aria-label="Finding IMDb scores" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct ?? undefined}>
       <div className="as-imdb-top">
-        <span><b>IMDb</b> Finding IMDb scores for this season</span>
+        <span><b>IMDb</b> Finding IMDb scores for {season ?? "this season"}{left > 1 ? ` (${left} seasons to go)` : ""}</span>
         <span className="as-imdb-pct">{pct != null ? `${pct}%` : "…"}</span>
       </div>
       <div className={`as-imdb-track${pct == null ? " indet" : ""}`}><i style={pct != null ? { width: `${pct}%` } : undefined} /></div>
@@ -467,6 +541,7 @@ function MineRow({ e, now, busy, onAdd, onOpen }: RowProps) {
           <SequelTag e={e} />
           {air && <span className="as-air-tag">{air}</span>}
         </span>
+        {e.seasonTag && <span className="as-season-tag">{e.seasonTag}</span>}
         <Titles e={e} onOpen={onOpen} />
         {e.prequelTitle && <span className="as-follows">Follows <b>{m.title !== e.prequelTitle && isSequel(e) ? `${e.prequelTitle} (${m.title})` : e.prequelTitle}</b></span>}
         <span className="as-meta">{meta(e)}</span>
@@ -490,6 +565,7 @@ function Card({ e, now, busy, onAdd, onOpen }: RowProps) {
         {air && <span className="as-air">{air}</span>}
       </button>
       <div className="as-card-body">
+        {e.seasonTag && <span className="as-season-tag">{e.seasonTag}</span>}
         <SequelTag e={e} />
         <Titles e={e} onOpen={onOpen} as="card" />
         <span className="as-meta">{meta(e)}</span>
