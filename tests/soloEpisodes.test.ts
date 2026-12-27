@@ -27,16 +27,16 @@ describe("episodes okay to watch without the person you watch with", () => {
     }).id;
     const eps = getMediaDetail(id)!.segments[0].episodes;
     expect(setAssessment(id, eps[0].id, { solo: true }).solo).toBe(true);
-    bulkAssess(id, [eps[2].id, eps[3].id], "solo_on");
+    bulkAssess(id, [eps[2].id, eps[3].id], "solo_on", undefined);
     setAssessment(id, eps[2].id, { state: "watched" });
     const solo = () => getMediaDetail(id)!.segments[0].episodes.filter((e) => e.solo).map((e) => e.number);
     expect(solo()).toEqual([1, 3, 4]);
-    bulkAssess(id, [eps[3].id], "solo_off");
+    bulkAssess(id, [eps[3].id], "solo_off", undefined);
     expect(solo()).toEqual([1, 3]);
 
     const backup = exportAll();
     freshDb();
-    await restoreBackup(backup);
+    await restoreBackup(backup, "replace");
     const [m] = (getMediaDetailAll());
     expect(m.segments[0].episodes.filter((e) => e.solo).map((e) => e.number)).toEqual([1, 3]);
     expect(m.segments[0].episodes.find((e) => e.number === 3)!.state).toBe("watched");
