@@ -12,9 +12,7 @@ import { listLists } from "@/lib/repo/lists";
 import { countRewatches, rewatchDiary } from "@/lib/repo/rewatches";
 import { RewatchDiary } from "@/components/RewatchDiary";
 import { AnimeSeasons } from "@/components/anime/AnimeSeasons";
-import { NowStrip } from "@/components/NowStrip";
-import { ReturningStrip } from "@/components/ReturningStrip";
-import { AiringStrip, UpcomingStrip } from "@/components/AiringStrips";
+import { UpNext } from "@/components/UpNext";
 import { pageCount, Pager } from "@/components/Pager";
 import { countMedia, listMedia, listShowSections, listWatching } from "@/lib/repo/media";
 import { allTags } from "@/lib/repo/tags";
@@ -162,11 +160,8 @@ export default async function LibraryPage({ params, searchParams }: { params: Pr
 
       {!hideStrips && page === 1 && (
         <>
-          <AiringStrip items={sections.airing} />
-          {/* A show already in Currently watching doesn't need to be here too. */}
-          <ReturningStrip items={sections.returning.filter((m) => !watching.some((w) => w.id === m.id))} />
-          <NowStrip items={watching} />
-          <UpcomingStrip items={sections.upcoming} />
+          {/* A show already in Watching doesn't need to be under New seasons too. */}
+          <UpNext watching={watching} airing={sections.airing} returning={sections.returning.filter((m) => !watching.some((w) => w.id === m.id))} upcoming={sections.upcoming} />
         </>
       )}
 

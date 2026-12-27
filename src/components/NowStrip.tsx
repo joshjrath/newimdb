@@ -7,11 +7,9 @@ import { episodeCode } from "@/lib/domain/progress";
 import { TYPE_TO_CATEGORY } from "@/lib/domain/types";
 
 /** Currently Watching: links straight to the active season / next episode. */
-export function NowStrip({ items }: { items: WatchingItem[] }) {
+export function NowStrip({ items, bare }: { items: WatchingItem[]; bare?: boolean }) {
   if (!items.length) return null;
-  return (
-    <section className="now-strip" aria-labelledby="now-h">
-      <h2 id="now-h">Currently watching</h2>
+  const row = (
       <div className="now-row">
         {items.map((m) => {
           const seg = m.pointer.segment;
@@ -39,6 +37,12 @@ export function NowStrip({ items }: { items: WatchingItem[] }) {
           );
         })}
       </div>
+  );
+  if (bare) return row;
+  return (
+    <section className="now-strip" aria-labelledby="now-h">
+      <h2 id="now-h">Currently watching</h2>
+      {row}
     </section>
   );
 }

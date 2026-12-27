@@ -12,6 +12,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2026-12-27-up-next",
+    date: "2026-12-27",
+    title: "Library: one compact Up next panel",
+    items: [
+      "Currently watching, Currently airing, New seasons and Upcoming are now tabs in one small panel above your library, with smaller cards, instead of four big strips.",
+      "New seasons only lists seasons that are actually out. Announced seasons and premieres moved to 'Coming soon', a short dated list that opens the show.",
+      "Hide folds the panel away. Your tab and whether it's hidden are remembered.",
+    ],
+  },
+  {
     id: "2026-12-27-season-calendar",
     date: "2026-12-27",
     title: "Anime Seasons: a season calendar, and several seasons at once",

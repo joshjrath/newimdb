@@ -17,13 +17,9 @@ export function airLabel(date: string | null, today = new Date().toISOString().s
 }
 
 /** Currently airing: a season on air right now, with the next episode and when it airs. */
-export function AiringStrip({ items }: { items: AiringItem[] }) {
+export function AiringStrip({ items, bare }: { items: AiringItem[]; bare?: boolean }) {
   if (!items.length) return null;
-  return (
-    <section className="returning-strip airing-strip" aria-labelledby="airing-h">
-      <h2 id="airing-h">
-        Currently airing <span className="hint">Leaves when the finale airs, back when the next season starts</span>
-      </h2>
+  const row = (
       <div className="now-row">
         {items.map((m) => {
           const a = m.airing;
@@ -43,6 +39,14 @@ export function AiringStrip({ items }: { items: AiringItem[] }) {
           );
         })}
       </div>
+  );
+  if (bare) return row;
+  return (
+    <section className="returning-strip airing-strip" aria-labelledby="airing-h">
+      <h2 id="airing-h">
+        Currently airing <span className="hint">Leaves when the finale airs, back when the next season starts</span>
+      </h2>
+      {row}
     </section>
   );
 }

@@ -7,13 +7,9 @@ import { formatDate } from "@/lib/format";
 import { plural } from "@/lib/domain/text";
 
 /** "New seasons": shows you'd finished that are back. Links straight to the new season. */
-export function ReturningStrip({ items }: { items: ReturningItem[] }) {
+export function ReturningStrip({ items, bare }: { items: ReturningItem[]; bare?: boolean }) {
   if (!items.length) return null;
-  return (
-    <section className="returning-strip" aria-labelledby="returning-h">
-      <h2 id="returning-h">
-        New seasons <span className="hint">Shows you finished that are back</span>
-      </h2>
+  const row = (
       <div className="now-row">
         {items.map((m) => {
           const r = m.returning;
@@ -37,6 +33,14 @@ export function ReturningStrip({ items }: { items: ReturningItem[] }) {
           );
         })}
       </div>
+  );
+  if (bare) return row;
+  return (
+    <section className="returning-strip" aria-labelledby="returning-h">
+      <h2 id="returning-h">
+        New seasons <span className="hint">Shows you finished that are back</span>
+      </h2>
+      {row}
     </section>
   );
 }
