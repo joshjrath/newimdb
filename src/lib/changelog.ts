@@ -12,6 +12,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2026-12-27-seasons-imdb",
+    date: "2026-12-27",
+    title: "Anime Seasons: IMDb scores, and your filters remembered",
+    items: [
+      "Every show in Seasons now leads with its IMDb score (click it to open IMDb), and you can sort by IMDb score.",
+      "IMDb lists most anime once for the whole show, so a later season shows the series score, marked 'series'. Shows in your library use their own IMDb entry; the rest are matched on IMDb by title. The first time you open a season this takes a moment, then it's cached.",
+      "Seasons remembers your filters (format, genre, search and sort) and which season you were on, counted from now, so 'next season' stays next season.",
+    ],
+  },
+  {
     id: "2026-12-27-with-or-alone",
     date: "2026-12-27",
     title: "With Kayla or on your own, and a clearer Seasons page",

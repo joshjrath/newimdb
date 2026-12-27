@@ -1875,3 +1875,8 @@ dialog.want-sheet { padding: 0; width: min(620px, calc(100vw - 20px)); max-heigh
   .as-row { grid-template-columns: 70px minmax(0, 1fr); }
   .as-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
 }
+.as-score.imdb { background: #f5c518; color: #000; text-decoration: none; gap: 5px; }
+.as-score.imdb b { font: 900 11px/1 var(--ui); letter-spacing: -.02em; padding: 2px 3px; border-radius: 3px; background: #000; color: #f5c518; }
+.as-score.imdb small { color: rgba(0, 0, 0, .6); }
+.as-score.imdb:hover { filter: brightness(1.08); }
+.as-pending { font-size: 13px; color: var(--ink3); }

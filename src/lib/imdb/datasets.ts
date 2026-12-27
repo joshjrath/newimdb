@@ -182,3 +182,53 @@ export function pruneDatasetCache(maxAgeHours = 24, dir = dataSubdir("cache/imdb
   }
   return freed;
 }
+
+export interface AnimeImdbQuery {
+  key: number;
+  /** English title, romaji, and the series name without "Season 2" etc. */
+  titles: string[];
+  year: number | null;
+  /** A film rather than a series. */
+  movie: boolean;
+  /** A later season: IMDb lists the whole show once, under an earlier year. */
+  sequel: boolean;
+}
+
+const normTitle = (t: string) => t.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/&/g, "and").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+
+/**
+ * Anime on IMDb, by title: one pass over IMDb's title list (animation only, the right kind
+ * of title, a close year), then its ratings. The best-voted match wins. Returns key → IMDb
+ * id, rating and votes; keys with no confident match are left out.
+ */
+export async function findAnimeOnImdb(queries: AnimeImdbQuery[], opts: LookupOptions = {}): Promise<Map<number, { imdbId: string; rating: number | null; votes: number }>> {
+  const byTitle = new Map<string, AnimeImdbQuery[]>();
+  for (const q of queries)
+    for (const t of new Set(q.titles.map(normTitle).filter((t) => t.length >= 2)))
+      byTitle.set(t, [...(byTitle.get(t) ?? []), q]);
+  const candidates = new Map<number, string[]>();
+  if (byTitle.size) {
+    const file = await ensureFile("title.basics.tsv.gz", "IMDb's title list", opts);
+    const SERIES = new Set(["tvSeries", "tvMiniSeries", "tvSpecial"]);
+    await eachRow(file, (c) => {
+      if (!(nul(c[8]) ?? "").includes("Animation")) return;
+      const isMovie = c[1] === "movie" || c[1] === "tvMovie";
+      if (!isMovie && !SERIES.has(c[1])) return;
+      const year = int(c[5]);
+      for (const t of new Set([nul(c[2]), nul(c[3])].filter((x): x is string => Boolean(x)).map(normTitle))) {
+        for (const q of byTitle.get(t) ?? []) {
+          if (q.movie !== isMovie) continue;
+          if (q.year != null && year != null && (q.sequel ? year > q.year + 1 : Math.abs(year - q.year) > 1)) continue;
+          candidates.set(q.key, [...new Set([...(candidates.get(q.key) ?? []), c[0]])]);
+        }
+      }
+    }, (f) => opts.onProgress?.({ stage: "Matching anime on IMDb", fraction: f }));
+  }
+  const ratings = await imdbRatings(new Set([...candidates.values()].flat()), opts);
+  const out = new Map<number, { imdbId: string; rating: number | null; votes: number }>();
+  for (const [key, ids] of candidates) {
+    const best = ids.map((id) => ({ imdbId: id, rating: ratings.get(id)?.rating ?? null, votes: ratings.get(id)?.votes ?? 0 })).sort((a, b) => b.votes - a.votes)[0];
+    if (best) out.set(key, best);
+  }
+  return out;
+}

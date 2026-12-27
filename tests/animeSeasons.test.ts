@@ -169,3 +169,57 @@ describe("anime seasons: seasons the automatic episode check already added", () 
     expect(by[4].mine?.autoSync).toBe(true); // linked to IMDb: new seasons arrive by themselves
   });
 });
+
+describe("anime seasons: IMDb scores", () => {
+  it("matches anime on IMDb by title, kind and year (best-voted wins)", async () => {
+    const fs = await import("node:fs");
+    const os = await import("node:os");
+    const path = await import("node:path");
+    const { gzipSync } = await import("node:zlib");
+    const { findAnimeOnImdb } = await import("@/lib/imdb/datasets");
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "imdb-anime-"));
+    const tsv = (rows: string[][]) => gzipSync(rows.map((r) => r.join("\t")).join("\n") + "\n");
+    fs.writeFileSync(
+      path.join(dir, "title.basics.tsv.gz"),
+      tsv([
+        ["tconst", "titleType", "primaryTitle", "originalTitle", "isAdult", "startYear", "endYear", "runtimeMinutes", "genres"],
+        ["tt1", "tvSeries", "Sorcery Fight", "Jujutsu no Tatakai", "0", "2020", "\\N", "24", "Action,Animation"],
+        ["tt2", "tvSeries", "Sorcery Fight", "Sorcery Fight", "0", "2021", "\\N", "45", "Drama"], // live action: not animation
+        ["tt3", "movie", "Sorcery Fight", "Sorcery Fight", "0", "2021", "\\N", "100", "Animation"], // a film, not the show
+        ["tt4", "tvSeries", "Brand New Show", "Burando", "0", "2027", "\\N", "24", "Animation"],
+        ["tt5", "tvSeries", "Brand New Show", "Brand New Show", "0", "1995", "\\N", "24", "Animation"], // wrong year
+      ]),
+    );
+    fs.writeFileSync(path.join(dir, "title.ratings.tsv.gz"), tsv([["tconst", "averageRating", "numVotes"], ["tt1", "8.5", "150000"], ["tt4", "7.1", "900"], ["tt5", "6.0", "50"]]));
+    const m = await findAnimeOnImdb(
+      [
+        { key: 2, titles: ["Sorcery Fight Season 3", "sorcery fight"], year: 2027, movie: false, sequel: true },
+        { key: 1, titles: ["Brand New Show"], year: 2027, movie: false, sequel: false },
+        { key: 9, titles: ["Nobody Knows This"], year: 2027, movie: false, sequel: false },
+      ],
+      { dir, download: async () => { throw new Error("no downloads in tests"); } },
+    );
+    expect(m.get(2)).toEqual({ imdbId: "tt1", rating: 8.5, votes: 150000 });
+    expect(m.get(1)).toEqual({ imdbId: "tt4", rating: 7.1, votes: 900 });
+    expect(m.has(9)).toBe(false);
+  });
+
+  it("fills scores in the background; your own show's IMDb entry wins", async () => {
+    const { imdbJobFor } = await import("@/lib/repo/animeSeasons");
+    const own = createMedia({ type: "anime", metadata: { title: "Still Airing", year: 2027, malId: 301, imdbId: "tt300" }, review: { status: "watching" } }).id;
+    getDb().prepare(`UPDATE media SET imdb_rating = 9.1, imdb_votes = 4000 WHERE id = ?`).run(own); // as the ratings job leaves it
+    const calls: string[][] = [];
+    const src: SeasonSource = { ...source(), imdb: async (qs) => (calls.push(qs.map((q) => q.titles[0])), new Map([[1, { imdbId: "tt10", rating: 7.4, votes: 1200 }], [2, { imdbId: "tt20", rating: 8.6, votes: 99000 }]])) };
+    const k = { season: "WINTER", year: 2027 } as const;
+    const first = await getAnimeSeason(k, { src, now: new Date("2027-01-15T00:00:00Z") });
+    expect(first.imdbPending).toBe(true);
+    expect(first.entries.find((e) => e.id === 3)!.imdbRating).toBe(9.1); // from your library straight away
+    await imdbJobFor(k);
+    const v = await getAnimeSeason(k, { src, now: new Date("2027-01-15T00:00:00Z") });
+    expect(v.imdbPending).toBeUndefined();
+    const by = Object.fromEntries(v.entries.map((e) => [e.id, e]));
+    expect(by[1]).toMatchObject({ imdbRating: 7.4, imdbScope: "this" });
+    expect(by[2]).toMatchObject({ imdbRating: 8.6, imdbScope: "series" }); // Season 3: IMDb scores the whole show
+    expect(calls).toHaveLength(1); // cached after that
+  });
+});

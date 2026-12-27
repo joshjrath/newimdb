@@ -45,6 +45,9 @@ export interface LibraryRef {
   segmentTotal: number | null;
   /** New seasons of this show are added automatically (it's linked to TVmaze or TMDB). */
   autoSync: boolean;
+  imdbId: string | null;
+  imdbRating: number | null;
+  imdbVotes: number | null;
 }
 
 export interface SeasonEntry {
@@ -69,6 +72,11 @@ export interface SeasonEntry {
   siteUrl: string | null;
   malScore: number | null;
   malMembers: number | null;
+  /** IMDb's score (out of 10). IMDb lists most anime once, so for a later season it's the whole show's ("series"). */
+  imdbRating: number | null;
+  imdbVotes: number | null;
+  imdbId: string | null;
+  imdbScope: "this" | "series" | null;
   /** "Season 3", "Part 2"… when it follows something. */
   courLabel: string | null;
   prequelTitle: string | null;
@@ -82,6 +90,8 @@ export interface SeasonView {
   fetchedAt: string | null;
   entries: SeasonEntry[];
   error?: string;
+  /** IMDb scores are still being looked up; ask again shortly. */
+  imdbPending?: boolean;
 }
 
 export const FORMAT_LABEL: Record<string, string> = { TV: "TV", TV_SHORT: "TV short", ONA: "ONA", OVA: "OVA", MOVIE: "Movie", SPECIAL: "Special", MUSIC: "Music" };

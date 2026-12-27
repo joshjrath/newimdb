@@ -34,7 +34,12 @@ const STATE: Record<SeasonState, { label: string; tone: string }> = {
   new: { label: "", tone: "" },
 };
 
-type Sort = "popularity" | "mal" | "anilist" | "date";
+type Sort = "popularity" | "imdb" | "mal" | "anilist" | "date";
+const SORTS: Sort[] = ["popularity", "imdb", "mal", "anilist", "date"];
+const FMTS: Fmt[] = ["all", "tv", "movie", "other"];
+/** Your filters, kept between visits. The season is remembered relative to now (e.g. "next season"). */
+const PREFS = "as-prefs";
+const seasonIndex = (k: SeasonKey) => k.year * 4 + ["WINTER", "SPRING", "SUMMER", "FALL"].indexOf(k.season);
 type Fmt = "all" | "tv" | "movie" | "other";
 
 function stored<T extends string>(key: string, fallback: T, allowed: readonly T[]): T {
@@ -71,21 +76,34 @@ export function AnimeSeasons() {
   const [open, setOpen] = useState<SeasonEntry | null>(null);
   const { busy, run } = useAction();
 
+  const [restored, setRestored] = useState(false);
   useEffect(() => {
-    setSortState(stored<Sort>("as-sort", "popularity", ["popularity", "mal", "anilist", "date"]));
-    setShowDroppedState(window.localStorage.getItem("as-dropped") === "1");
+    let p: { sort?: string; fmt?: string; genre?: string; q?: string; dropped?: boolean; offset?: number } = {};
+    try {
+      p = JSON.parse(window.localStorage.getItem(PREFS) ?? "{}") ?? {};
+    } catch {}
+    // older versions kept these on their own
+    const oldSort = stored<Sort>("as-sort", "popularity", SORTS);
+    setSortState(SORTS.includes(p.sort as Sort) ? (p.sort as Sort) : oldSort);
+    if (FMTS.includes(p.fmt as Fmt)) setFmt(p.fmt as Fmt);
+    if (typeof p.genre === "string") setGenre(p.genre.slice(0, 60));
+    if (typeof p.q === "string") setQ(p.q.slice(0, 100));
+    setShowDroppedState(typeof p.dropped === "boolean" ? p.dropped : window.localStorage.getItem("as-dropped") === "1");
     const s = new URLSearchParams(window.location.search).get("season");
     const m = s && /^(winter|spring|summer|fall)-(\d{4})$/.exec(s);
     if (m) setKey({ season: m[1].toUpperCase() as SeasonKey["season"], year: Number(m[2]) });
+    else if (typeof p.offset === "number" && Math.abs(p.offset) <= 400) setKey(shiftSeason(current, Math.round(p.offset)));
+    setRestored(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const setSort = (s: Sort) => {
-    setSortState(s);
-    window.localStorage.setItem("as-sort", s);
-  };
-  const setShowDropped = (v: boolean) => {
-    setShowDroppedState(v);
-    window.localStorage.setItem("as-dropped", v ? "1" : "0");
-  };
+  const setSort = (s: Sort) => setSortState(s);
+  const setShowDropped = (v: boolean) => setShowDroppedState(v);
+  useEffect(() => {
+    if (!restored) return;
+    try {
+      window.localStorage.setItem(PREFS, JSON.stringify({ sort, fmt, genre, q, dropped: showDropped, offset: seasonIndex(key) - seasonIndex(current) }));
+    } catch {}
+  }, [restored, sort, fmt, genre, q, showDropped, key, current]);
 
   const param = seasonParam(key);
   const load = useCallback(
@@ -113,6 +131,23 @@ export function AnimeSeasons() {
   }, [param]);
 
   const view = cache[param];
+  // IMDb scores are matched in the background the first time a season is opened: check back.
+  const pending = Boolean(view?.imdbPending);
+  useEffect(() => {
+    if (!pending) return;
+    let tries = 0;
+    const t = setInterval(async () => {
+      if (++tries > 30) return clearInterval(t);
+      try {
+        const v = await api<SeasonView>(`/api/anime/seasons?season=${param}`);
+        if (!v.imdbPending) {
+          setCache((c) => ({ ...c, [param]: v }));
+          clearInterval(t);
+        }
+      } catch {}
+    }, 8000);
+    return () => clearInterval(t);
+  }, [pending, param]);
   const genres = useMemo(() => {
     const c = new Map<string, number>();
     for (const e of view?.entries ?? []) for (const g of e.genres) c.set(g, (c.get(g) ?? 0) + 1);
@@ -129,6 +164,7 @@ export function AnimeSeasons() {
     );
     const by: Record<Sort, (a: SeasonEntry, b: SeasonEntry) => number> = {
       popularity: (a, b) => b.popularity - a.popularity,
+      imdb: (a, b) => (b.imdbRating ?? -1) - (a.imdbRating ?? -1) || (b.imdbVotes ?? 0) - (a.imdbVotes ?? 0) || b.popularity - a.popularity,
       mal: (a, b) => (b.malScore ?? -1) - (a.malScore ?? -1) || b.popularity - a.popularity,
       anilist: (a, b) => (b.averageScore ?? -1) - (a.averageScore ?? -1) || b.popularity - a.popularity,
       date: (a, b) => (a.startDate ?? "9999").localeCompare(b.startDate ?? "9999") || b.popularity - a.popularity,
@@ -196,12 +232,14 @@ export function AnimeSeasons() {
         </span>
         <select className="input" value={genre} onChange={(e) => setGenre(e.target.value)} aria-label="Genre">
           <option value="">All genres</option>
+          {genre && !genres.includes(genre) && <option value={genre}>{genre}</option>}
           {genres.map((g) => <option key={g}>{g}</option>)}
         </select>
         <label className="as-sort">
           Sort
           <select className="input" value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
             <option value="popularity">Most popular</option>
+            <option value="imdb">IMDb score</option>
             <option value="mal">MAL score</option>
             <option value="anilist">AniList score</option>
             <option value="date">Start date</option>
@@ -211,6 +249,7 @@ export function AnimeSeasons() {
 
       {!view && loading && <div className="as-grid">{Array.from({ length: 8 }, (_, i) => <div key={i} className="as-card skel" />)}</div>}
       {view?.error && <p className="as-error">{view.error}</p>}
+      {pending && <p className="as-pending" role="status">Finding IMDb scores for this season… they&apos;ll appear in a moment.</p>}
       {view && !view.error && view.entries.length === 0 && <p className="empty-state">Nothing listed for {view.label} yet.</p>}
 
       {yours.length > 0 && (
@@ -262,9 +301,21 @@ function Cover({ e }: { e: SeasonEntry }) {
 }
 
 function Scores({ e }: { e: SeasonEntry }) {
-  if (e.malScore == null && e.averageScore == null) return <span className="as-score none">Not scored yet</span>;
+  if (e.malScore == null && e.averageScore == null && e.imdbRating == null) return <span className="as-score none">Not scored yet</span>;
   return (
     <span className="as-scores">
+      {e.imdbRating != null && (
+        <a
+          className="as-score imdb"
+          href={`https://www.imdb.com/title/${e.imdbId}/`}
+          target="_blank"
+          rel="noreferrer"
+          title={`${e.imdbScope === "series" ? "IMDb score for the whole show" : "IMDb score"}${e.imdbVotes ? ` · ${e.imdbVotes.toLocaleString()} votes` : ""}`}
+        >
+          <b>IMDb</b> {e.imdbRating.toFixed(1)}
+          {e.imdbScope === "series" && <small>series</small>}
+        </a>
+      )}
       {e.malScore != null && <span className="as-score mal" title={e.malMembers ? `${e.malMembers.toLocaleString()} MyAnimeList members` : undefined}>★ {e.malScore.toFixed(2)} <small>MAL</small></span>}
       {e.averageScore != null && <span className="as-score ani">{e.averageScore}% <small>AniList</small></span>}
     </span>
@@ -422,6 +473,7 @@ function Sheet({ e, now, busy, onAdd, onClose }: RowProps & { onClose: () => voi
           <Action e={e} busy={busy} onAdd={onAdd} />
           {e.siteUrl && <a className="btn small ghost" href={e.siteUrl} target="_blank" rel="noreferrer">AniList ↗</a>}
           {e.idMal && <a className="btn small ghost" href={`https://myanimelist.net/anime/${e.idMal}`} target="_blank" rel="noreferrer">MyAnimeList ↗</a>}
+          {e.imdbId && <a className="btn small ghost" href={`https://www.imdb.com/title/${e.imdbId}/`} target="_blank" rel="noreferrer">IMDb ↗</a>}
         </div>
       </div>
     </div>

@@ -3,6 +3,7 @@ import { mediaHref } from "../domain/links";
 import { anilistRelations, anilistSeason, jikanSeasonScores, type AniRelation, type SeasonAnime } from "../providers/anime";
 import { baseTitle, courLabelOf, seasonFor, seasonLabel, shiftSeason, type LibraryRef, type SeasonEntry, type SeasonKey, type SeasonState, type SeasonView } from "../domain/animeSeasons";
 import { cacheGet, cacheSet } from "./calendar";
+import { findAnimeOnImdb, type AnimeImdbQuery } from "../imdb/datasets";
 import { createMedia, findByProviderIds } from "./media";
 import { foldIntoSeries } from "./franchise";
 import { fetchDetails } from "../providers";
@@ -22,8 +23,9 @@ export interface SeasonSource {
   season: typeof anilistSeason;
   relations: typeof anilistRelations;
   malScores: typeof jikanSeasonScores;
+  imdb?: typeof findAnimeOnImdb;
 }
-const LIVE: SeasonSource = { season: anilistSeason, relations: anilistRelations, malScores: jikanSeasonScores };
+const LIVE: SeasonSource = { season: anilistSeason, relations: anilistRelations, malScores: jikanSeasonScores, imdb: findAnimeOnImdb };
 
 interface RawSeason {
   anime: SeasonAnime[];
@@ -80,13 +82,16 @@ interface LibRow {
   anilist_id: number | null;
   status: string | null;
   auto: number;
+  imdb_id: string | null;
+  imdb_rating: number | null;
+  imdb_votes: number | null;
 }
 
 type SegRow = { id: number; media_id: number; provider: string | null; provider_ref: string | null; label: string; season_number: number | null; first_air: string | null; total: number; watched: number };
 
 /** Your anime, indexed by MAL id, AniList id and base title (including each cour inside a series). */
 function libraryIndex(db: DB) {
-  const rows = db.prepare(`SELECT m.id, m.title, m.original_title, m.mal_id, m.anilist_id, r.status,
+  const rows = db.prepare(`SELECT m.id, m.title, m.original_title, m.mal_id, m.anilist_id, r.status, m.imdb_id, m.imdb_rating, m.imdb_votes,
     (m.tvmaze_id IS NOT NULL OR m.tmdb_id IS NOT NULL OR m.imdb_id IS NOT NULL) AS auto FROM media m LEFT JOIN review r ON r.media_id = m.id WHERE m.type = 'anime'`).all() as LibRow[];
   const progress = new Map<number, { watched: number; total: number }>();
   for (const p of db
@@ -139,6 +144,9 @@ function libraryIndex(db: DB) {
       segmentWatched: hit.seg ? hit.seg.watched : null,
       segmentTotal: hit.seg ? hit.seg.total : null,
       autoSync: Boolean(r.auto),
+      imdbId: r.imdb_id,
+      imdbRating: r.imdb_rating,
+      imdbVotes: r.imdb_votes,
     };
   };
   /**
@@ -266,13 +274,18 @@ export async function getAnimeSeason(k: SeasonKey, opts: { src?: SeasonSource; n
       siteUrl: a.siteUrl,
       malScore: m?.score ?? null,
       malMembers: m?.members ?? null,
+      imdbRating: null,
+      imdbVotes: null,
+      imdbId: null,
+      imdbScope: null,
       courLabel: prequel ? (courLabelOf(a.title) ?? courLabelOf(a.romaji ?? "") ?? (a.format === "MOVIE" ? "Movie" : "Sequel")) : null,
       prequelTitle: prequel?.title ?? null,
       state,
       mine,
     };
   });
-  return { key: k, label: seasonLabel(k), fetchedAt: raw.fetchedAt || null, entries };
+  const imdbPending = attachImdb(k, raw.anime, entries, opts.src ?? LIVE, db);
+  return { key: k, label: seasonLabel(k), fetchedAt: raw.fetchedAt || null, entries, ...(imdbPending ? { imdbPending } : {}) };
 }
 
 /** Previous, current and next season around a date. */
@@ -333,4 +346,53 @@ export async function addSeasonAnime(b: AddSeasonInput, deps: { details?: typeof
   }
   const m = db.prepare(`SELECT id, title FROM media WHERE id = ?`).get(mediaId) as { id: number; title: string };
   return { mediaId, href: mediaHref({ id: m.id, type: "anime", title: m.title }), folded };
+}
+
+/* ---------------- IMDb scores ---------------- */
+
+type ImdbHit = { imdbId: string; rating: number | null; votes: number };
+const imdbJobs = (globalThis as unknown as { __animeImdb?: Map<string, Promise<void>> }).__animeImdb ??= new Map();
+(globalThis as unknown as { __animeImdb?: Map<string, Promise<void>> }).__animeImdb = imdbJobs;
+
+/** For tests: wait for a season's IMDb lookup to finish. */
+export const imdbJobFor = (k: SeasonKey) => imdbJobs.get(`anime-imdb:${k.season}:${k.year}`);
+
+/**
+ * IMDb scores for a season. Shows in your library use their own IMDb entry; the rest are
+ * matched on IMDb by title (in the background, cached for three days). Returns true while
+ * the lookup is still running.
+ */
+function attachImdb(k: SeasonKey, anime: SeasonAnime[], entries: SeasonEntry[], src: SeasonSource, db: DB): boolean {
+  const key = `anime-imdb:${k.season}:${k.year}`;
+  const found = cacheGet<[number, ImdbHit][]>(key, 72 * HOUR, db);
+  const hits = new Map(found ?? []);
+  for (const e of entries) {
+    const own = e.mine?.imdbRating != null ? e.mine : null;
+    const hit = own ? { imdbId: own.imdbId!, rating: own.imdbRating, votes: own.imdbVotes ?? 0 } : hits.get(e.id);
+    if (!hit) continue;
+    e.imdbId = hit.imdbId;
+    e.imdbRating = hit.rating;
+    e.imdbVotes = hit.votes;
+    // IMDb has one entry for most anime: a later season shows the whole show's score
+    e.imdbScope = e.courLabel || (own && own.title.toLowerCase() !== e.title.toLowerCase()) ? "series" : "this";
+  }
+  if (found || !src.imdb || cacheGet<boolean>(`${key}:failed`, HOUR, db)) return false;
+  if (!imdbJobs.has(key)) {
+    const queries: AnimeImdbQuery[] = anime.map((a) => {
+      const year = a.startDate ? Number(a.startDate.slice(0, 4)) : k.year;
+      const sequel = a.relations.some((r) => r.type === "PREQUEL" || r.type === "PARENT");
+      const titles = [a.title, a.romaji, a.native].filter((t): t is string => Boolean(t));
+      if (sequel) for (const t of [...titles]) titles.push(baseTitle(t), t.replace(/\s*[:\-–]\s+.*$/, "").replace(/\b(season\s*\d+|\d+(st|nd|rd|th)\s+season|part\s*\d+|cour\s*\d+)\b/gi, "").trim());
+      const pre = a.relations.find((r) => r.type === "PREQUEL" || r.type === "PARENT");
+      if (pre?.title) titles.push(pre.title, baseTitle(pre.title));
+      return { key: a.id, titles, year, movie: a.format === "MOVIE", sequel };
+    });
+    const job = src
+      .imdb(queries)
+      .then((m) => cacheSet(key, [...m], db))
+      .catch(() => cacheSet(`${key}:failed`, true, db)) // unreachable: try again in an hour, not on every visit
+      .finally(() => imdbJobs.delete(key));
+    imdbJobs.set(key, job);
+  }
+  return true;
 }
