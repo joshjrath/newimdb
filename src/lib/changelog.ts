@@ -12,6 +12,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2026-12-27-seasons-progress",
+    date: "2026-12-27",
+    title: "Anime Seasons: IMDb progress bar, and hide sequels",
+    items: [
+      "While IMDb scores are being found for a season, a progress bar shows how far along it is (percentage and current step). Scores appear as soon as it finishes.",
+      "New 'Hide sequels' button: hides later seasons of shows you haven't watched, so the list is just new shows. Sequels of your own shows always stay under Your shows. It's remembered with your other filters.",
+    ],
+  },
+  {
     id: "2026-12-27-seasons-imdb",
     date: "2026-12-27",
     title: "Anime Seasons: IMDb scores, and your filters remembered",

@@ -1880,3 +1880,16 @@ dialog.want-sheet { padding: 0; width: min(620px, calc(100vw - 20px)); max-heigh
 .as-score.imdb small { color: rgba(0, 0, 0, .6); }
 .as-score.imdb:hover { filter: brightness(1.08); }
 .as-pending { font-size: 13px; color: var(--ink3); }
+.as-imdb-load { display: grid; gap: 8px; padding: 14px 16px; border-radius: 16px; background: var(--card); box-shadow: inset 0 0 0 1px rgba(245, 197, 24, .18); }
+.as-imdb-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 13.5px; font-weight: 700; color: var(--ink); }
+.as-imdb-top b { font: 900 11px/1 var(--ui); padding: 3px 4px; border-radius: 3px; background: #f5c518; color: #000; margin-right: 8px; letter-spacing: -.02em; }
+.as-imdb-pct { font: 800 15px/1 var(--display); color: #f5c518; font-variant-numeric: tabular-nums; }
+.as-imdb-track { height: 8px; border-radius: 8px; background: var(--sunk); overflow: hidden; }
+.as-imdb-track i { display: block; height: 100%; border-radius: 8px; background: linear-gradient(90deg, #d9a800, #f5c518); transition: width .6s ease; }
+.as-imdb-track.indet i { width: 35%; animation: as-indet 1.3s ease-in-out infinite; }
+@keyframes as-indet { 0% { transform: translateX(-100%); } 100% { transform: translateX(300%); } }
+@media (prefers-reduced-motion: reduce) { .as-imdb-track.indet i { animation: none; width: 100%; opacity: .4; } .as-imdb-track i { transition: none; } }
+.as-imdb-stage { font-size: 12px; color: var(--ink3); }
+.as-hidden-note { border: 0; background: transparent; color: var(--ink3); font: 600 12.5px/1 var(--ui); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.as-hidden-note:hover { color: var(--ink); }
+.as-seq-toggle[aria-pressed="true"] { background: #ff8fc7; color: var(--black); }

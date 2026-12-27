@@ -73,12 +73,14 @@ export function AnimeSeasons() {
   const [genre, setGenre] = useState("");
   const [q, setQ] = useState("");
   const [showDropped, setShowDroppedState] = useState(false);
+  // Later seasons of shows you haven't watched are rarely a place to start: hide them if you like.
+  const [hideSequels, setHideSequels] = useState(false);
   const [open, setOpen] = useState<SeasonEntry | null>(null);
   const { busy, run } = useAction();
 
   const [restored, setRestored] = useState(false);
   useEffect(() => {
-    let p: { sort?: string; fmt?: string; genre?: string; q?: string; dropped?: boolean; offset?: number } = {};
+    let p: { sort?: string; fmt?: string; genre?: string; q?: string; dropped?: boolean; offset?: number; hideSequels?: boolean } = {};
     try {
       p = JSON.parse(window.localStorage.getItem(PREFS) ?? "{}") ?? {};
     } catch {}
@@ -88,6 +90,7 @@ export function AnimeSeasons() {
     if (FMTS.includes(p.fmt as Fmt)) setFmt(p.fmt as Fmt);
     if (typeof p.genre === "string") setGenre(p.genre.slice(0, 60));
     if (typeof p.q === "string") setQ(p.q.slice(0, 100));
+    if (typeof p.hideSequels === "boolean") setHideSequels(p.hideSequels);
     setShowDroppedState(typeof p.dropped === "boolean" ? p.dropped : window.localStorage.getItem("as-dropped") === "1");
     const s = new URLSearchParams(window.location.search).get("season");
     const m = s && /^(winter|spring|summer|fall)-(\d{4})$/.exec(s);
@@ -101,9 +104,9 @@ export function AnimeSeasons() {
   useEffect(() => {
     if (!restored) return;
     try {
-      window.localStorage.setItem(PREFS, JSON.stringify({ sort, fmt, genre, q, dropped: showDropped, offset: seasonIndex(key) - seasonIndex(current) }));
+      window.localStorage.setItem(PREFS, JSON.stringify({ sort, fmt, genre, q, dropped: showDropped, hideSequels, offset: seasonIndex(key) - seasonIndex(current) }));
     } catch {}
-  }, [restored, sort, fmt, genre, q, showDropped, key, current]);
+  }, [restored, sort, fmt, genre, q, showDropped, hideSequels, key, current]);
 
   const param = seasonParam(key);
   const load = useCallback(
@@ -133,20 +136,29 @@ export function AnimeSeasons() {
   const view = cache[param];
   // IMDb scores are matched in the background the first time a season is opened: check back.
   const pending = Boolean(view?.imdbPending);
+  const [imdbProg, setImdbProg] = useState<{ stage: string; fraction: number | null } | null>(null);
   useEffect(() => {
     if (!pending) return;
+    setImdbProg(view?.imdbProgress ?? null);
+    let stopped = false;
     let tries = 0;
     const t = setInterval(async () => {
-      if (++tries > 30) return clearInterval(t);
+      if (stopped || ++tries > 600) return clearInterval(t); // give up after ~15 minutes
       try {
-        const v = await api<SeasonView>(`/api/anime/seasons?season=${param}`);
-        if (!v.imdbPending) {
-          setCache((c) => ({ ...c, [param]: v }));
+        const r = await api<{ running: boolean; progress: { stage: string; fraction: number | null } | null }>(`/api/anime/seasons/imdb-progress?season=${param}`);
+        if (r.progress) setImdbProg(r.progress);
+        if (!r.running) {
           clearInterval(t);
+          const v = await api<SeasonView>(`/api/anime/seasons?season=${param}`);
+          if (!stopped) setCache((c) => ({ ...c, [param]: v }));
         }
       } catch {}
-    }, 8000);
-    return () => clearInterval(t);
+    }, 1500);
+    return () => {
+      stopped = true;
+      clearInterval(t);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pending, param]);
   const genres = useMemo(() => {
     const c = new Map<string, number>();
@@ -174,7 +186,9 @@ export function AnimeSeasons() {
 
   const yours = filtered.filter((e) => e.state !== "new" && e.state !== "sequel_dropped" && e.state !== "dropped");
   const dropped = filtered.filter((e) => e.state === "sequel_dropped" || e.state === "dropped");
-  const fresh = filtered.filter((e) => e.state === "new");
+  const freshAll = filtered.filter((e) => e.state === "new");
+  const fresh = hideSequels ? freshAll.filter((e) => !e.prequelTitle && !e.courLabel) : freshAll;
+  const hiddenSequels = freshAll.length - fresh.length;
 
   const add = async (e: SeasonEntry, into?: number) => {
     const r = await run(
@@ -235,6 +249,9 @@ export function AnimeSeasons() {
           {genre && !genres.includes(genre) && <option value={genre}>{genre}</option>}
           {genres.map((g) => <option key={g}>{g}</option>)}
         </select>
+        <button type="button" className="chip as-seq-toggle" aria-pressed={hideSequels} onClick={() => setHideSequels(!hideSequels)} title="Hide later seasons of shows you haven't watched. Sequels of your own shows always stay.">
+          {hideSequels ? "Sequels hidden" : "Hide sequels"}
+        </button>
         <label className="as-sort">
           Sort
           <select className="input" value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
@@ -249,7 +266,7 @@ export function AnimeSeasons() {
 
       {!view && loading && <div className="as-grid">{Array.from({ length: 8 }, (_, i) => <div key={i} className="as-card skel" />)}</div>}
       {view?.error && <p className="as-error">{view.error}</p>}
-      {pending && <p className="as-pending" role="status">Finding IMDb scores for this season… they&apos;ll appear in a moment.</p>}
+      {pending && <ImdbBar p={imdbProg} />}
       {view && !view.error && view.entries.length === 0 && <p className="empty-state">Nothing listed for {view.label} yet.</p>}
 
       {yours.length > 0 && (
@@ -261,9 +278,14 @@ export function AnimeSeasons() {
         </div>
       )}
 
-      {fresh.length > 0 && (
+      {(fresh.length > 0 || hiddenSequels > 0) && (
         <div className="as-group">
-          <h2>{sameSeason(key, current) ? "Airing this season" : key.year * 4 + ["WINTER", "SPRING", "SUMMER", "FALL"].indexOf(key.season) > current.year * 4 + ["WINTER", "SPRING", "SUMMER", "FALL"].indexOf(current.season) ? "Coming up" : "From that season"} <span className="as-count">{fresh.length} new to you</span></h2>
+          <h2>{sameSeason(key, current) ? "Airing this season" : key.year * 4 + ["WINTER", "SPRING", "SUMMER", "FALL"].indexOf(key.season) > current.year * 4 + ["WINTER", "SPRING", "SUMMER", "FALL"].indexOf(current.season) ? "Coming up" : "From that season"} <span className="as-count">{fresh.length} new to you</span>
+            {hiddenSequels > 0 && (
+              <button type="button" className="as-hidden-note" onClick={() => setHideSequels(false)}>
+                {hiddenSequels} {hiddenSequels === 1 ? "sequel" : "sequels"} hidden · show
+              </button>
+            )}</h2>
           <div className="as-grid">
             {fresh.map((e) => <Card key={e.id} e={e} now={nowMs} busy={busy} onAdd={add} onOpen={setOpen} />)}
           </div>
@@ -282,6 +304,21 @@ export function AnimeSeasons() {
 
       {open && <Sheet e={open} now={nowMs} busy={busy} onAdd={add} onClose={() => setOpen(null)} />}
     </section>
+  );
+}
+
+/** The IMDb lookup's progress: IMDb's title list is big, so the first look at a season takes a while. */
+function ImdbBar({ p }: { p: { stage: string; fraction: number | null } | null }) {
+  const pct = p?.fraction != null ? Math.max(1, Math.min(100, Math.round(p.fraction * 100))) : null;
+  return (
+    <div className="as-imdb-load" role="progressbar" aria-label="Finding IMDb scores" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct ?? undefined}>
+      <div className="as-imdb-top">
+        <span><b>IMDb</b> Finding IMDb scores for this season</span>
+        <span className="as-imdb-pct">{pct != null ? `${pct}%` : "…"}</span>
+      </div>
+      <div className={`as-imdb-track${pct == null ? " indet" : ""}`}><i style={pct != null ? { width: `${pct}%` } : undefined} /></div>
+      <span className="as-imdb-stage">{p?.stage ?? "Starting"} · the shows are all here already; scores fill in when it&apos;s done</span>
+    </div>
   );
 }
 

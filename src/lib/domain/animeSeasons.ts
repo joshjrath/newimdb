@@ -92,6 +92,8 @@ export interface SeasonView {
   error?: string;
   /** IMDb scores are still being looked up; ask again shortly. */
   imdbPending?: boolean;
+  /** How far along that lookup is: the current step and 0–1 (null when unknown). */
+  imdbProgress?: { stage: string; fraction: number | null };
 }
 
 export const FORMAT_LABEL: Record<string, string> = { TV: "TV", TV_SHORT: "TV short", ONA: "ONA", OVA: "OVA", MOVIE: "Movie", SPECIAL: "Special", MUSIC: "Music" };

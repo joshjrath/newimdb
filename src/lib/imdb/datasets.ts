@@ -159,7 +159,7 @@ export async function imdbRatings(ids: Set<string>, opts: LookupOptions = {}): P
   const file = await ensureFile("title.ratings.tsv.gz", "IMDb's ratings", opts, 3); // ratings move; keep it fresh
   await eachRow(file, (c) => {
     if (ids.has(c[0])) out.set(c[0], { rating: Number(c[1]), votes: Number(c[2]) });
-  });
+  }, (f) => opts.onProgress?.({ stage: "Reading IMDb's ratings", fraction: f }));
   return out;
 }
 
@@ -201,7 +201,21 @@ const normTitle = (t: string) => t.toLowerCase().normalize("NFKD").replace(/[\u0
  * of title, a close year), then its ratings. The best-voted match wins. Returns key → IMDb
  * id, rating and votes; keys with no confident match are left out.
  */
-export async function findAnimeOnImdb(queries: AnimeImdbQuery[], opts: LookupOptions = {}): Promise<Map<number, { imdbId: string; rating: number | null; votes: number }>> {
+export async function findAnimeOnImdb(queries: AnimeImdbQuery[], given: LookupOptions = {}): Promise<Map<number, { imdbId: string; rating: number | null; votes: number }>> {
+  // One bar for the whole lookup: each step fills its share (a cached file skips its download).
+  const SHARE: [RegExp, number, number][] = [
+    [/title list/i, 0, 0.4],
+    [/matching/i, 0.4, 0.45],
+    [/downloading.*ratings/i, 0.85, 0.08],
+    [/ratings/i, 0.93, 0.07],
+  ];
+  const opts: LookupOptions = {
+    ...given,
+    onProgress: (p) => {
+      const share = SHARE.find(([re]) => re.test(p.stage));
+      given.onProgress?.({ stage: p.stage, fraction: share ? share[1] + share[2] * (p.fraction ?? 0) : p.fraction });
+    },
+  };
   const byTitle = new Map<string, AnimeImdbQuery[]>();
   for (const q of queries)
     for (const t of new Set(q.titles.map(normTitle).filter((t) => t.length >= 2)))

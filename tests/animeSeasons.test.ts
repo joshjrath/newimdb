@@ -223,3 +223,26 @@ describe("anime seasons: IMDb scores", () => {
     expect(calls).toHaveLength(1); // cached after that
   });
 });
+
+describe("anime seasons: IMDb lookup progress", () => {
+  it("reports how far along it is while it runs, then clears", async () => {
+    const { imdbJobFor, imdbProgressFor } = await import("@/lib/repo/animeSeasons");
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const src: SeasonSource = {
+      ...source(),
+      imdb: async (_qs, opts) => {
+        opts?.onProgress?.({ stage: "Matching anime on IMDb", fraction: 0.6 });
+        await gate;
+        return new Map();
+      },
+    };
+    const k = { season: "WINTER", year: 2027 } as const;
+    const v = await getAnimeSeason(k, { src, now: new Date("2027-01-15T00:00:00Z") });
+    expect(v.imdbPending).toBe(true);
+    expect(imdbProgressFor(k)).toEqual({ stage: "Matching anime on IMDb", fraction: 0.6 });
+    release();
+    await imdbJobFor(k);
+    expect(imdbProgressFor(k)).toBeNull();
+  });
+});

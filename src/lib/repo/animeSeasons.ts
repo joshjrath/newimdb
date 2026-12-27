@@ -285,7 +285,8 @@ export async function getAnimeSeason(k: SeasonKey, opts: { src?: SeasonSource; n
     };
   });
   const imdbPending = attachImdb(k, raw.anime, entries, opts.src ?? LIVE, db);
-  return { key: k, label: seasonLabel(k), fetchedAt: raw.fetchedAt || null, entries, ...(imdbPending ? { imdbPending } : {}) };
+  const progress = imdbPending ? imdbProgressFor(k) : null;
+  return { key: k, label: seasonLabel(k), fetchedAt: raw.fetchedAt || null, entries, ...(imdbPending ? { imdbPending, ...(progress ? { imdbProgress: progress } : {}) } : {}) };
 }
 
 /** Previous, current and next season around a date. */
@@ -354,6 +355,12 @@ type ImdbHit = { imdbId: string; rating: number | null; votes: number };
 const imdbJobs = (globalThis as unknown as { __animeImdb?: Map<string, Promise<void>> }).__animeImdb ??= new Map();
 (globalThis as unknown as { __animeImdb?: Map<string, Promise<void>> }).__animeImdb = imdbJobs;
 
+const imdbProgress = (globalThis as unknown as { __animeImdbProgress?: Map<string, { stage: string; fraction: number | null }> }).__animeImdbProgress ??= new Map();
+(globalThis as unknown as { __animeImdbProgress?: Map<string, { stage: string; fraction: number | null }> }).__animeImdbProgress = imdbProgress;
+
+/** How far along a season's IMDb lookup is, while it runs. */
+export const imdbProgressFor = (k: SeasonKey) => imdbProgress.get(`anime-imdb:${k.season}:${k.year}`) ?? null;
+
 /** For tests: wait for a season's IMDb lookup to finish. */
 export const imdbJobFor = (k: SeasonKey) => imdbJobs.get(`anime-imdb:${k.season}:${k.year}`);
 
@@ -387,11 +394,15 @@ function attachImdb(k: SeasonKey, anime: SeasonAnime[], entries: SeasonEntry[], 
       if (pre?.title) titles.push(pre.title, baseTitle(pre.title));
       return { key: a.id, titles, year, movie: a.format === "MOVIE", sequel };
     });
+    imdbProgress.set(key, { stage: "Starting", fraction: 0 });
     const job = src
-      .imdb(queries)
+      .imdb(queries, { onProgress: (p) => imdbProgress.set(key, p) })
       .then((m) => cacheSet(key, [...m], db))
       .catch(() => cacheSet(`${key}:failed`, true, db)) // unreachable: try again in an hour, not on every visit
-      .finally(() => imdbJobs.delete(key));
+      .finally(() => {
+        imdbJobs.delete(key);
+        imdbProgress.delete(key);
+      });
     imdbJobs.set(key, job);
   }
   return true;
