@@ -2073,3 +2073,18 @@ dialog.want-sheet { padding: 0; width: min(620px, calc(100vw - 20px)); max-heigh
 .rr-stars-filter button:hover { color: var(--ink); }
 .rr-months { flex: 1 1 100%; }
 .rr-stars-filter { margin-right: auto; }
+.rr-list img, .rr-grid img { -webkit-user-drag: none; user-select: none; }
+.rr-row[draggable="true"], .rr-grid li[draggable="true"] { cursor: grab; }
+.rr-row[draggable="true"]:active, .rr-grid li[draggable="true"]:active { cursor: grabbing; }
+.rr-row[data-drag="from"], .rr-grid li[data-drag="from"] { opacity: .4; }
+.rr-row[data-drag="over"] { box-shadow: inset 0 0 0 2px #fdba74; background: var(--raised); }
+.rr-grid li[data-drag="over"] .rr-grid-poster { box-shadow: inset 0 0 0 3px #fdba74, 0 4px 14px rgba(0, 0, 0, .4); }
+.rr-n { position: relative; }
+.rr-grip { position: absolute; left: -8px; top: 50%; transform: translateY(-50%); font-style: normal; font-size: 11px; letter-spacing: -2px; color: var(--ink3); opacity: .6; }
+.rr-where { display: flex; gap: 2px; background: var(--card); border-radius: 12px; padding: 4px; }
+.rr-where button { border: 0; background: transparent; color: var(--ink3); font: 700 12.5px/1 var(--ui); padding: 7px 10px; border-radius: 8px; cursor: pointer; white-space: nowrap; }
+.rr-where button small { font-size: 10px; opacity: .8; }
+.rr-where button:hover:not(:disabled) { color: var(--ink); }
+.rr-where button[aria-pressed="true"] { background: var(--sunk); color: var(--ink); }
+.rr-where button:disabled { opacity: .35; cursor: default; }
+.rr-where-tag { font: 700 12px/1 var(--ui); padding: 5px 9px; border-radius: 999px; background: var(--card); color: var(--ink2); letter-spacing: 0; }

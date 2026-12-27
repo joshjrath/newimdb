@@ -17,6 +17,7 @@ import { useToast } from "../Toasts";
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const MONTH_FULL = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 type Look = "list" | "posters";
+type Where = "all" | "theater" | "streaming";
 
 /** ★★★★½ for a 4.5 */
 export function starText(r: number): string {
@@ -32,12 +33,23 @@ export function ReleaseRanking({ initial, month: month0 }: { initial: Ranking; m
   const [look, setLook] = useState<Look>("list");
   // Just one rating (e.g. only your 5-star movies), still numbered by their place overall
   const [stars, setStars] = useState<number | null>(null);
+  // Only what you saw in cinemas, or only streaming (as you marked each movie): its own ranking
+  const [where, setWhereState] = useState<Where>("all");
+  const [dragId, setDragId] = useState<number | null>(null);
+  const [overId, setOverId] = useState<number | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => setData(initial), [initial]);
   useEffect(() => {
     const l = window.localStorage.getItem("release-rank-look");
     if (l === "list" || l === "posters") setLook(l);
+    const w = window.localStorage.getItem("release-rank-where");
+    if (w === "theater" || w === "streaming") setWhereState(w);
   }, []);
+  const setWhere = (w: Where) => {
+    setWhereState(w);
+    setStars(null);
+    window.localStorage.setItem("release-rank-where", w);
+  };
   const pickLook = (l: Look) => {
     setLook(l);
     window.localStorage.setItem("release-rank-look", l);
@@ -57,7 +69,10 @@ export function ReleaseRanking({ initial, month: month0 }: { initial: Ranking; m
     for (const i of ranked) if (i.month) c[i.month - 1]++;
     return c;
   }, [ranked]);
-  const inMonth = month ? ranked.filter((i) => i.month === month) : ranked;
+  const monthAll = month ? ranked.filter((i) => i.month === month) : ranked;
+  const whereCounts = { all: monthAll.length, theater: monthAll.filter((i) => i.watchedIn === "theater").length, streaming: monthAll.filter((i) => i.watchedIn === "streaming").length };
+  const unmarked = monthAll.length - whereCounts.theater - whereCounts.streaming;
+  const inMonth = where === "all" ? monthAll : monthAll.filter((i) => i.watchedIn === where);
   const starCounts = useMemo(() => {
     const c = new Map<number, number>();
     for (const i of inMonth) c.set(i.rating!, (c.get(i.rating!) ?? 0) + 1);
@@ -65,7 +80,7 @@ export function ReleaseRanking({ initial, month: month0 }: { initial: Ranking; m
   }, [inMonth]);
   const shown = stars != null ? inMonth.filter((i) => i.rating === stars) : inMonth;
   const placeOf = new Map(inMonth.map((i, n) => [i.id, n + 1]));
-  const shownUnrated = month ? unrated.filter((i) => i.month === month) : unrated;
+  const shownUnrated = (month ? unrated.filter((i) => i.month === month) : unrated).filter((i) => where === "all" || i.watchedIn === where);
   const undated = month ? 0 : ranked.filter((i) => !i.month).length;
 
   // Ties: neighbours (in what's shown) with the same rating can swap places.
@@ -73,14 +88,7 @@ export function ReleaseRanking({ initial, month: month0 }: { initial: Ranking; m
     const other = shown[idx + dir];
     return other && other.rating === shown[idx].rating ? other : null;
   };
-  const move = (idx: number, dir: -1 | 1) => {
-    const a = shown[idx];
-    const b = tiedWith(idx, dir);
-    if (!b) return;
-    const order = ranked.map((i) => i.id);
-    const ia = order.indexOf(a.id);
-    const ib = order.indexOf(b.id);
-    [order[ia], order[ib]] = [order[ib], order[ia]];
+  const save = (order: number[]) => {
     const byId = new Map(ranked.map((i) => [i.id, i]));
     setData({ ...data, ranked: order.map((id) => byId.get(id)!) });
     if (timer.current) clearTimeout(timer.current);
@@ -93,6 +101,57 @@ export function ReleaseRanking({ initial, month: month0 }: { initial: Ranking; m
       }
     }, 400);
   };
+  const move = (idx: number, dir: -1 | 1) => {
+    const a = shown[idx];
+    const b = tiedWith(idx, dir);
+    if (!b) return;
+    const order = ranked.map((i) => i.id);
+    const ia = order.indexOf(a.id);
+    const ib = order.indexOf(b.id);
+    [order[ia], order[ib]] = [order[ib], order[ia]];
+    save(order);
+  };
+  /** Drag a movie onto another with the same rating: it takes that place. */
+  const dropOn = (targetId: number) => {
+    const from = dragId;
+    setDragId(null);
+    setOverId(null);
+    if (from == null || from === targetId) return;
+    const a = ranked.find((i) => i.id === from);
+    const b = ranked.find((i) => i.id === targetId);
+    if (!a || !b) return;
+    if (a.rating !== b.rating) {
+      toast.push("info", "Only movies with the same rating can swap. Change a rating to move it further.");
+      return;
+    }
+    const order = ranked.map((i) => i.id).filter((id) => id !== from);
+    const down = ranked.findIndex((i) => i.id === from) < ranked.findIndex((i) => i.id === targetId);
+    order.splice(order.indexOf(targetId) + (down ? 1 : 0), 0, from);
+    save(order);
+  };
+  const drag = (it: ReleaseItem) => ({
+    draggable: ties.has(it.id),
+    onDragStart: (e: React.DragEvent) => {
+      e.dataTransfer.effectAllowed = "move";
+      setDragId(it.id);
+    },
+    onDragEnd: () => {
+      setDragId(null);
+      setOverId(null);
+    },
+    onDragOver: (e: React.DragEvent) => {
+      const a = ranked.find((i) => i.id === dragId);
+      if (a && a.rating === it.rating) {
+        e.preventDefault();
+        if (overId !== it.id) setOverId(it.id);
+      }
+    },
+    onDrop: (e: React.DragEvent) => {
+      e.preventDefault();
+      dropOn(it.id);
+    },
+    "data-drag": dragId === it.id ? "from" : overId === it.id && dragId !== it.id ? "over" : undefined,
+  });
   const ties = new Set<number>();
   shown.forEach((it, i) => (tiedWith(i, -1) || tiedWith(i, 1)) && ties.add(it.id));
 
@@ -122,6 +181,13 @@ export function ReleaseRanking({ initial, month: month0 }: { initial: Ranking; m
             </button>
           ))}
         </div>
+        {(whereCounts.theater > 0 || whereCounts.streaming > 0) && (
+          <span className="rr-where" role="group" aria-label="Where you watched it">
+            <button type="button" aria-pressed={where === "all"} onClick={() => setWhere("all")}>All</button>
+            <button type="button" aria-pressed={where === "theater"} onClick={() => setWhere("theater")} disabled={!whereCounts.theater}>🎬 Cinema <small>{whereCounts.theater}</small></button>
+            <button type="button" aria-pressed={where === "streaming"} onClick={() => setWhere("streaming")} disabled={!whereCounts.streaming}>📺 Streaming <small>{whereCounts.streaming}</small></button>
+          </span>
+        )}
         {starCounts.length > 1 && (
           <span className="rr-stars-filter" role="group" aria-label="Only this rating">
             <button type="button" aria-pressed={stars == null} onClick={() => setStars(null)}>All</button>
@@ -141,13 +207,14 @@ export function ReleaseRanking({ initial, month: month0 }: { initial: Ranking; m
       <header className="rr-head">
         <h2>
           {stars != null ? `Your ${starText(stars)} from ${scope}` : `Best of ${scope}`}
+          {where !== "all" && <span className="rr-where-tag">{where === "theater" ? "🎬 Seen in cinemas" : "📺 Streamed"}</span>}
           <span className="hint">
             {shown.length ? `${shown.length} ${shown.length === 1 ? "movie" : "movies"} released ${month ? "that month" : "that year"}, by your rating` : ""}
             {undated > 0 ? ` · ${undated} with only a year, so they're in the whole year only` : ""}
+            {where !== "all" && unmarked > 0 ? ` · ${unmarked} not marked cinema or streaming` : ""}
           </span>
         </h2>
-        {ties.size > 0 && look === "list" && <p className="rr-tie-hint">Tied on a rating? Use ▲▼ to put them in your order.</p>}
-        {ties.size > 0 && look === "posters" && <p className="rr-tie-hint">Arrange ties in the list view.</p>}
+        {ties.size > 0 && <p className="rr-tie-hint">Tied on a rating? Drag them into your order{look === "list" ? " (or use ▲▼)" : ""}.</p>}
       </header>
 
       {shown.length === 0 ? (
@@ -160,14 +227,14 @@ export function ReleaseRanking({ initial, month: month0 }: { initial: Ranking; m
       ) : look === "list" ? (
         <ol className="rr-list">
           {shown.map((it, i) => (
-            <Row key={it.id} it={it} place={placeOf.get(it.id) ?? i + 1} tied={ties.has(it.id)} up={tiedWith(i, -1) ? () => move(i, -1) : null} down={tiedWith(i, 1) ? () => move(i, 1) : null} />
+            <Row key={it.id} dnd={drag(it)} it={it} place={placeOf.get(it.id) ?? i + 1} tied={ties.has(it.id)} up={tiedWith(i, -1) ? () => move(i, -1) : null} down={tiedWith(i, 1) ? () => move(i, 1) : null} />
           ))}
         </ol>
       ) : (
         <ol className="rr-grid">
           {shown.map((it, i) => (
-            <li key={it.id} className={(placeOf.get(it.id) ?? i + 1) <= 3 ? `top top-${placeOf.get(it.id) ?? i + 1}` : undefined}>
-              <Link href={mediaHref(it)} className="rr-grid-poster" title={it.title}>
+            <li key={it.id} {...drag(it)} className={(placeOf.get(it.id) ?? i + 1) <= 3 ? `top top-${placeOf.get(it.id) ?? i + 1}` : undefined}>
+              <Link href={mediaHref(it)} className="rr-grid-poster" title={it.title} draggable={false}>
                 <Poster url={it.posterUrl} title={it.title} />
                 <span className="rr-grid-n">{placeOf.get(it.id) ?? i + 1}</span>
               </Link>
@@ -194,13 +261,13 @@ export function ReleaseRanking({ initial, month: month0 }: { initial: Ranking; m
   );
 }
 
-function Row({ it, place, tied, up, down }: { it: ReleaseItem; place: number; tied: boolean; up: (() => void) | null; down: (() => void) | null }) {
+function Row({ it, place, tied, up, down, dnd }: { it: ReleaseItem; place: number; tied: boolean; up: (() => void) | null; down: (() => void) | null; dnd: React.HTMLAttributes<HTMLLIElement> & { draggable: boolean } }) {
   return (
-    <li className={`rr-row${place <= 3 ? ` top top-${place}` : ""}${tied ? " tied" : ""}`}>
-      <span className="rr-n">{place}</span>
-      <Link href={mediaHref(it)} className="rr-poster"><Poster url={it.posterUrl} title={it.title} /></Link>
+    <li {...dnd} className={`rr-row${place <= 3 ? ` top top-${place}` : ""}${tied ? " tied" : ""}`}>
+      <span className="rr-n">{tied && <i className="rr-grip" aria-hidden="true">⋮⋮</i>}{place}</span>
+      <Link href={mediaHref(it)} className="rr-poster" draggable={false}><Poster url={it.posterUrl} title={it.title} /></Link>
       <span className="rr-main">
-        <Link href={mediaHref(it)} className="rr-title">{it.title}</Link>
+        <Link href={mediaHref(it)} className="rr-title" draggable={false}>{it.title}</Link>
         <span className="rr-meta">{dateText(it.releaseDate) ?? it.year ?? ""}{it.imdb != null && <span className="imdb-badge"><b>IMDb</b> {it.imdb.toFixed(1)}</span>}</span>
       </span>
       <span className="rr-stars" aria-label={`${it.rating} stars`}>{starText(it.rating!)}</span>

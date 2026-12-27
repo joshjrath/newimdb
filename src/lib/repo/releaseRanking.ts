@@ -20,6 +20,8 @@ export interface ReleaseItem {
   releaseDate: string | null;
   /** 1–12, or null when only the year is known. */
   month: number | null;
+  /** Where you watched it, as you marked it (a rewatch counts if the first watch isn't marked). */
+  watchedIn: "theater" | "streaming" | null;
 }
 
 export interface ReleaseRanking {
@@ -49,7 +51,8 @@ export function getReleaseRanking(year: number, db = getDb()): ReleaseRanking {
     .prepare(
       `SELECT m.id, m.type, m.title, m.year, m.poster_url AS posterUrl, r.rating, m.release_date AS releaseDate,
               COALESCE(m.imdb_rating, CASE WHEN m.third_party_rating_source = 'IMDb' THEN m.third_party_rating END) AS imdb,
-              rr.position
+              rr.position,
+              COALESCE(r.watched_in, (SELECT w.watched_in FROM watch_log w WHERE w.media_id = m.id AND w.watched_in IS NOT NULL ORDER BY w.watched_on LIMIT 1)) AS watchedIn
        FROM media m LEFT JOIN review r ON r.media_id = m.id LEFT JOIN release_rank rr ON rr.media_id = m.id AND rr.year = ?
        WHERE m.type = 'movie' AND ${RANKABLE_SQL} AND ${RELEASE_YEAR} = ?
        ORDER BY r.rating IS NULL, r.rating DESC, rr.position IS NULL, rr.position, m.release_date, m.title COLLATE NOCASE`,
