@@ -70,7 +70,10 @@ export default async function LibraryPage({ params, searchParams }: { params: Pr
     .get(...kinds) as { n: number }).n;
   const genres = listGenres(getDb(), type).filter((g) => g.count > 0 || g.id === genre);
   const filtered = Boolean(picked.length || minImdb || tag || q || featured || withPeople.length || alone || genre || watchedIn);
-  const watching = onlyMovies || filtered || page > 1 ? [] : listWatching(type).filter((m) => kinds.includes(m.type));
+  // The strips above the filters (airing, currently watching…) aren't results. Other filters hide
+  // them, but the IMDb slider doesn't, so the slider never jumps away while you drag it.
+  const hideStrips = Boolean(picked.length || tag || q || featured || withPeople.length || alone || genre || watchedIn);
+  const watching = onlyMovies || hideStrips || page > 1 ? [] : listWatching(type).filter((m) => kinds.includes(m.type));
   // Shows you'd finished that have a new season: a strip up top, and a badge on their cards.
   const sections = showKinds.reduce(
     (acc, k) => {
@@ -157,7 +160,7 @@ export default async function LibraryPage({ params, searchParams }: { params: Pr
         </div>
       )}
 
-      {!filtered && page === 1 && (
+      {!hideStrips && page === 1 && (
         <>
           <AiringStrip items={sections.airing} />
           {/* A show already in Currently watching doesn't need to be here too. */}

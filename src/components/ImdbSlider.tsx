@@ -62,12 +62,13 @@ export function ImdbSlider({
         </span>
       </div>
       <output className="imdb-slider-val">{v > 0 ? `${v.toFixed(1)}+` : "Any"}</output>
-      {v > 0 && (
-        <button type="button" className="imdb-slider-x" onClick={() => set(0)} aria-label="Clear the IMDb filter">×</button>
-      )}
-      {onUnrated && v > 0 && (
-        <label className="imdb-slider-unrated" title="Titles IMDb hasn't scored yet (new or upcoming)">
-          <input type="checkbox" checked={Boolean(unrated)} onChange={(e) => onUnrated(e.target.checked)} />
+      {/* Always in place (just faded when there's nothing to clear), so nothing shifts while you drag. */}
+      <button type="button" className="imdb-slider-x" onClick={() => set(0)} aria-label="Clear the IMDb filter" disabled={v === 0} style={{ visibility: v > 0 ? "visible" : "hidden" }}>
+        ×
+      </button>
+      {onUnrated && (
+        <label className={`imdb-slider-unrated${v > 0 ? "" : " off"}`} title="Titles IMDb hasn't scored yet (new or upcoming)">
+          <input type="checkbox" checked={Boolean(unrated)} disabled={v === 0} onChange={(e) => onUnrated(e.target.checked)} />
           {unratedLabel}
         </label>
       )}

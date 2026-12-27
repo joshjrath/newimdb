@@ -1921,3 +1921,14 @@ dialog.want-sheet { padding: 0; width: min(620px, calc(100vw - 20px)); max-heigh
 .imdb-slider-track { min-width: 200px; }
 .imdb-slider:has(.imdb-slider-unrated) { flex-wrap: wrap; row-gap: 2px; }
 @media (max-width: 640px) { .imdb-slider { min-width: 100%; flex-wrap: wrap; } .imdb-slider-track { min-width: 160px; } }
+/* the slider keeps its size whatever its value, so it never moves under your finger */
+.imdb-slider, .imdb-slider:has(.imdb-slider-unrated) { flex-wrap: nowrap; flex: none; }
+.imdb-slider-val { width: 44px; min-width: 44px; text-align: right; }
+.imdb-slider-x { width: 18px; flex: none; }
+.imdb-slider-unrated.off { opacity: .4; }
+.imdb-slider-track { flex: 1 1 200px; }
+@media (max-width: 640px) {
+  .imdb-slider, .imdb-slider:has(.imdb-slider-unrated) { flex-wrap: wrap; width: 100%; }
+  .imdb-slider-unrated { flex-basis: 100%; padding-left: 4px; }
+}
+.min-imdb-wrap { display: inline-flex; max-width: 100%; }
