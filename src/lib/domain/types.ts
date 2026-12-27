@@ -97,8 +97,8 @@ export interface EpisodeView {
   filler: boolean;
   /** One of your favourite episodes. */
   favorite?: boolean;
-  /** Fine to watch without the person you watch this show with. */
-  solo?: boolean;
+  /** With the show's people or on your own; null/undefined follows the show's default. */
+  company?: "together" | "alone" | null;
   watchedAt: string | null;
 }
 
@@ -184,4 +184,6 @@ export interface GenreRef {
 
 export interface MediaDetail extends MediaView {
   segments: SegmentView[];
+  /** Shows you watch with someone: usually together (the default) or usually on your own. */
+  watchDefault: "together" | "alone" | null;
 }

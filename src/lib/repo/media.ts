@@ -3,7 +3,7 @@ import { getDb, nowIso, type DB } from "../db";
 import { RepoError } from "../errors";
 import type { EpisodeState, EpisodeView, GenreRef, MediaDetail, MediaType, MediaView, PersonRef, ReviewSource, ReviewView, SegmentView, WatchStatus } from "../domain/types";
 import { METADATA_KEYS, type BulkAssessAction, type BulkMediaAction, type CreateMediaInput, type MetadataInput, type ProviderEpisode, type ReviewInput, type SegmentInput } from "../schemas";
-import { resolveAssessment, UNASSESSED, type AssessmentPatch } from "../domain/assessment";
+import { resolveAssessment, companyFromDb, companyToDb, UNASSESSED, type AssessmentPatch } from "../domain/assessment";
 import { activePointer, airingNow, computeProgress, progressFromCounts, returningSeason, upcomingPremiere, type ActivePointer, type Airing, type Progress, type Returning, type Upcoming } from "../domain/progress";
 import { normalizeTitle } from "../domain/text";
 import { naturalDir, type SortDir, type SortKey } from "../domain/sort";
@@ -155,7 +155,7 @@ function mapEpisode(e: Row): EpisodeView {
     rating: (e.rating as number | null) ?? null,
     filler: Boolean(e.filler),
     favorite: Boolean(e.favorite),
-    solo: Boolean(e.solo),
+    company: companyFromDb(e.solo),
     watchedAt: (e.watched_at as string | null) ?? null,
   };
 }
@@ -205,7 +205,15 @@ export function getSegments(mediaId: number, db = getDb(), opts: { overview?: bo
 
 export function getMediaDetail(id: number, db = getDb(), opts: { overview?: boolean } = {}): MediaDetail | null {
   const m = getMedia(id, db);
-  return m && { ...m, segments: getSegments(id, db, opts) };
+  if (!m) return null;
+  const wd = (db.prepare(`SELECT watch_default FROM media WHERE id = ?`).get(id) as { watch_default: string | null }).watch_default;
+  return { ...m, segments: getSegments(id, db, opts), watchDefault: wd === "alone" || wd === "together" ? wd : null };
+}
+
+/** Set whether a show you watch with someone is usually watched together or on your own. */
+export function setWatchDefault(id: number, value: "together" | "alone", db = getDb()) {
+  const r = db.prepare(`UPDATE media SET watch_default = ?, updated_at = ? WHERE id = ?`).run(value, nowIso(), id);
+  if (!r.changes) throw new RepoError("not_found", "Not found.");
 }
 
 export function getEpisode(episodeId: number, db = getDb()): EpisodeView | null {
@@ -694,7 +702,7 @@ function assessedCount(db: DB, segmentId: number, aboveNumber = 0): number {
     db
       .prepare(
         `SELECT COUNT(*) n FROM episode e JOIN episode_assessment a ON a.episode_id = e.id
-         WHERE e.segment_id = ? AND e.number > ? AND (a.state != 'unwatched' OR a.rating IS NOT NULL OR a.filler = 1 OR a.solo = 1)`,
+         WHERE e.segment_id = ? AND e.number > ? AND (a.state != 'unwatched' OR a.rating IS NOT NULL OR a.filler = 1 OR a.solo != 0)`,
       )
       .get(segmentId, aboveNumber) as { n: number }
   ).n;
@@ -823,7 +831,7 @@ function writeAssessment(db: DB, episodeId: number, patch: AssessmentPatch, now:
   const cur = db.prepare(`SELECT state, rating, filler, favorite, solo, watched_at FROM episode_assessment WHERE episode_id = ?`).get(episodeId) as
     | { state: EpisodeState; rating: number | null; filler: number; favorite: number; solo: number; watched_at: string | null }
     | undefined;
-  const before = cur ? { state: cur.state, rating: cur.rating, filler: Boolean(cur.filler), favorite: Boolean(cur.favorite), solo: Boolean(cur.solo) } : UNASSESSED;
+  const before = cur ? { state: cur.state, rating: cur.rating, filler: Boolean(cur.filler), favorite: Boolean(cur.favorite), company: companyFromDb(cur.solo) } : UNASSESSED;
   const next = resolveAssessment(before, patch);
   const becameWatched = next.state === "watched" && (before.state !== "watched" || patch.rating != null);
   const watchedAt = next.state !== "watched" ? null : becameWatched ? now : (cur?.watched_at ?? now);
@@ -831,7 +839,7 @@ function writeAssessment(db: DB, episodeId: number, patch: AssessmentPatch, now:
     `INSERT INTO episode_assessment (episode_id, state, rating, filler, favorite, solo, watched_at, updated_at) VALUES (?,?,?,?,?,?,?,?)
      ON CONFLICT(episode_id) DO UPDATE SET state=excluded.state, rating=excluded.rating, filler=excluded.filler, favorite=excluded.favorite,
        solo=excluded.solo, watched_at=excluded.watched_at, updated_at=excluded.updated_at`,
-  ).run(episodeId, next.state, next.rating, next.filler ? 1 : 0, next.favorite ? 1 : 0, next.solo ? 1 : 0, watchedAt, now);
+  ).run(episodeId, next.state, next.rating, next.filler ? 1 : 0, next.favorite ? 1 : 0, companyToDb(next.company), watchedAt, now);
   return becameWatched;
 }
 
@@ -867,8 +875,9 @@ const BULK_PATCH: Record<Exclude<BulkAssessAction, "rate_unrated">, (rating: num
   favorite_on: () => ({ favorite: true }),
   favorite_off: () => ({ favorite: false }),
   filler_off: () => ({ filler: false }),
-  solo_on: () => ({ solo: true }),
-  solo_off: () => ({ solo: false }),
+  company_alone: () => ({ company: "alone" }),
+  company_together: () => ({ company: "together" }),
+  company_default: () => ({ company: null }),
 };
 
 export function bulkAssess(mediaId: number, episodeIds: number[], action: BulkAssessAction, rating: number | null | undefined, db = getDb()) {
@@ -894,15 +903,15 @@ export function applyTextAssignments(mediaId: number, resolved: { episodeId: num
 }
 
 /** Restore exact assessments (backup), still validated through the shared rules. */
-export function restoreAssessments(db: DB, segmentId: number, episodes: { number: number; state: EpisodeState; rating: number | null; filler: boolean; favorite?: boolean; solo?: boolean; watchedAt: string | null }[]) {
+export function restoreAssessments(db: DB, segmentId: number, episodes: { number: number; state: EpisodeState; rating: number | null; filler: boolean; favorite?: boolean; company?: "together" | "alone"; solo?: boolean; watchedAt: string | null }[]) {
   const now = nowIso();
   for (const e of episodes) {
-    if (e.state === "unwatched" && e.rating == null && !e.filler && !e.favorite && !e.solo) continue;
-    const a = resolveAssessment(UNASSESSED, e);
+    if (e.state === "unwatched" && e.rating == null && !e.filler && !e.favorite && !e.company && !e.solo) continue;
+    const a = resolveAssessment(UNASSESSED, { ...e, company: e.company ?? (e.solo ? "alone" : null) });
     db.prepare(
       `INSERT OR REPLACE INTO episode_assessment (episode_id, state, rating, filler, favorite, solo, watched_at, updated_at)
        SELECT id, ?, ?, ?, ?, ?, ?, ? FROM episode WHERE segment_id = ? AND number = ?`,
-    ).run(a.state, a.rating, a.filler ? 1 : 0, a.favorite ? 1 : 0, a.solo ? 1 : 0, a.state === "watched" ? e.watchedAt : null, now, segmentId, e.number);
+    ).run(a.state, a.rating, a.filler ? 1 : 0, a.favorite ? 1 : 0, companyToDb(a.company), a.state === "watched" ? e.watchedAt : null, now, segmentId, e.number);
   }
 }
 

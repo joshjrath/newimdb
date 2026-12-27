@@ -43,6 +43,8 @@ export interface LibraryRef {
   segmentLabel: string | null;
   segmentWatched: number | null;
   segmentTotal: number | null;
+  /** New seasons of this show are added automatically (it's linked to TVmaze or TMDB). */
+  autoSync: boolean;
 }
 
 export interface SeasonEntry {

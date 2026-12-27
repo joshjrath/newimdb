@@ -144,3 +144,28 @@ describe("anime seasons: the show's own first cour", () => {
     expect(v.entries.find((e) => e.id === 3)!.state).toBe("continue");
   });
 });
+
+describe("anime seasons: seasons the automatic episode check already added", () => {
+  it("recognises them (no duplicate add) and knows which shows update themselves", async () => {
+    const db = getDb();
+    const id = createMedia({
+      type: "anime",
+      metadata: { title: "Sorcery Fight", year: 2020, malId: 201, imdbId: "tt1234567" },
+      review: { status: "completed" },
+      segments: [
+        { kind: "season", label: "Season 1", seasonNumber: 1, courNumber: null, episodeCount: 2, provider: "tvmaze", providerRef: "1" },
+        { kind: "season", label: "Season 3", seasonNumber: 3, courNumber: null, episodeCount: 2, provider: "tvmaze", providerRef: "1" },
+      ],
+    }).id;
+    const s3 = db.prepare(`SELECT id FROM segment WHERE media_id = ? AND season_number = 3`).get(id) as { id: number };
+    db.prepare(`UPDATE episode SET air_date = '2027-01-09' WHERE segment_id = ?`).run(s3.id);
+    createMedia({ type: "anime", metadata: { title: "Dropped Thing", year: 2025, malId: 401, imdbId: "tt7654321" }, review: { status: "dropped" } });
+
+    const v = await getAnimeSeason({ season: "WINTER", year: 2027 }, { src: source(), now: new Date("2027-01-15T00:00:00Z") });
+    const by = Object.fromEntries(v.entries.map((e) => [e.id, e]));
+    expect(by[2].mine?.segmentLabel).toBe("Season 3"); // matched by its start date
+    expect(by[2].state).toBe("sequel"); // still unwatched, but nothing to add
+    expect(by[4].state).toBe("sequel_dropped");
+    expect(by[4].mine?.autoSync).toBe(true); // linked to IMDb: new seasons arrive by themselves
+  });
+});

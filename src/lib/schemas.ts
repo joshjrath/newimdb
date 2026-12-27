@@ -141,11 +141,11 @@ export const assessmentSchema = z.object({
   rating: ratingSchema.optional(),
   filler: z.boolean().optional(),
   favorite: z.boolean().optional(),
-  solo: z.boolean().optional(),
+  company: z.enum(["together", "alone"]).nullable().optional(),
   title: optText(300).optional(),
 });
 
-export const BULK_ASSESS_ACTIONS = ["watched", "unwatched", "skipped", "rate", "rate_unrated", "filler_on", "filler_off", "favorite_on", "favorite_off", "solo_on", "solo_off"] as const;
+export const BULK_ASSESS_ACTIONS = ["watched", "unwatched", "skipped", "rate", "rate_unrated", "filler_on", "filler_off", "favorite_on", "favorite_off", "company_alone", "company_together", "company_default"] as const;
 export type BulkAssessAction = (typeof BULK_ASSESS_ACTIONS)[number];
 
 export const bulkAssessSchema = z.object({
@@ -181,6 +181,8 @@ export const backupEpisodeSchema = providerEpisodeSchema.omit({ providerRef: tru
   rating: ratingSchema,
   filler: z.boolean(),
   favorite: z.boolean().optional(),
+  company: z.enum(["together", "alone"]).optional(),
+  /** Older backups: true meant "okay on your own". */
   solo: z.boolean().optional(),
   watchedAt: z.string().nullable(),
 });

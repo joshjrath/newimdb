@@ -29,7 +29,7 @@ const STATE: Record<SeasonState, { label: string; tone: string }> = {
   seen: { label: "Seen", tone: "done" },
   planned: { label: "On your list", tone: "plan" },
   dropped: { label: "Dropped", tone: "drop" },
-  sequel: { label: "New cour", tone: "seq" },
+  sequel: { label: "Coming back", tone: "seq" },
   sequel_dropped: { label: "You dropped this", tone: "drop" },
   new: { label: "", tone: "" },
 };
@@ -157,7 +157,7 @@ export function AnimeSeasons() {
             intoMediaId: into ?? null,
           },
         }),
-      { ok: (r) => (r.folded ? `Added ${e.courLabel ?? "the new cour"} to ${e.mine?.title}` : `Added ${e.title} to Plan to watch`) },
+      { ok: (r) => (r.folded ? `Added the sequel to ${e.mine?.title}` : `Added ${e.title} to Plan to watch`) },
     );
     if (r) await load(key, true);
   };
@@ -215,7 +215,7 @@ export function AnimeSeasons() {
 
       {yours.length > 0 && (
         <div className="as-group">
-          <h2>Your shows <span className="hint">{yours.length} · continuing, new cours and ones on your list</span></h2>
+          <h2>Your shows <span className="as-count">{yours.length}</span></h2>
           <div className="as-mine">
             {yours.map((e) => <MineRow key={e.id} e={e} now={nowMs} busy={busy} onAdd={add} onOpen={setOpen} />)}
           </div>
@@ -224,7 +224,7 @@ export function AnimeSeasons() {
 
       {fresh.length > 0 && (
         <div className="as-group">
-          <h2>{sameSeason(key, current) ? "Airing this season" : key.year * 4 + ["WINTER", "SPRING", "SUMMER", "FALL"].indexOf(key.season) > current.year * 4 + ["WINTER", "SPRING", "SUMMER", "FALL"].indexOf(current.season) ? "Coming up" : "From that season"} <span className="hint">{fresh.length} new to you</span></h2>
+          <h2>{sameSeason(key, current) ? "Airing this season" : key.year * 4 + ["WINTER", "SPRING", "SUMMER", "FALL"].indexOf(key.season) > current.year * 4 + ["WINTER", "SPRING", "SUMMER", "FALL"].indexOf(current.season) ? "Coming up" : "From that season"} <span className="as-count">{fresh.length} new to you</span></h2>
           <div className="as-grid">
             {fresh.map((e) => <Card key={e.id} e={e} now={nowMs} busy={busy} onAdd={add} onOpen={setOpen} />)}
           </div>
@@ -234,7 +234,7 @@ export function AnimeSeasons() {
       {dropped.length > 0 && (
         <div className="as-group dim">
           <h2>
-            From shows you dropped <span className="hint">{dropped.length}</span>
+            From shows you dropped <span className="as-count">{dropped.length}</span>
             <button type="button" className="btn small ghost" onClick={() => setShowDropped(!showDropped)} aria-expanded={showDropped}>{showDropped ? "Hide" : "Show"}</button>
           </h2>
           {showDropped && <div className="as-mine">{dropped.map((e) => <MineRow key={e.id} e={e} now={nowMs} busy={busy} onAdd={add} onOpen={setOpen} />)}</div>}
@@ -283,15 +283,26 @@ interface RowProps {
   onOpen?: (e: SeasonEntry) => void;
 }
 
+const isSequel = (e: SeasonEntry) => (e.state === "sequel" || e.state === "sequel_dropped") && e.mine && !e.mine.segmentLabel;
+
 function Action({ e, busy, onAdd }: Omit<RowProps, "now">) {
   const m = e.mine;
-  if ((e.state === "sequel" || e.state === "sequel_dropped") && m && !m.segmentLabel)
+  if (isSequel(e) && m) {
+    // Shows linked to TVmaze/TMDB get new seasons added by the automatic episode check.
+    if (m.autoSync)
+      return (
+        <span className="as-acts">
+          <span className="as-auto">↻ Added to {m.title} automatically when it airs</span>
+          <Link className="btn small ghost" href={m.href}>Open</Link>
+        </span>
+      );
     return (
       <span className="as-acts">
-        <button type="button" className="btn small primary" disabled={busy} onClick={() => onAdd(e, m.mediaId)}>+ Add {e.courLabel ?? "this cour"} to {m.title}</button>
+        <button type="button" className="btn small primary" disabled={busy} onClick={() => onAdd(e, m.mediaId)} title={`Adds ${e.courLabel ?? "it"} to ${m.title} as its next season`}>+ Add sequel</button>
         <Link className="btn small ghost" href={m.href}>Open</Link>
       </span>
     );
+  }
   if (m)
     return (
       <span className="as-acts">
@@ -305,32 +316,53 @@ function Action({ e, busy, onAdd }: Omit<RowProps, "now">) {
   );
 }
 
+/** "Sequel · Season 3" (and what it follows), so a continuation never looks like a new show. */
+function SequelTag({ e }: { e: SeasonEntry }) {
+  if (!e.prequelTitle && !e.courLabel) return null;
+  const label = e.courLabel && e.courLabel !== "Sequel" ? `Sequel · ${e.courLabel}` : "Sequel";
+  return <span className="as-seq">{label}</span>;
+}
+
+function Titles({ e, onOpen, as = "row" }: { e: SeasonEntry; onOpen?: (e: SeasonEntry) => void; as?: "row" | "card" }) {
+  return (
+    <span className="as-titles">
+      <button type="button" className={`as-${as}-title`} onClick={() => onOpen?.(e)}>{e.title}</button>
+      {e.romaji && e.romaji.toLowerCase() !== e.title.toLowerCase() && <span className="as-romaji">{e.romaji}</span>}
+    </span>
+  );
+}
+
 /** One of your shows: what this season means for you, with progress. */
 function MineRow({ e, now, busy, onAdd, onOpen }: RowProps) {
   const m = e.mine!;
   const st = STATE[e.state];
   const segDone = m.segmentTotal ? m.segmentWatched! / m.segmentTotal : null;
   const allDone = m.total ? m.watched / m.total : 0;
-  const earlier = m.status === "completed" ? " · you finished everything before it" : m.status === "dropped" ? " · you dropped it" : m.total ? ` · ${m.watched}/${m.total} eps watched so far` : "";
-  const line =
-    (e.state === "sequel" || e.state === "sequel_dropped") && !m.segmentLabel
-      ? `${e.courLabel ?? "New cour"} of ${m.title}${earlier}`
-      : m.segmentLabel && e.courLabel
-        ? `${m.segmentLabel} of ${m.title} · ${m.segmentWatched}/${m.segmentTotal} eps`
-        : m.segmentLabel
-          ? `${m.segmentWatched}/${m.segmentTotal} eps watched`
-          : `${m.watched}/${m.total || "?"} eps watched`;
+  const earlier = m.status === "completed" ? "You finished everything before it" : m.status === "dropped" ? "You dropped it" : m.total ? `${m.watched}/${m.total} eps watched so far` : "";
+  const line = isSequel(e)
+    ? earlier
+    : m.segmentLabel && e.courLabel
+      ? `${m.segmentLabel} of ${m.title} · ${m.segmentWatched}/${m.segmentTotal} eps`
+      : m.segmentLabel
+        ? `${m.segmentWatched}/${m.segmentTotal} eps watched`
+        : `${m.watched}/${m.total || "?"} eps watched`;
+  const air = airing(e, now);
   return (
     <article className={`as-row t-${st.tone}`}>
       <button type="button" className="as-row-cover" onClick={() => onOpen?.(e)} aria-label={`About ${e.title}`}><Cover e={e} /></button>
       <div className="as-row-main">
-        <span className={`as-state t-${st.tone}`}>{st.label}</span>
-        <button type="button" className="as-row-title" onClick={() => onOpen?.(e)}>{e.title}</button>
-        <span className="as-meta">{meta(e)}{airing(e, now) ? ` · ${airing(e, now)}` : ""}</span>
-        <span className="as-line">{line}</span>
+        <span className="as-tags">
+          <span className={`as-state t-${st.tone}`}>{st.label}</span>
+          <SequelTag e={e} />
+          {air && <span className="as-air-tag">{air}</span>}
+        </span>
+        <Titles e={e} onOpen={onOpen} />
+        {e.prequelTitle && <span className="as-follows">Follows <b>{m.title !== e.prequelTitle && isSequel(e) ? `${e.prequelTitle} (${m.title})` : e.prequelTitle}</b></span>}
+        <span className="as-meta">{meta(e)}</span>
+        {line && <span className="as-line">{line}</span>}
         <span className="as-prog" aria-hidden><i style={{ width: `${Math.round((segDone ?? allDone) * 100)}%` }} /></span>
       </div>
-      <div className="as-row-side">
+      <div className="as-row-foot">
         <Scores e={e} />
         <Action e={e} busy={busy} onAdd={onAdd} />
       </div>
@@ -341,18 +373,20 @@ function MineRow({ e, now, busy, onAdd, onOpen }: RowProps) {
 function Card({ e, now, busy, onAdd, onOpen }: RowProps) {
   const air = airing(e, now);
   return (
-    <article className="as-card">
+    <article className="as-card" style={{ ["--tint" as string]: e.color ?? "#444" }}>
       <button type="button" className="as-card-cover" onClick={() => onOpen?.(e)} aria-label={`About ${e.title}`}>
         <Cover e={e} />
         {air && <span className="as-air">{air}</span>}
-        {e.courLabel && <span className="as-cour">{e.courLabel}</span>}
       </button>
       <div className="as-card-body">
-        <Scores e={e} />
-        <button type="button" className="as-card-title" onClick={() => onOpen?.(e)}>{e.title}</button>
+        <SequelTag e={e} />
+        <Titles e={e} onOpen={onOpen} as="card" />
         <span className="as-meta">{meta(e)}</span>
-        <span className="as-genres">{e.genres.slice(0, 3).join(" · ")}</span>
-        <Action e={e} busy={busy} onAdd={onAdd} />
+        {e.genres.length > 0 && <span className="as-genres">{e.genres.slice(0, 3).join(" · ")}</span>}
+        <span className="as-card-foot">
+          <Scores e={e} />
+          <Action e={e} busy={busy} onAdd={onAdd} />
+        </span>
       </div>
     </article>
   );
@@ -377,6 +411,7 @@ function Sheet({ e, now, busy, onAdd, onClose }: RowProps & { onClose: () => voi
             {e.romaji && e.romaji !== e.title && <p className="hint">{e.romaji}</p>}
             <p className="as-meta">{meta(e)}{e.source ? ` · from ${e.source.replace(/_/g, " ").toLowerCase()}` : ""}</p>
             {airing(e, now) && <p className="as-meta">{airing(e, now)}</p>}
+            <SequelTag e={e} />
             {e.prequelTitle && <p className="as-meta">Follows <b>{e.prequelTitle}</b></p>}
             <Scores e={e} />
             <p className="as-genres">{e.genres.join(" · ")}</p>

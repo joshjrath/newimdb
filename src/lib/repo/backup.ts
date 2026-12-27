@@ -30,6 +30,8 @@ const mediaBackup = z.object({
   people: z.array(z.string().max(60)).max(100).optional(),
   /** Genre filters you set yourself on this title: on, or off (never auto-added). */
   genreChoices: z.array(z.object({ name: z.string().max(40), on: z.boolean() })).max(200).optional(),
+  /** Shows you watch with someone: usually together, or usually on your own. */
+  watchDefault: z.enum(["together", "alone"]).optional(),
   segments: z.array(backupSegmentSchema),
   createdAt: z.string(),
 });
@@ -89,6 +91,7 @@ export function exportAll(db = getDb()): Backup {
         tags: m.tags,
         people: m.people.map((p) => p.name),
         genreChoices: choices.get(id) ?? [],
+        ...(m.watchDefault ? { watchDefault: m.watchDefault } : {}),
         segments: m.segments.map(({ kind, label, seasonNumber, courNumber, provider, providerRef, episodes }) => ({
           kind,
           label,
@@ -96,7 +99,7 @@ export function exportAll(db = getDb()): Backup {
           courNumber,
           provider,
           providerRef,
-          episodes: episodes.map(({ number, title, airDate, overview, state, rating, filler, favorite, solo, watchedAt }) => ({ number, title, airDate, overview, state, rating, filler, favorite: Boolean(favorite), ...(solo ? { solo: true } : {}), watchedAt })),
+          episodes: episodes.map(({ number, title, airDate, overview, state, rating, filler, favorite, company, watchedAt }) => ({ number, title, airDate, overview, state, rating, filler, favorite: Boolean(favorite), ...(company ? { company } : {}), watchedAt })),
         })),
         createdAt: m.createdAt,
       };
@@ -162,7 +165,7 @@ export async function restoreBackup(b: Backup, mode: "merge" | "replace", db = g
         db,
       );
       db.prepare(`UPDATE review SET last_watched_at = ?, created_at = ?, updated_at = ? WHERE media_id = ?`).run(lastWatchedAt, createdAt, updatedAt, id);
-      db.prepare(`UPDATE media SET created_at = ? WHERE id = ?`).run(m.createdAt, id);
+      db.prepare(`UPDATE media SET created_at = ?, watch_default = ? WHERE id = ?`).run(m.createdAt, m.watchDefault ?? null, id);
       const segIds = (db.prepare(`SELECT id FROM segment WHERE media_id = ? ORDER BY position`).all(id) as { id: number }[]).map((r) => r.id);
       m.segments.forEach((s, i) => restoreAssessments(db, segIds[i], s.episodes));
       for (const c of m.genreChoices ?? []) {

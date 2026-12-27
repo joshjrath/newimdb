@@ -79,11 +79,15 @@ interface LibRow {
   mal_id: number | null;
   anilist_id: number | null;
   status: string | null;
+  auto: number;
 }
+
+type SegRow = { id: number; media_id: number; provider: string | null; provider_ref: string | null; label: string; season_number: number | null; first_air: string | null; total: number; watched: number };
 
 /** Your anime, indexed by MAL id, AniList id and base title (including each cour inside a series). */
 function libraryIndex(db: DB) {
-  const rows = db.prepare(`SELECT m.id, m.title, m.original_title, m.mal_id, m.anilist_id, r.status FROM media m LEFT JOIN review r ON r.media_id = m.id WHERE m.type = 'anime'`).all() as LibRow[];
+  const rows = db.prepare(`SELECT m.id, m.title, m.original_title, m.mal_id, m.anilist_id, r.status,
+    (m.tvmaze_id IS NOT NULL OR m.tmdb_id IS NOT NULL OR m.imdb_id IS NOT NULL) AS auto FROM media m LEFT JOIN review r ON r.media_id = m.id WHERE m.type = 'anime'`).all() as LibRow[];
   const progress = new Map<number, { watched: number; total: number }>();
   for (const p of db
     .prepare(
@@ -92,13 +96,18 @@ function libraryIndex(db: DB) {
     )
     .all() as { media_id: number; total: number; watched: number }[])
     progress.set(p.media_id, p);
-  const segs = db
+  const allSegs = db
     .prepare(
-      `SELECT s.id, s.media_id, s.provider, s.provider_ref, s.label, COUNT(e.id) total, COALESCE(SUM(a.state = 'watched'), 0) watched
+      `SELECT s.id, s.media_id, s.provider, s.provider_ref, s.label, s.season_number,
+              MIN(CASE WHEN e.air_date GLOB '[0-9][0-9][0-9][0-9]-*' THEN e.air_date END) first_air,
+              COUNT(e.id) total, COALESCE(SUM(a.state = 'watched'), 0) watched
        FROM segment s LEFT JOIN episode e ON e.segment_id = s.id LEFT JOIN episode_assessment a ON a.episode_id = e.id
-       WHERE s.media_id IN (SELECT id FROM media WHERE type = 'anime') AND s.provider IN ('jikan', 'anilist') AND s.provider_ref IS NOT NULL GROUP BY s.id`,
+       WHERE s.media_id IN (SELECT id FROM media WHERE type = 'anime') GROUP BY s.id`,
     )
-    .all() as { id: number; media_id: number; provider: string; provider_ref: string; label: string; total: number; watched: number }[];
+    .all() as SegRow[];
+  const segs = allSegs.filter((s) => (s.provider === "jikan" || s.provider === "anilist") && s.provider_ref);
+  const segsOf = new Map<number, SegRow[]>();
+  for (const s of allSegs) segsOf.set(s.media_id, [...(segsOf.get(s.media_id) ?? []), s]);
 
   const byId = new Map(rows.map((r) => [r.id, r]));
   const mal = new Map<number, { mediaId: number; seg?: (typeof segs)[number] }>();
@@ -108,7 +117,7 @@ function libraryIndex(db: DB) {
     if (r.anilist_id) ani.set(r.anilist_id, { mediaId: r.id });
   }
   for (const s of segs) {
-    const n = Number(s.provider_ref.split(":")[0]);
+    const n = Number(s.provider_ref!.split(":")[0]);
     if (!Number.isFinite(n)) continue;
     // a cour inside a series beats the series' own id (it's more exact)
     (s.provider === "jikan" ? mal : ani).set(n, { mediaId: s.media_id, seg: s });
@@ -116,7 +125,7 @@ function libraryIndex(db: DB) {
   const titles = new Map<string, number>();
   for (const r of rows) for (const t of [r.title, r.original_title]) if (t && baseTitle(t).length >= 3) titles.set(baseTitle(t), r.id);
 
-  const ref = (hit: { mediaId: number; seg?: (typeof segs)[number] }): LibraryRef => {
+  const ref = (hit: { mediaId: number; seg?: SegRow }): LibraryRef => {
     const r = byId.get(hit.mediaId)!;
     const p = progress.get(r.id) ?? { watched: 0, total: 0 };
     return {
@@ -129,9 +138,24 @@ function libraryIndex(db: DB) {
       segmentLabel: hit.seg?.label ?? null,
       segmentWatched: hit.seg ? hit.seg.watched : null,
       segmentTotal: hit.seg ? hit.seg.total : null,
+      autoSync: Boolean(r.auto),
     };
   };
-  return { mal, ani, titles, ref, byId };
+  /**
+   * A season already in the series (added by the automatic episode check, say) that this cour
+   * is: same start (within three weeks), or the same season number.
+   */
+  const sameCour = (mediaId: number, startDate: string | null, label: string | null): SegRow | undefined => {
+    const list = segsOf.get(mediaId) ?? [];
+    if (startDate) {
+      const t = Date.parse(startDate);
+      const hit = list.find((s) => s.first_air && Math.abs(Date.parse(s.first_air) - t) <= 21 * 86_400_000);
+      if (hit) return hit;
+    }
+    const n = label ? /^Season (\d+)$/.exec(label)?.[1] : undefined;
+    return n ? list.find((s) => s.season_number === Number(n) && s.total > 0) : undefined;
+  };
+  return { mal, ani, titles, ref, byId, sameCour };
 }
 
 function stateForOwn(m: LibraryRef): SeasonState {
@@ -209,7 +233,15 @@ export async function getAnimeSeason(k: SeasonKey, opts: { src?: SeasonSource; n
           }
         }
       }
-      if (mine) state = mine.status === "dropped" ? "sequel_dropped" : "sequel";
+      if (mine) {
+        const label = prequel ? (courLabelOf(a.title) ?? courLabelOf(a.romaji ?? "")) : null;
+        const seg = lib.sameCour(mine.mediaId, a.startDate, label);
+        if (seg) {
+          // already in the series: judge it like any cour you have
+          mine = lib.ref({ mediaId: mine.mediaId, seg });
+          state = stateForOwn(mine);
+        } else state = mine.status === "dropped" ? "sequel_dropped" : "sequel";
+      }
     }
     const m = a.idMal ? mal.get(a.idMal) : undefined;
     return {

@@ -14,7 +14,7 @@ import type { FillerNote } from "@/lib/anime/filler";
  * Anime (and any show with films or OVAs) can switch how episodes are grouped: story
  * order, release order, seasons, cours, arcs, or one long run. The choice is per show.
  */
-export function EpisodesSection({ mediaId, type, title, version: v0, initial, initialSegment, initialView = "story", initialArcs = [], fillerNote = null, withName = null }: {
+export function EpisodesSection({ mediaId, type, title, version: v0, initial, initialSegment, initialView = "story", initialArcs = [], fillerNote = null, withName = null, watchDefault = null }: {
   mediaId: number;
   type: MediaType;
   title?: string;
@@ -27,6 +27,7 @@ export function EpisodesSection({ mediaId, type, title, version: v0, initial, in
   fillerNote?: FillerNote | null;
   /** Who you watch this with ("Kayla"): lets you mark episodes that are fine to watch without them. */
   withName?: string | null;
+  watchDefault?: "together" | "alone" | null;
 }) {
   const [segments, setSegments] = useState(initial);
   const [version, setVersion] = useState(v0);
@@ -140,6 +141,7 @@ export function EpisodesSection({ mediaId, type, title, version: v0, initial, in
         mediaId={mediaId}
         ignoreFiller={type === "anime"}
         withName={withName}
+        watchDefault={watchDefault}
         title={title}
         initial={shown}
         initialSegment={view === "story" || view === "seasons" || view === "release" ? initialSegment : null}

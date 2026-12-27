@@ -23,20 +23,27 @@ function cellText(e: EpisodeView) {
   return e.state === "watched" ? "✓" : e.state === "skipped" ? "N/A" : "?";
 }
 
-function cellLabel(seg: SegmentView, e: EpisodeView, withName?: string | null) {
+type Company = "together" | "alone";
+/** Who an episode is for: its own mark, else the show's default. */
+const companyOf = (e: EpisodeView, def: Company): Company => e.company ?? def;
+/** An episode marked the other way from the show's default (gets a badge). */
+const isException = (e: EpisodeView, def: Company) => companyOf(e, def) !== def;
+
+function cellLabel(seg: SegmentView, e: EpisodeView, withName?: string | null, def: Company = "together") {
   const state =
     e.rating != null ? `rated ${e.rating} of 5`
     : e.state === "watched" ? "watched, not rated"
     : e.state === "skipped" ? "skipped (N/A)"
     : isUnaired(e) ? `not out yet${e.airDate && e.airDate !== "TBA" ? ` (airs ${e.airDate})` : ""}`
     : "not watched";
-  return [episodeCode(seg, e), e.title, state, e.favorite && "one of your favourites", e.filler && "filler", withName && e.solo && `okay to watch without ${withName}`].filter(Boolean).join(", ");
+  return [episodeCode(seg, e), e.title, state, e.favorite && "one of your favourites", e.filler && "filler", withName && (companyOf(e, def) === "alone" ? `on your own` : `with ${withName}`)].filter(Boolean).join(", ");
 }
 
 /** One heatmap cell. Memoised so a save re-renders only the cell that changed. */
-const EpisodeCell = memo(function EpisodeCell({ seg, ep, isNext, busy, selected, focusable, withName, onOpen, onFocusCell }: {
+const EpisodeCell = memo(function EpisodeCell({ seg, ep, isNext, busy, selected, focusable, withName, def = "together", onOpen, onFocusCell }: {
   seg: SegmentView;
   withName?: string | null;
+  def?: Company;
   ep: EpisodeView;
   isNext: boolean;
   busy: boolean;
@@ -45,7 +52,8 @@ const EpisodeCell = memo(function EpisodeCell({ seg, ep, isNext, busy, selected,
   onOpen: OnOpen;
   onFocusCell: (id: number) => void;
 }) {
-  const label = cellLabel(seg, ep, withName);
+  const label = cellLabel(seg, ep, withName, def);
+  const mark = withName && isException(ep, def) ? (companyOf(ep, def) === "alone" ? "solo" : "duo") : null;
   const band = ep.rating != null ? ratingBand(ep.rating).key : isUnaired(ep) ? "unaired" : ep.state;
   return (
     <button
@@ -53,7 +61,7 @@ const EpisodeCell = memo(function EpisodeCell({ seg, ep, isNext, busy, selected,
       data-ep={ep.id}
       tabIndex={focusable ? 0 : -1}
       aria-pressed={selected || undefined}
-      className={["cell", band, ep.filler && "filler", ep.favorite && "fav", withName && ep.solo && "solo", isNext && "next", busy && "busy", selected && "sel"].filter(Boolean).join(" ")}
+      className={["cell", band, ep.filler && "filler", ep.favorite && "fav", mark, isNext && "next", busy && "busy", selected && "sel"].filter(Boolean).join(" ")}
       aria-label={label}
       title={label}
       onFocus={() => onFocusCell(ep.id)}
@@ -64,8 +72,9 @@ const EpisodeCell = memo(function EpisodeCell({ seg, ep, isNext, busy, selected,
   );
 });
 
-export function Heatmap({ mediaId, initial, initialSegment, onSegments, ignoreFiller = false, title, withName = null }: { mediaId: number; initial: SegmentView[]; initialSegment?: number | null; onSegments?: (s: SegmentView[]) => void; /** Anime: unwatched filler isn't counted, and Up next skips it. */ ignoreFiller?: boolean; /** For the celebration when you finish it. */ title?: string; /** Who you watch it with: episodes can be marked fine to watch without them. */ withName?: string | null }) {
+export function Heatmap({ mediaId, initial, initialSegment, onSegments, ignoreFiller = false, title, withName = null, watchDefault = null }: { mediaId: number; initial: SegmentView[]; initialSegment?: number | null; onSegments?: (s: SegmentView[]) => void; /** Anime: unwatched filler isn't counted, and Up next skips it. */ ignoreFiller?: boolean; /** For the celebration when you finish it. */ title?: string; /** Who you watch it with: episodes can be marked fine to watch without them. */ withName?: string | null; /** Usually watched together (default) or on your own. */ watchDefault?: Company | null }) {
   const [segments, setSegments] = useState(initial);
+  const [def, setDef] = useState<Company>(watchDefault ?? "together");
   // Let the page know (e.g. the season editor next to the grid) after each change.
   const reported = useRef(initial);
   useEffect(() => {
@@ -86,31 +95,31 @@ export function Heatmap({ mediaId, initial, initialSegment, onSegments, ignoreFi
   const [onlyLeft, setOnlyLeft] = useState(false);
   const [hideFiller, setHideFiller] = useState(false);
   // "Without Kayla": just the episodes you're allowed to watch on your own that you haven't yet.
-  const [soloOnly, setSoloOnly] = useState(false);
+  const [only, setOnly] = useState<Company | null>(null);
   useEffect(() => {
     try {
       const v = JSON.parse(localStorage.getItem(prefKey) ?? "null");
       if (v) {
         setOnlyLeft(Boolean(v.onlyLeft));
         setHideFiller(Boolean(v.hideFiller));
-        setSoloOnly(Boolean(v.soloOnly));
+        setOnly(v.only === "alone" || v.only === "together" ? v.only : null);
       }
     } catch {}
   }, [prefKey]);
-  const setFilter = (next: { onlyLeft: boolean; hideFiller: boolean; soloOnly?: boolean }) => {
+  const setFilter = (next: { onlyLeft: boolean; hideFiller: boolean; only?: Company | null }) => {
     setOnlyLeft(next.onlyLeft);
     setHideFiller(next.hideFiller);
-    setSoloOnly(Boolean(next.soloOnly));
+    setOnly(next.only ?? null);
     try {
       localStorage.setItem(prefKey, JSON.stringify(next));
     } catch {}
   };
-  const solo = Boolean(withName) && soloOnly;
+  const solo = withName ? only : null;
   const visible = (e: EpisodeView) =>
     (!onlyLeft || (e.state === "unwatched" && e.rating == null && !isUnaired(e))) &&
     !(hideFiller && e.filler && e.state !== "watched") &&
-    (!solo || (Boolean(e.solo) && e.state === "unwatched" && !isUnaired(e)));
-  const filtering = onlyLeft || hideFiller || solo;
+    (!solo || (companyOf(e, def) === solo && e.state === "unwatched" && !isUnaired(e)));
+  const filtering = onlyLeft || hideFiller || Boolean(solo);
   const [busy, setBusy] = useState<ReadonlySet<number>>(new Set());
   const toast = useToast();
 
@@ -131,8 +140,23 @@ export function Heatmap({ mediaId, initial, initialSegment, onSegments, ignoreFi
   const indexOf = useMemo(() => new Map(flat.map((f, i) => [f.ep.id, i])), [flat]);
   const activeId = focusId ?? nextId ?? flat[0]?.ep.id ?? null;
   // The next episode you can watch on your own, and how many are waiting.
-  const soloLeft = useMemo(() => (withName ? flat.filter((f) => f.ep.solo && f.ep.state === "unwatched" && !isUnaired(f.ep)) : []), [flat, withName]);
-  const soloMarked = useMemo(() => (withName ? flat.some((f) => f.ep.solo) : false), [flat, withName]);
+  const left = useMemo(() => {
+    const out: Record<Company, Flat[]> = { together: [], alone: [] };
+    if (withName) for (const f of flat) if (f.ep.state === "unwatched" && !isUnaired(f.ep)) out[companyOf(f.ep, def)].push(f);
+    return out;
+  }, [flat, withName, def]);
+  const anyMarked = useMemo(() => (withName ? flat.some((f) => isException(f.ep, def)) : false), [flat, withName, def]);
+  const changeDefault = async (next: Company) => {
+    if (next === def) return;
+    const prev = def;
+    setDef(next);
+    try {
+      await api(`/api/media/${mediaId}/company`, { method: "PATCH", body: { watchDefault: next } });
+    } catch (e) {
+      setDef(prev);
+      toast.push("error", `Not saved: ${(e as Error).message}`);
+    }
+  };
 
   useEffect(() => {
     // Scroll to the targeted episode (from the Currently Watching strip).
@@ -191,7 +215,7 @@ export function Heatmap({ mediaId, initial, initialSegment, onSegments, ignoreFi
     const ids = targetsFor(epId);
     if (ids.length > 1) {
       const action: BulkAssessAction | null =
-        patch.rating != null ? "rate" : patch.filler === true ? "filler_on" : patch.filler === false ? "filler_off" : patch.favorite === true ? "favorite_on" : patch.favorite === false ? "favorite_off" : patch.solo === true ? "solo_on" : patch.solo === false ? "solo_off" : patch.state ?? null;
+        patch.rating != null ? "rate" : patch.filler === true ? "filler_on" : patch.filler === false ? "filler_off" : patch.favorite === true ? "favorite_on" : patch.favorite === false ? "favorite_off" : patch.company === "alone" ? "company_alone" : patch.company === "together" ? "company_together" : patch.company === null ? "company_default" : patch.state ?? null;
       if (action) bulkIds(ids, action, patch.rating ?? undefined, `Updated ${ids.length} episodes.`);
       setSelection(new Set());
       return;
@@ -265,7 +289,8 @@ export function Heatmap({ mediaId, initial, initialSegment, onSegments, ignoreFi
       // O: okay to watch on your own (only when you watch this with someone)
       o: () => {
         const ep = flat[indexOf.get(id) ?? -1]?.ep;
-        if (ep && withName) apply(id, { solo: !ep.solo }, false);
+        // flip it the other way from the show's default, or back to following the show
+        if (ep && withName) apply(id, { company: isException(ep, def) ? null : def === "together" ? "alone" : "together" }, false);
       },
       // ★ favourite: * (or H for heart)
       "*": () => {
@@ -344,7 +369,7 @@ export function Heatmap({ mediaId, initial, initialSegment, onSegments, ignoreFi
   const openSeg = open && segments.find((s) => s.id === open.segId);
   const openEp = openSeg && openSeg.episodes.find((e) => e.id === open.epId);
   const cell = (s: SegmentView, e: EpisodeView) => (
-    <EpisodeCell seg={s} ep={e} isNext={nextId === e.id} busy={busy.has(e.id)} selected={selection.has(e.id)} focusable={activeId === e.id} withName={withName} onOpen={onOpen} onFocusCell={onFocusCell} />
+    <EpisodeCell seg={s} ep={e} isNext={nextId === e.id} busy={busy.has(e.id)} selected={selection.has(e.id)} focusable={activeId === e.id} withName={withName} def={def} onOpen={onOpen} onFocusCell={onFocusCell} />
   );
   const current = view === "grid" ? null : ordered.find((x) => x.id === view);
 
@@ -395,20 +420,35 @@ export function Heatmap({ mediaId, initial, initialSegment, onSegments, ignoreFi
             <span className="k">Up next</span>
           </div>
         )}
-        {withName && soloMarked && (
-          soloLeft[0] ? (
-            <button type="button" className="stat stat-btn solo-stat" onClick={() => focusCell(soloLeft[0].ep.id)} title={`The next episode you can watch without ${withName}`}>
-              <span className="v">{episodeCode(soloLeft[0].seg, soloLeft[0].ep)}</span>
-              <span className="k">Next without {withName} · {soloLeft.length} left</span>
+        {withName && (["together", "alone"] as const).filter((c) => c !== def || anyMarked).map((c) => {
+          const n = left[c][0];
+          const k = c === "alone" ? "On your own" : `With ${withName}`;
+          return n ? (
+            <button key={c} type="button" className={`stat stat-btn company-stat ${c}`} onClick={() => focusCell(n.ep.id)} title={`The next episode to watch ${c === "alone" ? "on your own" : `with ${withName}`}`}>
+              <span className="v">{episodeCode(n.seg, n.ep)}</span>
+              <span className="k">Next · {k} · {left[c].length} left</span>
             </button>
           ) : (
-            <div className="stat solo-stat">
+            <div key={c} className={`stat company-stat ${c}`}>
               <span className="v">None left</span>
-              <span className="k">Without {withName}</span>
+              <span className="k">{k}</span>
             </div>
-          )
-        )}
+          );
+        })}
       </div>
+
+      {withName && (
+        <div className="company-default">
+          <span>Usually watched</span>
+          <span className="mini-seg" role="group" aria-label="Usually watched">
+            <button type="button" aria-pressed={def === "together"} onClick={() => changeDefault("together")}>With {withName}</button>
+            <button type="button" aria-pressed={def === "alone"} onClick={() => changeDefault("alone")}>On your own</button>
+          </span>
+          <span className="hint">
+            {def === "together" ? <>Mark the episodes you can watch without {withName} (<kbd>O</kbd>, or click one).</> : <>Mark the episodes to save for {withName} (<kbd>O</kbd>, or click one).</>}
+          </span>
+        </div>
+      )}
 
       <div className="chips ep-filter" role="group" aria-label="Show episodes">
         <button type="button" className="chip" aria-pressed={!onlyLeft && !solo} onClick={() => setFilter({ onlyLeft: false, hideFiller })}>All episodes</button>
@@ -420,11 +460,12 @@ export function Heatmap({ mediaId, initial, initialSegment, onSegments, ignoreFi
             {hideFiller ? "Filler hidden" : "Hide filler"}
           </button>
         )}
-        {withName && soloMarked && (
-          <button type="button" className="chip solo-chip" aria-pressed={solo} onClick={() => setFilter({ onlyLeft: false, hideFiller, soloOnly: !solo })}>
-            Without {withName}{soloLeft.length ? ` · ${soloLeft.length}` : ""}
-          </button>
-        )}
+        {withName &&
+          (["together", "alone"] as const).map((c) => (
+            <button key={c} type="button" className={`chip company-chip ${c}`} aria-pressed={solo === c} onClick={() => setFilter({ onlyLeft: false, hideFiller, only: solo === c ? null : c })}>
+              {c === "alone" ? "On your own" : `With ${withName}`}{left[c].length ? ` · ${left[c].length}` : ""}
+            </button>
+          ))}
       </div>
 
       <div className="segment-tabs" role="tablist" aria-label="Seasons">
@@ -438,7 +479,7 @@ export function Heatmap({ mediaId, initial, initialSegment, onSegments, ignoreFi
 
       <p className="hint keys-hint">
         Click an episode, or use the arrow keys, then type a rating: <kbd>4</kbd> = 4, <kbd>4</kbd><kbd>5</kbd> = 4.5. It saves and moves to the next one.{" "}
-        <kbd>W</kbd> watched · <kbd>S</kbd> skip · <kbd>F</kbd> filler · <kbd>*</kbd> favourite · <kbd>U</kbd> watched up to here{withName ? <> · <kbd>O</kbd> okay without {withName}</> : null} · <kbd>⌫</kbd> clear. Shift-click to select a run of episodes.
+        <kbd>W</kbd> watched · <kbd>S</kbd> skip · <kbd>F</kbd> filler · <kbd>*</kbd> favourite · <kbd>U</kbd> watched up to here{withName ? <> · <kbd>O</kbd> {def === "together" ? "on your own" : `with ${withName}`}</> : null} · <kbd>⌫</kbd> clear. Shift-click to select a run of episodes.
       </p>
 
       {selection.size > 1 && (
@@ -449,19 +490,20 @@ export function Heatmap({ mediaId, initial, initialSegment, onSegments, ignoreFi
           <button className="btn small" onClick={() => apply([...selection][0], { state: "skipped" }, false)}>Skip</button>
           <button className="btn small" onClick={() => apply([...selection][0], { filler: true }, false)}>Filler</button>
           <button className="btn small" onClick={() => apply([...selection][0], { favorite: true }, false)}>★ Favourite</button>
-          {withName && <button className="btn small" onClick={() => apply([...selection][0], { solo: true }, false)}>Okay without {withName}</button>}
-          {withName && <button className="btn small" onClick={() => apply([...selection][0], { solo: false }, false)}>Watch with {withName}</button>}
+          {withName && <button className="btn small" onClick={() => apply([...selection][0], { company: "together" }, false)}>With {withName}</button>}
+          {withName && <button className="btn small" onClick={() => apply([...selection][0], { company: "alone" }, false)}>On your own</button>}
+          {withName && anyMarked && <button className="btn small ghost" onClick={() => apply([...selection][0], { company: null }, false)}>Follow the show</button>}
           <button className="btn small" onClick={() => apply([...selection][0], { state: "unwatched" }, false)}>Not watched</button>
           <button className="btn small" onClick={() => setSelection(new Set())}>Clear selection</button>
         </div>
       )}
 
       {filtering && !current && shownRows.length === 0 && (
-        <p className="notice">{solo ? `Nothing left that you can watch without ${withName}.` : onlyLeft ? (progress.remaining > 0 ? "Nothing left with these filters." : "All caught up: nothing left to watch that's out.") : "No episodes to show."}</p>
+        <p className="notice">{solo ? (solo === "alone" ? `Nothing left to watch on your own.` : `Nothing left to watch with ${withName}.`) : onlyLeft ? (progress.remaining > 0 ? "Nothing left with these filters." : "All caught up: nothing left to watch that's out.") : "No episodes to show."}</p>
       )}
       {current ? (
         <div onKeyDown={onCellKey}>
-          <SeasonList seg={current} cell={cell} ignoreFiller={ignoreFiller} visible={visible} withName={withName} onBulk={(action, rating) => bulk(current, action, rating)} />
+          <SeasonList seg={current} cell={cell} ignoreFiller={ignoreFiller} visible={visible} withName={withName} def={def} onBulk={(action, rating) => bulk(current, action, rating)} />
         </div>
       ) : (
         <div className="heatmap-wrap" onKeyDown={onCellKey} aria-label="Episode ratings grid. Scroll sideways for more episodes.">
@@ -507,13 +549,14 @@ export function Heatmap({ mediaId, initial, initialSegment, onSegments, ignoreFi
         </div>
       )}
 
-      <Legend withName={withName} />
+      <Legend withName={withName} def={def} />
 
       {openSeg && openEp && (
         <EpisodeEditor
           seg={openSeg}
           ep={openEp}
           withName={withName}
+          def={def}
           rect={open.rect}
           onClose={onClose}
           onSave={(p, close) => {
@@ -531,7 +574,7 @@ export function Heatmap({ mediaId, initial, initialSegment, onSegments, ignoreFi
 }
 
 /** Single-season view: episode titles plus season-wide quick actions. */
-function SeasonList({ seg, cell, onBulk, ignoreFiller, visible = () => true, withName }: { withName?: string | null; seg: SegmentView; cell: (s: SegmentView, e: EpisodeView) => React.ReactNode; onBulk: (action: BulkAssessAction, rating?: number) => void; ignoreFiller?: boolean; visible?: (e: EpisodeView) => boolean }) {
+function SeasonList({ seg, cell, onBulk, ignoreFiller, visible = () => true, withName, def = "together" }: { withName?: string | null; def?: Company; seg: SegmentView; cell: (s: SegmentView, e: EpisodeView) => React.ReactNode; onBulk: (action: BulkAssessAction, rating?: number) => void; ignoreFiller?: boolean; visible?: (e: EpisodeView) => boolean }) {
   const p = computeProgress(seg.episodes, { ignoreFiller });
   const avg = episodeAverage(seg.episodes);
   return (
@@ -553,7 +596,7 @@ function SeasonList({ seg, cell, onBulk, ignoreFiller, visible = () => true, wit
             {cell(seg, e)}
             <div className="t">
               <strong>{e.number}. {e.title ?? `Episode ${e.number}`}</strong>
-              <span>{[e.airDate, e.filler && "Filler", withName && e.solo && `Okay without ${withName}`, e.state === "skipped" && "Skipped"].filter(Boolean).join(" · ")}</span>
+              <span>{[e.airDate, e.filler && "Filler", withName && isException(e, def) && (companyOf(e, def) === "alone" ? "On your own" : `With ${withName}`), e.state === "skipped" && "Skipped"].filter(Boolean).join(" · ")}</span>
             </div>
             <span className="hint">{episodeCode(seg, e)}</span>
           </div>
@@ -581,7 +624,7 @@ function QuickRate({ onRate }: { onRate: (r: number) => void }) {
   );
 }
 
-function EpisodeEditor({ seg, ep, rect, onClose, onSave, onWatchedUpTo, withName }: { withName?: string | null; seg: SegmentView; ep: EpisodeView; rect: DOMRect; onClose: () => void; onSave: (p: AssessmentPatch, close: boolean) => void; onWatchedUpTo: () => void }) {
+function EpisodeEditor({ seg, ep, rect, onClose, onSave, onWatchedUpTo, withName, def = "together" }: { withName?: string | null; def?: Company; seg: SegmentView; ep: EpisodeView; rect: DOMRect; onClose: () => void; onSave: (p: AssessmentPatch, close: boolean) => void; onWatchedUpTo: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     ref.current?.querySelector<HTMLButtonElement>("button[aria-pressed='true'], .rate-grid button")?.focus();
@@ -627,16 +670,19 @@ function EpisodeEditor({ seg, ep, rect, onClose, onSave, onWatchedUpTo, withName
         Filler episode (keeps the rating)
       </label>
       {withName && (
-        <label className="check solo-check">
-          <input type="checkbox" checked={Boolean(ep.solo)} onChange={(e) => onSave({ solo: e.target.checked }, false)} />
-          Okay to watch without {withName}
-        </label>
+        <div className="company-pick" role="group" aria-label="Who to watch it with">
+          <span>Watch it</span>
+          <span className="mini-seg">
+            <button type="button" aria-pressed={companyOf(ep, def) === "together"} onClick={() => onSave({ company: def === "together" ? null : "together" }, false)}>With {withName}</button>
+            <button type="button" aria-pressed={companyOf(ep, def) === "alone"} onClick={() => onSave({ company: def === "alone" ? null : "alone" }, false)}>On your own</button>
+          </span>
+        </div>
       )}
     </div>
   );
 }
 
-function Legend({ withName }: { withName?: string | null }) {
+function Legend({ withName, def = "together" }: { withName?: string | null; def?: Company }) {
   return (
     <div className="legend" aria-label="Legend">
       {RATING_BANDS.map((b) => (
@@ -651,7 +697,7 @@ function Legend({ withName }: { withName?: string | null }) {
       <span className="sw"><span className="cell unaired" aria-hidden="true">TBA</span>Not out yet (doesn&apos;t count)</span>
       <span className="sw"><span className="cell unwatched filler" aria-hidden="true">?</span>Filler (any state)</span>
       <span className="sw"><span className="cell b5 fav" aria-hidden="true">5</span>Favourite episode</span>
-      {withName && <span className="sw"><span className="cell unwatched solo" aria-hidden="true">?</span>Okay without {withName}</span>}
+      {withName && (def === "together" ? <span className="sw"><span className="cell unwatched solo" aria-hidden="true">?</span>On your own (without {withName})</span> : <span className="sw"><span className="cell unwatched duo" aria-hidden="true">?</span>Save for {withName}</span>)}
       <span className="sw"><span className="blank" aria-hidden="true" />Blank: no such episode</span>
     </div>
   );

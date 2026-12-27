@@ -12,6 +12,17 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2026-12-27-with-or-alone",
+    date: "2026-12-27",
+    title: "With Kayla or on your own, and a clearer Seasons page",
+    items: [
+      "Shows you watch with someone now have a 'Usually watched' switch: with them, or on your own. Mark the exceptions either way (press O, click an episode, or select a run). Switching the default never changes episodes you've marked.",
+      "Episodes saved for the other person get a pink WITH badge, and ones you can watch alone get a blue OK badge. You get a 'Next' pointer and a filter for each side.",
+      "Anime Seasons: full titles (with the Japanese title underneath) instead of cut-off names, a clear 'Sequel · Season 3' tag with what it follows, and roomier cards.",
+      "No more add button for sequels the automatic episode check will bring in anyway. You'll see 'Added automatically when it airs' instead. Seasons already in your series are recognised, so nothing gets added twice. '+ Add sequel' is only offered for shows that don't update themselves.",
+    ],
+  },
+  {
     id: "2026-12-27-solo-episodes",
     date: "2026-12-27",
     title: "Episodes you can watch on your own",

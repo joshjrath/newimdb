@@ -413,6 +413,11 @@ const MIGRATIONS: string[] = [
   `
   ALTER TABLE episode_assessment ADD COLUMN solo INTEGER NOT NULL DEFAULT 0;
   `,
+  // 22 — whether a show you watch with someone is usually watched together or on your own
+  //      (episode_assessment.solo is then 0: follow the show, 1: on your own, 2: together)
+  `
+  ALTER TABLE media ADD COLUMN watch_default TEXT;
+  `,
 ];
 
 /** Whether the database was created just now (no earlier data), per connection. */
