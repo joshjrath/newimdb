@@ -12,6 +12,17 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2026-12-28-phone",
+    date: "2026-12-28",
+    title: "Made for your phone",
+    items: [
+      "On a phone the sidebar folds into a slim top bar with the bell and a menu button; the menu opens everything else (search, lists, statistics, studio) as a sheet.",
+      "A tab bar at the bottom takes you to Movies, TV, Anime, Recommended and Rankings in one tap.",
+      "Drag and drop works by touch: hold a movie, poster or list item for a moment, then drag it. Rankings, tier lists and lists all use it.",
+      "Nothing is wider than the screen any more (Rankings by release year and Statistics used to spill sideways), detail pages lead with the title rather than a full-screen poster, and toasts and save bars sit above the tab bar.",
+    ],
+  },
+  {
     id: "2026-12-28-motion",
     date: "2026-12-28",
     title: "A little motion",

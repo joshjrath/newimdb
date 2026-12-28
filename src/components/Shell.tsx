@@ -1,8 +1,10 @@
 import Link from "next/link";
 import { countMedia } from "@/lib/repo/media";
 import { CATEGORY_LABEL, CATEGORY_TO_TYPE, type Category } from "@/lib/domain/types";
-import { SignOutButton } from "./ShellClient";
+import { Suspense } from "react";
+import { MenuButton, SignOutButton } from "./ShellClient";
 import { UpdateBell } from "./UpdateBell";
+import { TouchDrag } from "./TouchDrag";
 import { RailSearch } from "./RailSearch";
 import { updatesSummary } from "@/lib/repo/releases";
 
@@ -25,9 +27,15 @@ export function Shell({ children, active, category }: { children: React.ReactNod
     <div className={`shell${cat ? ` cat-${cat}` : ""}`}>
       <aside className="rail">
         <div className="inner">
-          <Link className="mark" href="/watch/movies">
-            Specular<small>Watch</small>
-          </Link>
+          <div className="rail-top">
+            <Link className="mark" href="/watch/movies">
+              Specular<small>Watch</small>
+            </Link>
+            <Suspense fallback={null}>
+              <MenuButton />
+            </Suspense>
+          </div>
+          <div className="rail-rest">
           <RailSearch />
           <Link className="rail-feature" href="/recommended" aria-current={active === "recommended" ? "page" : undefined}>
             <span className="rail-feature-icon" aria-hidden="true">✦</span>
@@ -66,8 +74,24 @@ export function Shell({ children, active, category }: { children: React.ReactNod
             Private · only you
             <SignOutButton />
           </div>
+          </div>
         </div>
       </aside>
+      <nav className="tabbar" aria-label="Quick">
+        {CATEGORIES.map((c) => (
+          <Link key={c} className={`cat-${c}`} href={`/watch/${c}`} aria-current={active === c ? "page" : undefined}>
+            <span className="dot" aria-hidden="true" />
+            {c === "tv" ? "TV" : CATEGORY_LABEL[c]}
+          </Link>
+        ))}
+        <Link className="tab-rec" href="/recommended" aria-current={active === "recommended" ? "page" : undefined}>
+          <span className="dot" aria-hidden="true">✦</span>For you
+        </Link>
+        <Link className="tab-rank" href="/rankings" aria-current={active === "rankings" ? "page" : undefined}>
+          <span className="dot" aria-hidden="true" />Rankings
+        </Link>
+      </nav>
+      <TouchDrag />
       <main id="main">
         <div className="topline">
           <UpdateBell initial={updates} />
