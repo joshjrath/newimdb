@@ -26,6 +26,9 @@
   --display: "Bricolage Grotesque Variable", "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
   --ui: "Archivo", ui-sans-serif, -apple-system, system-ui, sans-serif;
   --focus: var(--yellow);
+  /* motion: strong curves, because the built-in ones are too weak to feel */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
 
   /* heatmap: Specular's score colours, green high → yellow → orange/red → purple low; black text on all */
   --h-b5: #3ccb84; --h-b4: #9bd35a; --h-b35: #cfe06a; --h-b3: #e8c547;
@@ -2095,3 +2098,64 @@ body.filling, body.filling * { user-select: none; -webkit-user-select: none; cur
 .cell.fill-hit { outline: 2px dashed #fff; outline-offset: -2px; filter: brightness(1.25); }
 .toast button.toast-action { opacity: 1; font: 800 13px/1 var(--ui); padding: 6px 10px; border-radius: 8px; background: rgba(255, 255, 255, .14); text-decoration: none; }
 .toast button.toast-action:hover { background: rgba(255, 255, 255, .24); }
+
+
+/* ── motion ─────────────────────────────────────────────────────────────────
+   Only where it helps: feedback on press, a soft arrival when you change page,
+   panels that open from somewhere, and rankings that slide when reordered.
+   Nothing on keyboard-driven work (rating episodes, the episode editor).
+   Reduced motion: the rule near the top turns all of it off.
+   ────────────────────────────────────────────────────────────────────────── */
+
+/* a new page settles in (once per page, not on every filter change) */
+@keyframes page-in { from { opacity: 0; transform: translateY(6px); } }
+main#main { animation: page-in 220ms var(--ease-out); }
+
+/* press feedback: buttons, chips, tabs and segments give a little under your finger */
+.btn, .chip, .seg a, .mini-seg button, .rank-switch .seg button, .as-tab, .upnext-tabs button, .rr-year, .rr-months button, .rr-where button, .rr-stars-filter button, .board-chip, .as-multi-chip, .sg-cell {
+  transition: transform 160ms var(--ease-out), background-color 150ms ease, color 150ms ease, box-shadow 150ms ease;
+}
+.btn:active:not(:disabled), .chip:active, .seg a:active, .mini-seg button:active, .rank-switch .seg button:active, .as-tab:active, .upnext-tabs button:active, .rr-year:active, .rr-months button:active:not(:disabled), .rr-where button:active:not(:disabled), .rr-stars-filter button:active, .board-chip:active, .as-multi-chip:active, .sg-cell:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+/* posters lift a touch under a mouse (not on touch screens, which fake hovers on tap) */
+.rr-grid-poster { transition: transform 200ms var(--ease-out), box-shadow 150ms ease; }
+@media (hover: hover) and (pointer: fine) {
+  .rr-grid-poster:hover { transform: translateY(-3px); }
+  .as-card-cover:hover .as-cover { transform: translateY(-3px); }
+}
+
+/* modals open from the middle, with their backdrop */
+.sg, .as-sheet { transition: opacity 250ms var(--ease-out), transform 250ms var(--ease-out); }
+.sg-back, .as-sheet-bg { transition: opacity 250ms var(--ease-out); }
+@starting-style {
+  .sg { opacity: 0; transform: translate(-50%, -50%) scale(0.96); }
+  .as-sheet { opacity: 0; transform: scale(0.96); }
+  .sg-back, .as-sheet-bg { opacity: 0; }
+}
+
+/* popovers grow out of the button that opened them (top right) */
+.bell-panel, .share-pop { transform-origin: top right; transition: opacity 180ms var(--ease-out), transform 180ms var(--ease-out); }
+@starting-style {
+  .bell-panel, .share-pop { opacity: 0; transform: scale(0.96); }
+}
+
+/* toasts rise in from the bottom and leave the same way */
+.toast { transition: opacity 400ms ease, transform 400ms ease; }
+@starting-style { .toast { opacity: 0; transform: translateY(100%); } }
+.toast.leaving { opacity: 0; transform: translateY(100%); transition-duration: 250ms; }
+
+/* rankings and season cards arrive in a quick cascade the first time they show */
+@keyframes item-in { from { opacity: 0; transform: translateY(8px); } }
+.rr-list > li, .rr-grid > li, .as-grid > .as-card:not(.skel) { animation: item-in 280ms var(--ease-out) backwards; }
+.rr-list > li:nth-child(2), .rr-grid > li:nth-child(2), .as-grid > .as-card:nth-child(2) { animation-delay: 40ms; }
+.rr-list > li:nth-child(3), .rr-grid > li:nth-child(3), .as-grid > .as-card:nth-child(3) { animation-delay: 80ms; }
+.rr-list > li:nth-child(4), .rr-grid > li:nth-child(4), .as-grid > .as-card:nth-child(4) { animation-delay: 120ms; }
+.rr-list > li:nth-child(5), .rr-grid > li:nth-child(5), .as-grid > .as-card:nth-child(5) { animation-delay: 160ms; }
+.rr-list > li:nth-child(6), .rr-grid > li:nth-child(6), .as-grid > .as-card:nth-child(6) { animation-delay: 200ms; }
+.rr-list > li:nth-child(n+7), .rr-grid > li:nth-child(n+7), .as-grid > .as-card:nth-child(n+7) { animation-delay: 240ms; }
+
+/* bars fill from the left when they first appear */
+@keyframes bar-in { from { transform: scaleX(0); } }
+.progress-fill, .list-progress-track span { transform-origin: left center; animation: bar-in 400ms var(--ease-out); }

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/lib/client/api";
 import { mediaHref } from "@/lib/domain/links";
 import type { ReleaseItem, ReleaseRanking as Ranking } from "@/lib/repo/releaseRanking";
@@ -155,6 +155,30 @@ export function ReleaseRanking({ initial, month: month0 }: { initial: Ranking; m
   const ties = new Set<number>();
   shown.forEach((it, i) => (tiedWith(i, -1) || tiedWith(i, 1)) && ties.add(it.id));
 
+  // When the order changes (a drag, ▲▼, a new rating), each movie glides from where it was.
+  const listRef = useRef<HTMLOListElement>(null);
+  const lastRects = useRef(new Map<string, DOMRect>());
+  const lastLook = useRef(look);
+  const orderSig = shown.map((i) => i.id).join(",");
+  useLayoutEffect(() => {
+    const els = [...(listRef.current?.querySelectorAll<HTMLElement>(":scope > li[data-id]") ?? [])];
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const next = new Map<string, DOMRect>();
+    for (const el of els) {
+      const r = el.getBoundingClientRect();
+      next.set(el.dataset.id!, r);
+      const was = lastRects.current.get(el.dataset.id!);
+      if (!was || reduce || lastLook.current !== look) continue; // a new look starts fresh
+      const dx = was.left - r.left;
+      const dy = was.top - r.top;
+      if (Math.abs(dx) > 1 || Math.abs(dy) > 1)
+        el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], { duration: 260, easing: "cubic-bezier(0.77, 0, 0.175, 1)" });
+    }
+    lastRects.current = next;
+    lastLook.current = look;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [orderSig, look]);
+
   const scope = month ? `${MONTH_FULL[month - 1]} ${year}` : String(year);
   const thisYear = new Date().getFullYear();
   const yearList = years.some((y) => y.year === year) ? years : [{ year, count: 0 }, ...years].sort((a, b) => b.year - a.year);
@@ -225,15 +249,15 @@ export function ReleaseRanking({ initial, month: month0 }: { initial: Ranking; m
           </p>
         </div>
       ) : look === "list" ? (
-        <ol className="rr-list">
+        <ol className="rr-list" ref={listRef}>
           {shown.map((it, i) => (
             <Row key={it.id} dnd={drag(it)} it={it} place={placeOf.get(it.id) ?? i + 1} tied={ties.has(it.id)} up={tiedWith(i, -1) ? () => move(i, -1) : null} down={tiedWith(i, 1) ? () => move(i, 1) : null} />
           ))}
         </ol>
       ) : (
-        <ol className="rr-grid">
+        <ol className="rr-grid" ref={listRef}>
           {shown.map((it, i) => (
-            <li key={it.id} {...drag(it)} className={(placeOf.get(it.id) ?? i + 1) <= 3 ? `top top-${placeOf.get(it.id) ?? i + 1}` : undefined}>
+            <li key={it.id} data-id={it.id} {...drag(it)} className={(placeOf.get(it.id) ?? i + 1) <= 3 ? `top top-${placeOf.get(it.id) ?? i + 1}` : undefined}>
               <Link href={mediaHref(it)} className="rr-grid-poster" title={it.title} draggable={false}>
                 <Poster url={it.posterUrl} title={it.title} />
                 <span className="rr-grid-n">{placeOf.get(it.id) ?? i + 1}</span>
@@ -263,7 +287,7 @@ export function ReleaseRanking({ initial, month: month0 }: { initial: Ranking; m
 
 function Row({ it, place, tied, up, down, dnd }: { it: ReleaseItem; place: number; tied: boolean; up: (() => void) | null; down: (() => void) | null; dnd: React.HTMLAttributes<HTMLLIElement> & { draggable: boolean } }) {
   return (
-    <li {...dnd} className={`rr-row${place <= 3 ? ` top top-${place}` : ""}${tied ? " tied" : ""}`}>
+    <li {...dnd} data-id={it.id} className={`rr-row${place <= 3 ? ` top top-${place}` : ""}${tied ? " tied" : ""}`}>
       <span className="rr-n">{tied && <i className="rr-grip" aria-hidden="true">⋮⋮</i>}{place}</span>
       <Link href={mediaHref(it)} className="rr-poster" draggable={false}><Poster url={it.posterUrl} title={it.title} /></Link>
       <span className="rr-main">

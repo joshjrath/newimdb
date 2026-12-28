@@ -12,6 +12,17 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2026-12-28-motion",
+    date: "2026-12-28",
+    title: "A little motion",
+    items: [
+      "Pages settle in softly when you open them, and buttons, chips and tabs give a little when you press them.",
+      "The season calendar, anime details, the updates bell and list sharing open with a quick fade and grow; toasts rise in from the bottom and slide back down when they go.",
+      "Rankings and season cards arrive in a short cascade, progress bars fill in, and when you reorder a ranking the movies glide to their new places.",
+      "Rating episodes stays instant: nothing animates on keyboard work. If your device asks for reduced motion, all of this is off.",
+    ],
+  },
+  {
     id: "2026-12-27-drag-fill-ratings",
     date: "2026-12-27",
     title: "Drag a rating across episodes",
