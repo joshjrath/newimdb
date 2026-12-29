@@ -12,6 +12,17 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2026-12-29-catch-me-up",
+    date: "2026-12-29",
+    title: "Catch me up",
+    items: [
+      "Shows and anime you've started have a Catch me up button (it says 'Been a while?' once it's been two months). It recaps everything up to the last episode you watched, and nothing after it.",
+      "Recap videos from YouTube, picked for where you stopped: the part-season you're in, the last season you finished, and everything before it. Only videos uploaded before your next episode first aired are shown, so they can't contain it; titles that name a later season are dropped too. If we don't know when your next episode aired, it shows no videos rather than risk it.",
+      "The story so far: the summary of every episode you've watched, season by season, with your ratings and favourites. The season you stopped in is open.",
+      "Recap videos need a free YouTube Data API key added as YOUTUBE_API_KEY in the site's Railway settings; the story works without it.",
+    ],
+  },
+  {
     id: "2026-12-29-saved-filters",
     date: "2026-12-29",
     title: "Your filters stay put",
