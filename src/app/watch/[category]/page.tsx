@@ -13,6 +13,7 @@ import { countRewatches, rewatchDiary } from "@/lib/repo/rewatches";
 import { RewatchDiary } from "@/components/RewatchDiary";
 import { AnimeSeasons } from "@/components/anime/AnimeSeasons";
 import { UpNext } from "@/components/UpNext";
+import { RememberFilters } from "@/components/RememberFilters";
 import { pageCount, Pager } from "@/components/Pager";
 import { countMedia, listMedia, listShowSections, listWatching } from "@/lib/repo/media";
 import { allTags } from "@/lib/repo/tags";
@@ -20,6 +21,7 @@ import { listPeople } from "@/lib/repo/people";
 import { listGenres } from "@/lib/repo/genres";
 import { getDb } from "@/lib/db";
 import { parseListQuery } from "@/lib/listQuery";
+import { markEmpty } from "@/lib/libraryFilters";
 import { plural } from "@/lib/domain/text";
 import { CATEGORY_LABEL, CATEGORY_TO_TYPE, STATUS_LABEL, WATCH_STATUSES, type Category, type MediaType, type WatchStatus } from "@/lib/domain/types";
 
@@ -85,7 +87,7 @@ export default async function LibraryPage({ params, searchParams }: { params: Pr
 
   const href = (patch: SP) => {
     const next: SP = { ...sp, page: undefined, ...patch };
-    const qs = new URLSearchParams(Object.entries(next).filter((e): e is [string, string] => Boolean(e[1]))).toString();
+    const qs = markEmpty(new URLSearchParams(Object.entries(next).filter((e): e is [string, string] => Boolean(e[1])))).toString();
     return `/watch/${cat}${qs ? `?${qs}` : ""}`;
   };
   const sameTag = (t: string) => tag?.toLowerCase() === t.toLowerCase();
@@ -142,6 +144,9 @@ export default async function LibraryPage({ params, searchParams }: { params: Pr
 
   return (
     <Shell active={cat}>
+      <Suspense fallback={null}>
+        <RememberFilters shelf={cat} />
+      </Suspense>
       {headerEl}
       {viewSwitch}
       {isAll && (
@@ -252,7 +257,7 @@ export default async function LibraryPage({ params, searchParams }: { params: Pr
 
       <p className="count-line">
         {filtered ? `${plural(total, "match", "matches")}` : plural(total, "entry", "entries")}
-        {filtered && <> · <Link href={`/watch/${cat}`}>Clear filters</Link></>}
+        {filtered && <> · <Link href={`/watch/${cat}?filters=none`}>Clear filters</Link></>}
       </p>
 
       {items.length ? (

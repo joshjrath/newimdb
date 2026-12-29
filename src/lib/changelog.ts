@@ -12,6 +12,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2026-12-29-saved-filters",
+    date: "2026-12-29",
+    title: "Your filters stay put",
+    items: [
+      "Movies, TV Shows, Anime and All Media each remember their filters and sort: leave and come back (from the sidebar, the tab bar or a fresh visit) and they're as you left them.",
+      "Search text isn't kept. Taking every filter off, or Clear filters, is remembered too.",
+      "The release calendar now also keeps its genre, hype, 'only mine' and 'everything' filters.",
+    ],
+  },
+  {
     id: "2026-12-28-phone",
     date: "2026-12-28",
     title: "Made for your phone",

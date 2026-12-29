@@ -1,4 +1,6 @@
 "use client";
+
+import { markEmpty } from "@/lib/libraryFilters";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { SORT_OPTIONS, naturalDir, sortLabel, type SortDir, type SortKey } from "@/lib/domain/sort";
@@ -34,7 +36,7 @@ export function SortMenu({ sort, dir, exclude = [] }: { sort: SortKey; dir?: Sor
     if (d === naturalDir(key)) next.delete("dir");
     else next.set("dir", d);
     setOpen(false);
-    router.push(`${pathname}?${next.toString()}`, { scroll: false });
+    router.push(`${pathname}?${(pathname.startsWith("/watch/") ? markEmpty(next) : next).toString()}`, { scroll: false });
   };
 
   return (

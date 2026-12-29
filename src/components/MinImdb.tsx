@@ -1,4 +1,6 @@
 "use client";
+
+import { markEmpty } from "@/lib/libraryFilters";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useLayoutEffect, useRef } from "react";
 import { ImdbSlider } from "./ImdbSlider";
@@ -23,7 +25,7 @@ export function MinImdb({ value }: { value: number | null }) {
     if (n > 0 && n <= 10) next.set("imdb", String(Math.round(n * 10) / 10));
     else next.delete("imdb");
     anchor.current = box.current?.getBoundingClientRect().top ?? null;
-    router.replace(`${pathname}?${next.toString()}`, { scroll: false });
+    router.replace(`${pathname}?${(pathname.startsWith("/watch/") ? markEmpty(next) : next).toString()}`, { scroll: false });
   };
   return (
     <div ref={box} className="min-imdb-wrap">

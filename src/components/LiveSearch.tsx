@@ -1,4 +1,6 @@
 "use client";
+
+import { markEmpty } from "@/lib/libraryFilters";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 
@@ -21,7 +23,7 @@ export function LiveSearch({ placeholder, label, className = "input" }: { placeh
     next.delete("page");
     if (q.trim()) next.set("q", q.trim());
     else next.delete("q");
-    const qs = next.toString();
+    const qs = (pathname.startsWith("/watch/") ? markEmpty(next) : next).toString();
     start(() => router.replace(`${pathname}${qs ? `?${qs}` : ""}`, { scroll: false }));
   };
 

@@ -203,6 +203,23 @@ function Timeline({
   const [onlyMine, setOnlyMine] = useState(false);
   const [everything, setEverything] = useState(false);
   const [minHype, setMinHype] = useState(0);
+  // the rest of the filters come back next time too (the search box doesn't)
+  const loadedFilters = useRef(false);
+  useEffect(() => {
+    try {
+      const v = JSON.parse(window.localStorage.getItem("cal-filters") ?? "null");
+      if (v && typeof v === "object") {
+        if (typeof v.genre === "string") setGenre(v.genre);
+        if (typeof v.onlyMine === "boolean") setOnlyMine(v.onlyMine);
+        if (typeof v.everything === "boolean") setEverything(v.everything);
+        if (typeof v.minHype === "number") setMinHype(v.minHype);
+      }
+    } catch {}
+    loadedFilters.current = true;
+  }, []);
+  useEffect(() => {
+    if (loadedFilters.current) window.localStorage.setItem("cal-filters", JSON.stringify({ genre, onlyMine, everything, minHype }));
+  }, [genre, onlyMine, everything, minHype]);
   const [minImdb, setMinImdbState] = useState(0);
   const [keepUnrated, setKeepUnratedState] = useState(true);
   useEffect(() => {
