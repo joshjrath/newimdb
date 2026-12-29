@@ -8,6 +8,7 @@ import { groupAnimeFranchises } from "../repo/franchise";
 import { upgradeGenreRules } from "../repo/genres";
 import { applyAutoStatus, dropStaleOnce, undoBetweenSeasonDrops } from "../repo/autoStatus";
 import { startRecommendationsIfStale } from "../recommend/job";
+import { startCatalogIfStale } from "../repo/catalog";
 import { runFillerCheck } from "../anime/filler";
 import { refreshImdbRatings } from "../imdb/ratingsJob";
 import { getDb } from "../db";
@@ -165,6 +166,7 @@ export function startEpisodeScheduler() {
     startAnimeCheck(); // anime filed under TV Shows or Movies moves to Anime
     startPosterJob({ quiet: true });
     startRecommendationsIfStale(); // your Recommended page, refreshed daily
+    startCatalogIfStale(); // the anime catalogue behind Discover, weekly
     void refreshImdbRatings().catch((e) => console.warn("[imdb] ratings refresh failed:", (e as Error).message)); // IMDb rating on every title
     void runFillerCheck().catch((e) => console.error("[filler] check failed:", e)); // filler from animefillerlist.com // any title still missing a poster gets one, without pressing a button
     void runEpisodeSync({ limit: 40 }).catch((e) => console.error("[episodes] sync failed:", e));

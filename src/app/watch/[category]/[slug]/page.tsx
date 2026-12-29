@@ -13,6 +13,7 @@ import { getDb } from "@/lib/db";
 import { ShareDialog } from "@/components/ShareDialog";
 import { RewatchLog } from "@/components/RewatchLog";
 import { CatchUp } from "@/components/CatchUp";
+import { catalogFor } from "@/lib/repo/catalog";
 import { recapLine } from "@/lib/repo/recap";
 import { episodeCode } from "@/lib/domain/progress";
 import { listRewatches } from "@/lib/repo/rewatches";
@@ -145,6 +146,10 @@ export default async function DetailPage({ params, searchParams }: { params: Par
                   }}
                 />
                 <CopyLink />
+                {(() => {
+                  const c = m.type === "anime" ? catalogFor({ anilistId: m.anilistId, malId: m.malId }) : null;
+                  return c ? <Link className="btn" href={`/discover/anime/${c.anilistId}`}>✿ More like this</Link> : null;
+                })()}
                 <span className="private-note push-left">Only you can open this page</span>
               </div>
             </div>

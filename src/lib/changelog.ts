@@ -12,6 +12,19 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2026-12-29-discover-anime",
+    date: "2026-12-29",
+    title: "Discover: anime recommendations, rebuilt",
+    items: [
+      "Recommended → Anime is new. It's built from a local catalogue of AniList's few thousand most popular anime, with each show's detailed tags (how central each theme is), studio, source and fans' picks. The first build runs in the background (about five minutes) and refreshes weekly.",
+      "Your taste is learned from every anime you've rated (a season's episode ratings count for that season) and every show you dropped: for each theme, how far above or below your own average you rate shows that have it.",
+      "Rows: Top picks for you, Continue the story (the next part of series you finished), Because you loved… (for your top favourites), More of the themes you rate highest, Hidden gems, and Airing now. Sequels only appear once you've seen what comes before.",
+      "Every anime has its own page: your match, the rating you'd likely give it, why it fits you (or doesn't), its themes, the rest of its series, and More like this. Your own anime pages link to it.",
+      "Browse all anime: search the whole catalogue and filter by genre, theme, format and year, ordered by fit, score, popularity or newest.",
+      "+ Plan adds a show to your list (a next part goes into its series); ✕ means not for me, with undo. Movies & TV recommendations are unchanged, one tab over.",
+    ],
+  },
+  {
     id: "2026-12-29-catch-me-up",
     date: "2026-12-29",
     title: "Catch me up",

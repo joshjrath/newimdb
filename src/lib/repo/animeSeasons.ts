@@ -100,7 +100,7 @@ interface LibRow {
 type SegRow = { id: number; media_id: number; provider: string | null; provider_ref: string | null; label: string; season_number: number | null; first_air: string | null; total: number; watched: number };
 
 /** Your anime, indexed by MAL id, AniList id and base title (including each cour inside a series). */
-function libraryIndex(db: DB) {
+export function libraryIndex(db: DB) {
   const rows = db.prepare(`SELECT m.id, m.title, m.original_title, m.year, m.mal_id, m.anilist_id, r.status, m.imdb_id, m.imdb_rating, m.imdb_votes,
     (m.tvmaze_id IS NOT NULL OR m.tmdb_id IS NOT NULL OR m.imdb_id IS NOT NULL) AS auto FROM media m LEFT JOIN review r ON r.media_id = m.id WHERE m.type = 'anime'`).all() as LibRow[];
   const progress = new Map<number, { watched: number; total: number }>();

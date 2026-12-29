@@ -427,6 +427,39 @@ const MIGRATIONS: string[] = [
     PRIMARY KEY (year, media_id)
   );
   `,
+  // 24 — the anime catalogue behind Discover: AniList's titles with their weighted tags,
+  //      studios, relations and fans' "if you liked this" picks, kept locally
+  `
+  CREATE TABLE IF NOT EXISTS anime_catalog (
+    anilist_id   INTEGER PRIMARY KEY,
+    mal_id       INTEGER,
+    title        TEXT NOT NULL,
+    romaji       TEXT,
+    native       TEXT,
+    format       TEXT,
+    status       TEXT,
+    season       TEXT,
+    year         INTEGER,
+    episodes     INTEGER,
+    duration     INTEGER,
+    source       TEXT,
+    score        INTEGER,
+    popularity   INTEGER NOT NULL DEFAULT 0,
+    genres       TEXT NOT NULL DEFAULT '[]',
+    tags         TEXT NOT NULL DEFAULT '[]',
+    studios      TEXT NOT NULL DEFAULT '[]',
+    relations    TEXT NOT NULL DEFAULT '[]',
+    recs         TEXT NOT NULL DEFAULT '[]',
+    cover        TEXT,
+    banner       TEXT,
+    color        TEXT,
+    description  TEXT,
+    adult        INTEGER NOT NULL DEFAULT 0,
+    fetched_at   TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS anime_catalog_mal ON anime_catalog(mal_id);
+  CREATE INDEX IF NOT EXISTS anime_catalog_pop ON anime_catalog(popularity DESC);
+  `,
 ];
 
 /** Whether the database was created just now (no earlier data), per connection. */
