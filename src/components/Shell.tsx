@@ -80,15 +80,15 @@ export function Shell({ children, active, category }: { children: React.ReactNod
       <nav className="tabbar" aria-label="Quick">
         {CATEGORIES.map((c) => (
           <Link key={c} className={`cat-${c}`} href={`/watch/${c}`} aria-current={active === c ? "page" : undefined}>
-            <span className="dot" aria-hidden="true" />
+            <TabIcon name={c} />
             {c === "tv" ? "TV" : CATEGORY_LABEL[c]}
           </Link>
         ))}
         <Link className="tab-rec" href="/recommended" aria-current={active === "recommended" ? "page" : undefined}>
-          <span className="dot" aria-hidden="true">✦</span>For you
+          <TabIcon name="rec" />For you
         </Link>
         <Link className="tab-rank" href="/rankings" aria-current={active === "rankings" ? "page" : undefined}>
-          <span className="dot" aria-hidden="true" />Rankings
+          <TabIcon name="rank" />Rankings
         </Link>
       </nav>
       <TouchDrag />
@@ -104,5 +104,21 @@ export function Shell({ children, active, category }: { children: React.ReactNod
         {children}
       </main>
     </div>
+  );
+}
+
+const ICONS: Record<string, string> = {
+  movies: "M4 5h16v14H4z M4 9h16 M4 15h16 M8 5v4 M16 5v4 M8 15v4 M16 15v4",
+  tv: "M3 7h18v12H3z M8 3l4 4 4-4",
+  anime: "M12 3l2.2 5.6L20 9.3l-4.4 3.9L17 19l-5-3-5 3 1.4-5.8L4 9.3l5.8-.7z",
+  rec: "M12 3v4 M12 17v4 M3 12h4 M17 12h4 M6 6l2.5 2.5 M15.5 15.5L18 18 M18 6l-2.5 2.5 M8.5 15.5L6 18",
+  rank: "M8 4h8v6a4 4 0 01-8 0z M8 6H5a3 3 0 003 4 M16 6h3a3 3 0 01-3 4 M12 14v3 M8 20h8 M9 17h6",
+};
+
+function TabIcon({ name }: { name: string }) {
+  return (
+    <svg className="tab-ico" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d={ICONS[name]} />
+    </svg>
   );
 }

@@ -2328,3 +2328,153 @@ body.touch-dragging, body.touch-dragging * { user-select: none; -webkit-user-sel
   .dh-strip { grid-auto-columns: 132px; gap: 12px; }
   .db-grid { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 18px 12px; }
 }
+
+/* ══ phone revamp ══════════════════════════════════════════════════════════
+   Kept at the very end so these win over the base rules above. */
+
+/* tab bar icons (hidden on computers along with the bar) */
+.tab-ico { display: block; }
+.filter-open, .fsheet-head, .touch-hint { display: none; }
+.fsheet, .fsheet-body { display: contents; }
+.filter-n { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--cat, var(--yellow)); color: var(--black); font: 800 11px/1 var(--ui); }
+.pop-head { display: flex; align-items: center; gap: 10px; }
+.pop-head > div { flex: 1; min-width: 0; }
+.legend-fold summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--ink2); padding: 6px 0; }
+.legend-fold[open] summary { margin-bottom: 10px; }
+
+@media (hover: none), (max-width: 700px) {
+  .touch-hint { display: block; }
+  .keys-hint { display: none; }
+}
+
+@media (max-width: 860px) {
+  .tabbar .dot { display: none; }
+  .tabbar a { gap: 4px; padding-top: 8px; }
+  .tabbar .tab-ico { color: var(--ink3); transition: color 150ms ease, transform 160ms var(--ease-out); }
+  .tabbar a[aria-current="page"] .tab-ico { color: var(--cat); }
+  .tabbar a[aria-current="page"] { color: var(--ink); }
+}
+
+@media (max-width: 700px) {
+  /* tighter page headings: the content starts higher up */
+  .page-head { gap: 10px; margin-bottom: 14px; }
+  .page-head h1 { font-size: 30px; }
+  .page-head .sub { font-size: 13px; }
+  main { padding-top: 14px; }
+
+  /* ── library ── */
+  .filters { padding: 10px; border-radius: 18px; }
+  .filters .toolbar { gap: 8px; }
+  .filters .toolbar > label.grow { flex: 1 1 100%; }
+  .filters .toolbar > .btn[type="submit"] { display: none; } /* search is live as you type */
+  .filter-open { display: inline-flex; align-items: center; gap: 7px; }
+  .filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .filters > form { display: contents; } /* its search box takes a row; Sort and Filters share the next */
+  .fsheet { display: none; }
+  .fsheet.open {
+    display: grid; grid-template-rows: auto minmax(0, 1fr); position: fixed; z-index: 90; left: 0; right: 0; bottom: 0;
+    max-height: 82dvh; background: var(--rail); border-radius: 24px 24px 0 0; box-shadow: 0 -20px 60px rgba(0, 0, 0, .6);
+    padding-bottom: env(safe-area-inset-bottom); transition: transform 320ms var(--ease-drawer, cubic-bezier(0.32, 0.72, 0, 1));
+  }
+  @starting-style { .fsheet.open { transform: translateY(100%); } }
+  .fsheet-head { display: flex; align-items: center; justify-content: space-between; padding: 16px 18px 12px; border-bottom: 1px solid var(--line); }
+  .fsheet-head b { font: 700 18px/1 var(--display); }
+  .fsheet-body { display: grid; gap: 16px; align-content: start; overflow-y: auto; overscroll-behavior: contain; padding: 16px 18px 24px; }
+  .fsheet-body .chips { flex-wrap: wrap; }
+  .fsheet-body .chip { padding: 9px 14px; font-size: 14px; }
+  .fsheet-bg { position: fixed; inset: 0; z-index: 89; background: rgba(0, 0, 0, .55); transition: opacity 250ms var(--ease-out); }
+  @starting-style { .fsheet-bg { opacity: 0; } }
+  body.sheet-open { overflow: hidden; }
+
+  /* library cards: compact rows, about six titles a screen */
+  .library { gap: 8px; }
+  .library.layout-cards .card { grid-template-columns: 64px minmax(0, 1fr); gap: 12px; padding: 10px; border-radius: 16px; }
+  .library.layout-cards .card .poster { border-radius: 10px; }
+  .library.layout-cards .card-body { gap: 4px; padding: 0; }
+  .library.layout-cards .card-title { font-size: 16px; }
+  .library.layout-cards .card-excerpt { -webkit-line-clamp: 2; font-size: 12.5px; line-height: 1.45; }
+  .library.layout-cards .card-body > .card-meta:last-child { display: none; }
+  .library.layout-cards .card-imdb { margin: 0; }
+  .library.layout-cards .card-new-season { top: 8px; right: 8px; }
+  /* the poster wall: three across, titles shown (there's no hover on a phone) */
+  .library.layout-wall { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 10px; }
+  .library.layout-wall .card-body { position: static; opacity: 1; background: none; padding: 6px 2px 0; }
+  .library.layout-wall .card-body > .card-meta { font-size: 11px; gap: 2px 6px; }
+  .library.layout-wall .card-body > .card-meta .pill { display: none; }
+  .library.layout-big { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .library.layout-big .card { padding: 8px; }
+  .library.layout-big .card-excerpt, .library.layout-big .card-body > .card-meta:last-child { display: none; }
+  .layout-pick button { padding: 8px 10px; }
+  .library.layout-list .card-title + .card-meta { flex-wrap: wrap; overflow: visible; gap: 3px 8px; }
+
+  /* ── detail: small poster beside the title block ── */
+  .detail-hero { grid-template-columns: 92px minmax(0, 1fr); gap: 12px; align-items: start; }
+  .detail-hero > .poster { max-width: none; grid-column: 1; grid-row: 1; border-radius: 12px; }
+  .detail-head { display: contents; }
+  .detail-head > .title-block { grid-column: 2; grid-row: 1; }
+  .detail-head > :not(.title-block) { grid-column: 1 / -1; }
+  .title-block { padding: 14px 16px; gap: 8px; border-radius: 18px; }
+  .title-block h1 { font-size: clamp(22px, 7vw, 30px); }
+  .title-block .detail-sub { font-size: 12.5px; gap: 4px 10px; }
+  .review-card { padding: 16px 18px; gap: 12px; }
+
+  /* episode stats: four small tiles in two rows */
+  .stat-row { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .stat { padding: 12px 14px; gap: 4px; }
+  .stat .v { font-size: 22px; }
+  .stat .k { font-size: 9.5px; letter-spacing: .08em; }
+
+  /* episode grid: every season wraps onto rows instead of scrolling sideways */
+  .heatmap-wrap { overflow: visible; }
+  .heatmap, .heatmap tbody { display: block; }
+  .heatmap thead { display: none; }
+  .heatmap tr { display: grid; grid-template-columns: repeat(auto-fill, minmax(46px, 1fr)); gap: 7px; margin-bottom: 18px; }
+  .heatmap tr.sep th, .heatmap tr.sep td { padding-top: 0; }
+  .heatmap th.row-h { grid-column: 1 / -1; position: static; text-align: left; padding: 0; min-width: 0; font-size: 15px; background: none; display: flex; justify-content: space-between; }
+  .heatmap td { display: block; padding: 0; }
+  .heatmap td.pad { display: none; }
+  .heatmap td.avg-cell { grid-column: 1 / -1; padding: 0; text-align: left; }
+  .heatmap td.avg-cell:empty { display: none; }
+  .heatmap .cell { width: 100%; height: 46px; border-radius: 12px; font-size: 15px; }
+  .heatmap .cell::before { content: attr(data-n); position: absolute; top: 4px; left: 6px; font: 700 9px/1 var(--ui); letter-spacing: 0; opacity: .55; }
+  .heatmap .cell-num small { display: none; }
+  .segment-tabs, .ep-filter { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: -4px; padding-inline: 4px; }
+  .segment-tabs .chip, .ep-filter .chip { flex: none; }
+
+  /* the episode editor: a sheet along the bottom with big targets */
+  .pop.sheet {
+    left: 0; right: 0; bottom: 0; top: auto; width: auto; z-index: 92; border-radius: 24px 24px 0 0; padding: 16px 16px calc(16px + env(safe-area-inset-bottom));
+    gap: 12px; max-height: 80dvh; overflow-y: auto; transition: transform 320ms cubic-bezier(0.32, 0.72, 0, 1);
+  }
+  @starting-style { .pop.sheet { transform: translateY(100%); } }
+  .pop-bg { position: fixed; inset: 0; z-index: 91; background: rgba(0, 0, 0, .35); }
+  .pop.sheet .pop-head h3 { font-size: 16px; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .pop-step { flex: none; width: 40px; height: 40px; border: 0; border-radius: 12px; background: var(--sunk); color: var(--ink); font-size: 22px; line-height: 1; cursor: pointer; }
+  .pop-step:active { transform: scale(0.94); }
+  .pop.sheet .rate-grid { gap: 8px; }
+  .pop.sheet .rate-grid .cell { height: 52px; font-size: 17px; border-radius: 14px; }
+  .pop.sheet .pop-actions .btn { flex: 1 1 calc(50% - 6px); justify-content: center; padding: 11px 10px; }
+  .pop.sheet .fav-toggle { margin: 0; padding: 12px; }
+  .pop-tip { text-align: center; font-size: 12px; }
+
+  /* ── studio: the table becomes a list of rows ── */
+  .table-wrap { padding: 4px; overflow: visible; }
+  table.manage, table.manage tbody { display: block; }
+  table.manage thead { display: none; }
+  table.manage tr { display: grid; grid-template-columns: 26px auto auto minmax(0, 1fr) auto; grid-template-areas: "c t t t a" "c ty r s a"; gap: 4px 10px; align-items: center; padding: 10px 8px; border-radius: 14px; }
+  table.manage tr + tr { border-top: 1px solid var(--line); }
+  table.manage td { padding: 0; background: none !important; border-radius: 0 !important; }
+  table.manage td:nth-child(1) { grid-area: c; }
+  table.manage td:nth-child(2) { grid-area: t; }
+  table.manage td:nth-child(3) { grid-area: ty; font-size: 12px; color: var(--ink3); }
+  table.manage td:nth-child(3) .hint { display: none; }
+  table.manage td:nth-child(4) { grid-area: r; }
+  table.manage td:nth-child(5) { grid-area: s; justify-self: start; }
+  table.manage td:nth-child(6), table.manage td:nth-child(7) { display: none; }
+  table.manage td:nth-child(8) { grid-area: a; display: grid; gap: 4px; }
+  table.manage td[colspan] { grid-column: 1 / -1; }
+  table.manage tr[aria-selected="true"] { background: rgba(242, 167, 156, .12); }
+
+  /* rows of buttons and filters scroll sideways instead of stacking into walls */
+  .rank-switch .seg, .st-nav { scrollbar-width: none; }
+}

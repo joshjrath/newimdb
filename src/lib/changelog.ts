@@ -12,6 +12,18 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2026-12-30-phone-revamp",
+    date: "2026-12-30",
+    title: "Made for your phone",
+    items: [
+      "Rating episodes: tap one and a sheet opens along the bottom with big rating buttons. Pick a rating and it moves straight on to the next episode, so a whole season is a row of taps. ‹ › step back and forward, Done closes it.",
+      "The episode grid wraps each season onto rows (with episode numbers in the corner) instead of scrolling sideways, and the stats above it are smaller.",
+      "Library: the filters fold into one Filters button that opens a sheet (it stays open while you pick several). Cards are compact, about six titles a screen; the poster wall shows three across with titles.",
+      "Title pages lead with a small poster next to the title, not a screen-filling one.",
+      "Studio's table turns into a tidy list, the bottom tab bar has real icons, and keyboard tips are replaced by touch tips.",
+    ],
+  },
+  {
     id: "2026-12-29-discover-anime",
     date: "2026-12-29",
     title: "Discover: anime recommendations, rebuilt",

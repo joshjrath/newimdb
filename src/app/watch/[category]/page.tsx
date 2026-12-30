@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { requireOwnerPage } from "@/lib/guard";
 import { Shell } from "@/components/Shell";
 import { LibraryCard } from "@/components/LibraryCard";
+import { FilterSheet } from "@/components/FilterSheet";
 import { SortMenu } from "@/components/SortMenu";
 import { LiveSearch } from "@/components/LiveSearch";
 import { MinImdb } from "@/components/MinImdb";
@@ -193,6 +194,7 @@ export default async function LibraryPage({ params, searchParams }: { params: Pr
           </Suspense>
         </form>
 
+        <FilterSheet active={picked.length + (tag ? 1 : 0) + (featured ? 1 : 0) + (withPeople.length || alone ? 1 : 0) + (genre ? 1 : 0) + (minImdb ? 1 : 0) + (watchedIn ? 1 : 0)} total={total}>
         <div className="chips" aria-label="Filter by status">
           <Link className="chip" scroll={false} href={href({ status: undefined })} aria-current={!picked.length ? "true" : undefined}>All</Link>
           {(onlyMovies ? MOVIE_STATUSES : WATCH_STATUSES).map((s) => (
@@ -253,6 +255,7 @@ export default async function LibraryPage({ params, searchParams }: { params: Pr
             ))}
           </div>
         )}
+        </FilterSheet>
       </div>
 
       <p className="count-line">

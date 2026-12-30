@@ -9,6 +9,7 @@ import type { BulkAssessAction } from "@/lib/schemas";
 import { api } from "@/lib/client/api";
 import { useToast } from "./Toasts";
 import { ProgressBar } from "./ProgressBar";
+import { useNarrow } from "./useNarrow";
 
 type OpenEditor = { segId: number; epId: number; rect: DOMRect };
 type OnOpen = (seg: SegmentView, ep: EpisodeView, el: HTMLElement, ev: React.MouseEvent) => void;
@@ -59,6 +60,7 @@ const EpisodeCell = memo(function EpisodeCell({ seg, ep, isNext, busy, selected,
     <button
       id={`ep-${ep.id}`}
       data-ep={ep.id}
+      data-n={ep.number}
       tabIndex={focusable ? 0 : -1}
       aria-pressed={selected || undefined}
       className={["cell", band, ep.filler && "filler", ep.favorite && "fav", mark, isNext && "next", busy && "busy", selected && "sel"].filter(Boolean).join(" ")}
@@ -452,6 +454,18 @@ export function Heatmap({ mediaId, initial, initialSegment, onSegments, ignoreFi
     [selection, flat, indexOf],
   );
   const onFocusCell = useCallback((id: number) => setFocusId(id), []);
+  const narrow = useNarrow();
+  /** Open the editor on the episode before or after this one. Returns false at either end. */
+  const step = (fromId: number, dir: 1 | -1, skipUnaired: boolean) => {
+    const i = indexOf.get(fromId) ?? -1;
+    const rest = dir > 0 ? flat.slice(i + 1) : flat.slice(0, Math.max(0, i)).reverse();
+    const n = rest.find((f) => visible(f.ep) && (!skipUnaired || !isUnaired(f.ep)));
+    if (!n) return false;
+    const el = document.getElementById(`ep-${n.ep.id}`);
+    el?.scrollIntoView({ block: "center", inline: "center", behavior: "smooth" });
+    setOpen({ segId: n.seg.id, epId: n.ep.id, rect: el?.getBoundingClientRect() ?? open!.rect });
+    return true;
+  };
   const onClose = useCallback(() => {
     setOpen((o) => {
       if (o) requestAnimationFrame(() => document.getElementById(`ep-${o.epId}`)?.focus());
@@ -578,6 +592,7 @@ export function Heatmap({ mediaId, initial, initialSegment, onSegments, ignoreFi
         ))}
       </div>
 
+      <p className="hint touch-hint">Tap an episode to rate it; the sheet moves on to the next one as you go. Hold a rated episode, then drag across others to copy its rating.</p>
       <p className="hint keys-hint">
         Click an episode, or use the arrow keys, then type a rating: <kbd>4</kbd> = 4, <kbd>4</kbd><kbd>5</kbd> = 4.5. It saves and moves to the next one.{" "}
         <kbd>W</kbd> watched · <kbd>S</kbd> skip · <kbd>F</kbd> filler · <kbd>*</kbd> favourite · <kbd>U</kbd> watched up to here{withName ? <> · <kbd>O</kbd> {def === "together" ? "on your own" : `with ${withName}`}</> : null} · <kbd>⌫</kbd> clear. Shift-click to select a run of episodes. Drag a rated episode across others to give them the same rating (on a phone, hold it first).
@@ -650,7 +665,14 @@ export function Heatmap({ mediaId, initial, initialSegment, onSegments, ignoreFi
         </div>
       )}
 
-      <Legend withName={withName} def={def} />
+      {narrow ? (
+        <details className="legend-fold">
+          <summary>What the colours mean</summary>
+          <Legend withName={withName} def={def} />
+        </details>
+      ) : (
+        <Legend withName={withName} def={def} />
+      )}
 
       {openSeg && openEp && (
         <EpisodeEditor
@@ -659,10 +681,16 @@ export function Heatmap({ mediaId, initial, initialSegment, onSegments, ignoreFi
           withName={withName}
           def={def}
           rect={open.rect}
+          sheet={narrow}
           onClose={onClose}
+          onStep={(dir) => step(openEp.id, dir, false)}
           onSave={(p, close) => {
             apply(openEp.id, p, false);
-            if (close) onClose();
+            if (!close) return;
+            // On a phone, rating one episode moves straight on to the next, like typing does on a keyboard.
+            const rated = p.rating != null || p.state === "watched" || p.state === "skipped";
+            if (narrow && rated && step(openEp.id, 1, true)) return;
+            onClose();
           }}
           onWatchedUpTo={() => {
             watchedUpTo(openEp.id);
@@ -725,10 +753,11 @@ function QuickRate({ onRate }: { onRate: (r: number) => void }) {
   );
 }
 
-function EpisodeEditor({ seg, ep, rect, onClose, onSave, onWatchedUpTo, withName, def = "together" }: { withName?: string | null; def?: Company; seg: SegmentView; ep: EpisodeView; rect: DOMRect; onClose: () => void; onSave: (p: AssessmentPatch, close: boolean) => void; onWatchedUpTo: () => void }) {
+function EpisodeEditor({ seg, ep, rect, sheet, onClose, onStep, onSave, onWatchedUpTo, withName, def = "together" }: { withName?: string | null; def?: Company; seg: SegmentView; ep: EpisodeView; rect: DOMRect; /** Phone: a sheet along the bottom instead of a popover. */ sheet: boolean; onClose: () => void; onStep: (dir: 1 | -1) => void; onSave: (p: AssessmentPatch, close: boolean) => void; onWatchedUpTo: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    ref.current?.querySelector<HTMLButtonElement>("button[aria-pressed='true'], .rate-grid button")?.focus();
+    // no focus jump on phones: it would scroll the page and can pop the keyboard
+    if (!sheet) ref.current?.querySelector<HTMLButtonElement>("button[aria-pressed='true'], .rate-grid button")?.focus();
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     const onDown = (e: MouseEvent) => ref.current && !ref.current.contains(e.target as Node) && onClose();
     window.addEventListener("keydown", onKey);
@@ -737,18 +766,25 @@ function EpisodeEditor({ seg, ep, rect, onClose, onSave, onWatchedUpTo, withName
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("mousedown", onDown);
     };
-  }, [onClose]);
+  }, [onClose, sheet]);
   const width = Math.min(360, window.innerWidth - 24);
   const left = Math.max(12, Math.min(rect.left + rect.width / 2 - width / 2, window.innerWidth - width - 12));
-  const style: React.CSSProperties = rect.bottom + 330 < window.innerHeight ? { left, top: rect.bottom + 8 } : { left, bottom: window.innerHeight - rect.top + 8 };
+  const style: React.CSSProperties | undefined = sheet ? undefined : rect.bottom + 330 < window.innerHeight ? { left, top: rect.bottom + 8 } : { left, bottom: window.innerHeight - rect.top + 8 };
   const choice = (label: string, pressed: boolean, patch: AssessmentPatch) => (
     <button className="btn small" aria-pressed={pressed} onClick={() => onSave(patch, true)}>{label}</button>
   );
   return (
-    <div className="pop" ref={ref} style={style} role="dialog" aria-label={`Edit ${episodeCode(seg, ep)}`}>
-      <div>
-        <h3>{episodeCode(seg, ep)}{ep.title ? `: ${ep.title}` : ""}</h3>
-        <p className="hint">{seg.label}{ep.airDate ? ` · aired ${ep.airDate}` : ""}</p>
+    <>
+    {sheet && <div className="pop-bg" aria-hidden="true" />}
+    <div className={sheet ? "pop sheet" : "pop"} ref={ref} style={style} role="dialog" aria-label={`Edit ${episodeCode(seg, ep)}`}>
+      <div className="pop-head">
+        {sheet && <button type="button" className="pop-step" onClick={() => onStep(-1)} aria-label="Previous episode">‹</button>}
+        <div>
+          <h3>{episodeCode(seg, ep)}{ep.title ? `: ${ep.title}` : ""}</h3>
+          <p className="hint">{seg.label}{ep.airDate ? ` · aired ${ep.airDate}` : ""}</p>
+        </div>
+        {sheet && <button type="button" className="pop-step" onClick={() => onStep(1)} aria-label="Next episode">›</button>}
+        {sheet && <button type="button" className="btn small pop-done" onClick={onClose}>Done</button>}
       </div>
       <div className="rate-grid" role="group" aria-label="Rating">
         {RATING_STEPS.map((r) => (
@@ -779,7 +815,9 @@ function EpisodeEditor({ seg, ep, rect, onClose, onSave, onWatchedUpTo, withName
           </span>
         </div>
       )}
+      {sheet && <p className="hint pop-tip">Tap a rating and it moves on to the next episode.</p>}
     </div>
+    </>
   );
 }
 
