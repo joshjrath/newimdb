@@ -6,6 +6,7 @@ import { anilistFind } from "../providers/anime";
 import { audit } from "../repo/audit";
 import { autoMergeDuplicates } from "../repo/duplicates";
 import { groupAnimeFranchises } from "../repo/franchise";
+import { dataFreezeActive } from "../freeze";
 import type { MediaType } from "../domain/types";
 
 /**
@@ -137,7 +138,7 @@ export async function runAnimeCheck(opts: { all?: boolean } = {}): Promise<Anime
     s.finishedAt = nowIso();
   }
   // A title moved to Anime may now meet its twin there (e.g. an anime film from Letterboxd).
-  if (s.moved.length) {
+  if (s.moved.length && !dataFreezeActive()) {
     autoMergeDuplicates(db);
     groupAnimeFranchises(db);
   }

@@ -12,6 +12,7 @@ import { startCatalogIfStale } from "../repo/catalog";
 import { runFillerCheck } from "../anime/filler";
 import { refreshImdbRatings } from "../imdb/ratingsJob";
 import { getDb } from "../db";
+import { announceFreeze, dataFreezeActive } from "../freeze";
 import { tvmazeEpisodesBySeason, tvmazeLookupImdb } from "../providers/tvmaze";
 import { tmdbConfigured, tmdbFindByImdb, tmdbTv } from "../providers/tmdb";
 import { fillEmptyMetadata } from "../repo/media";
@@ -119,9 +120,11 @@ export async function syncOneShow(mediaId: number): Promise<{ added: number; new
       return { added: 0, newSeasons: 0, note: "TVmaze and TMDB don't have this show (or its IMDb id), so dates can't be checked." };
     }
     const r = syncShowEpisodes(show.id, found.bySeason, found);
-    removeLeftoverEpisodes(undefined, [show.id]);
-    removePlaceholderSeasons(undefined, [show.id]);
-    applyAutoStatus(undefined, { mediaIds: [show.id] });
+    if (!dataFreezeActive()) {
+      removeLeftoverEpisodes(undefined, [show.id]);
+      removePlaceholderSeasons(undefined, [show.id]);
+      applyAutoStatus(undefined, { mediaIds: [show.id] });
+    }
     const note = (getDb().prepare(`SELECT episodes_sync_note n FROM media WHERE id = ?`).get(show.id) as { n: string | null }).n;
     return { added: r.added, newSeasons: r.newSeasons, note };
   } catch (e) {
@@ -134,6 +137,7 @@ export async function syncOneShow(mediaId: number): Promise<{ added: number; new
 export function startEpisodeScheduler() {
   if (g.__episodeTimer || process.env.EPISODE_SYNC === "off") return;
   getDb();
+  announceFreeze();
   try {
     upgradeGenreRules(); // e.g. a "Marvel" filter added by name gets the Marvel preset
   } catch (e) {
@@ -143,13 +147,17 @@ export function startEpisodeScheduler() {
     try {
       pruneDatasetCache(); // IMDb's big files go once they haven't been needed for a day
     } catch {}
+    // While the data freeze is on, nothing below that deletes, merges or rewrites your
+    // records runs (see src/lib/freeze.ts). Metadata jobs (posters, IMDb ratings,
+    // keywords, new episodes, recommendations, catalogue) keep running.
+    const frozen = dataFreezeActive();
     // Fix shows the old sync inflated before syncing anything else (once).
-    if (!repairDone()) {
+    if (!frozen && !repairDone()) {
       void repairInflatedShows().catch((e) => console.error("[repair] failed, will retry:", e));
       return;
     }
-    autoMergeDuplicates(); // the same film or show never stays twice
-    try {
+    if (!frozen) autoMergeDuplicates(); // the same film or show never stays twice
+    if (!frozen) try {
       removePlaceholderSeasons(); // planned seasons IMDb lists as "Episode #2.1"… aren't real yet
       removeLeftoverEpisodes(); // undated leftovers after a long-finished season's finale
       undoBetweenSeasonDrops(); // once: finished shows dropped only because of a newer season come back
@@ -158,17 +166,17 @@ export function startEpisodeScheduler() {
     } catch (e) {
       console.error("[status] automatic status failed:", e);
     }
-    try {
+    if (!frozen) try {
       groupAnimeFranchises(); // anime films, OVAs and extra seasons go inside their series
     } catch (e) {
       console.error("[anime] grouping failed:", e);
     }
-    startAnimeCheck(); // anime filed under TV Shows or Movies moves to Anime
+    if (!frozen) startAnimeCheck(); // anime filed under TV Shows or Movies moves to Anime
     startPosterJob({ quiet: true });
     startRecommendationsIfStale(); // your Recommended page, refreshed daily
     startCatalogIfStale(); // the anime catalogue behind Discover, weekly
     void refreshImdbRatings().catch((e) => console.warn("[imdb] ratings refresh failed:", (e as Error).message)); // IMDb rating on every title
-    void runFillerCheck().catch((e) => console.error("[filler] check failed:", e)); // filler from animefillerlist.com // any title still missing a poster gets one, without pressing a button
+    if (!frozen) void runFillerCheck().catch((e) => console.error("[filler] check failed:", e)); // filler from animefillerlist.com // any title still missing a poster gets one, without pressing a button
     void runEpisodeSync({ limit: 40 }).catch((e) => console.error("[episodes] sync failed:", e));
     startKeywordJob({ quiet: true }); // newly added titles pick up keyword genres (e.g. Superhero) too
   };

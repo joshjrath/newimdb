@@ -43,11 +43,11 @@ Development: `npm run dev` (any password length is accepted there).
 
 The app uses SQLite on local disk, so it needs a host with a **persistent filesystem**: a VPS, Fly.io with a volume, Railway with a volume, or a home server. Serverless hosting without persistent disk, such as default Vercel, would lose data. Moving to Postgres later only means swapping the repository layer in `src/lib/repo/`.
 
-Back up `DATA_DIR`. `npm run backup` writes a consistent SQLite snapshot to `DATA_DIR/backups/` and is safe to run while the app is up (for example from cron). Studio → Import & backup also exports and restores a full JSON backup, and every restore takes a snapshot first.
+Back up `DATA_DIR`. **Studio → Import & backup → Download full backup (.tar)** gives one file with a consistent SQLite snapshot, every uploaded image, an inventory with fingerprints, integrity results and checksums; `node scripts/verify-backup.ts <file>` restores it into a new folder and checks it. `npm run backup` writes a SQLite snapshot to `DATA_DIR/backups/` (same volume, so not an off-site copy). The JSON backup leaves out lists, ranking boards and arcs. Recovery procedures, the data freeze (`DATA_FREEZE`) and the rules for migrations are in [`docs/recovery/RECOVERY.md`](docs/recovery/RECOVERY.md).
 
 ### Updates never touch your data
 - Your library lives only in the database on the volume (`DATA_DIR`). Deploying new code never deletes or rewrites it. Database changes only ever add things, and a full copy is saved to `DATA_DIR/backups/` before any of them runs.
-- Every new deploy also saves an automatic backup. The newest 10 automatic backups are kept; backups you make yourself are never deleted.
+- Every new deploy also saves an automatic backup. The newest 5 automatic backups are kept; backups you make yourself are never deleted.
 - On Railway, if the data isn't on a volume (and so would be wiped by the next deploy), a red warning shows on every page and in the update bell.
 
 ### Update bell

@@ -234,8 +234,13 @@ function Backup() {
   return (
     <section className="panel" aria-labelledby="bk-h">
       <header><h2 id="bk-h">Backup</h2></header>
-      <p className="hint">Everything: reviews, ratings, every season, cour, OVA and special, episode states, tags and IDs.</p>
-      <div><a className="btn primary" href="/api/backup" download>Download backup (JSON)</a></div>
+      <p className="hint">Keep a copy of your library somewhere other than this server.</p>
+      <div className="toolbar" style={{ gap: 12, flexWrap: "wrap" }}>
+        <a className="btn primary" href="/api/backup/full" download>Download full backup (.tar)</a>
+        <a className="btn" href="/api/backup" download>Download backup (JSON)</a>
+        <a className="btn" href="/api/backup/inventory" download>Data inventory</a>
+      </div>
+      <p className="hint">The full backup is the complete one: the whole database, every uploaded image and a checksum of everything. The JSON backup leaves out lists, ranking boards, arcs and a few settings.</p>
       <div className="stack tight" style={{ borderTop: "1px solid var(--line)", paddingTop: 16 }}>
         <h3>Restore</h3>
         <div className="toolbar" style={{ gap: 16 }}>

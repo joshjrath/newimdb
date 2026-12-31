@@ -12,6 +12,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2026-12-31-data-safety",
+    date: "2026-12-31",
+    title: "Your library, safely backed up",
+    items: [
+      "Studio → Import & backup has a new Download full backup button: one file with your whole database, every image you uploaded, and a checksum of everything. It's the complete backup (the JSON one leaves out lists, ranking boards and arcs). Keep a copy somewhere other than this server.",
+      "Data inventory, next to it, counts and fingerprints everything in your library so it can be checked before and after any big change.",
+      "While the app is being rebuilt, automatic jobs that merge duplicates, fold anime films into their series, tidy away seasons and episodes, or change statuses, categories and filler marks by themselves are paused. Nothing you do yourself changes.",
+    ],
+  },
+  {
     id: "2026-12-30-phone-revamp",
     date: "2026-12-30",
     title: "Made for your phone",

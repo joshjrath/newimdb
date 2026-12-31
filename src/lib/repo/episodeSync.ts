@@ -2,6 +2,7 @@ import { getDb, nowIso, type DB } from "../db";
 import { defaultSegmentLabel, type MediaType, type WatchStatus } from "../domain/types";
 import { audit } from "./audit";
 import { applyProviderEpisodes } from "./media";
+import { dataFreezeActive } from "../freeze";
 
 /**
  * Keeping shows up to date: new episodes and seasons from a provider are added to the
@@ -164,7 +165,7 @@ export function syncShowEpisodes(
     // Lined up, and the provider has no such season: our extra seasons with nothing watched,
     // no real titles and no aired dates are placeholders. Remove them.
     const providerMax = Math.max(0, ...[...bySeason.keys()].filter((k) => (bySeason.get(k)?.length ?? 0) > 0));
-    if (lined && providerMax > 0) {
+    if (lined && providerMax > 0 && !dataFreezeActive()) {
       for (const seg of segs().filter((x) => x.kind === "season" && x.season_number != null && x.season_number > providerMax && x.cour_number == null)) {
         const list = db
           .prepare(`SELECT e.title, e.air_date AS airDate, a.state, a.rating FROM episode e LEFT JOIN episode_assessment a ON a.episode_id = e.id WHERE e.segment_id = ?`)
