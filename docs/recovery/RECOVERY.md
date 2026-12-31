@@ -167,6 +167,9 @@ Compare: `node scripts/inventory.ts <db> --compare <before.json>`. The tests pro
 ## 7. Before any production migration (checklist)
 1. **Fresh backup:** take a fresh full backup and data inventory of production, and verify the backup with `verify-backup.ts`.
 2. **Test on a copy:** restore that backup into a separate folder and run the new code against it.
+   - Start the copy with `EPISODE_SYNC=off`, so no background job runs during the test.
+   - Metadata jobs legitimately add new episodes and fill in missing posters and ids. Left running, they would show up as differences in the `seasons` and `titles` fingerprints.
+   - Over time, comparing production with the checkpoint will show those same metadata changes for shows still airing. Explain each one rather than ignoring it.
 3. **Compare:** run `node scripts/inventory.ts <migrated copy> --compare <production inventory>`.
    - Every personal fingerprint must match.
    - If something is meant to change, it must be listed in advance in the migration notes, with the expected before and after.
