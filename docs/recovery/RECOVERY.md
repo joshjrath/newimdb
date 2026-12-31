@@ -6,7 +6,7 @@ Sprint 00 checkpoint, written before the Entertainment OS transformation. **Your
 
 | | |
 |---|---|
-| Git tag | `pre-transformation-v1` (annotated; pushed to GitHub) |
+| Git tag | `pre-transformation-v1` (annotated). This cloud session may only push its working branch, so create the tag on GitHub yourself: Releases → Draft a new release → tag `pre-transformation-v1`, target commit `7832ca6` → Publish. |
 | Commit | `7832ca6576cc9fac532f095d47224c6d11368a27`: "Phone revamp…", 2026-12-30 |
 | Branch | `claude/new-session-hzjnbk` (the only branch; Railway deploys from it) |
 | Database schema | **version 24** (`MIGRATIONS` in `src/lib/db.ts`, 24 entries; `schema_version` table) |
