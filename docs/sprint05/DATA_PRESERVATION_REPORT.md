@@ -50,7 +50,9 @@ AniList, MAL, Letterboxd, Goodreads and StoryGraph. The second run shows every r
 ## Metadata refresh (§12)
 
 - `applyMetadataRefresh` and `fillEmptyMetadata` never write a locked field.
-- `BACKGROUND_JOBS=off` and `DATA_FREEZE` (on by default) stop scheduled refreshes. This is existing Sprint 04 machinery in `src/lib/jobs.ts` and `src/lib/freeze.ts`.
+- `BACKGROUND_JOBS=off` stops every scheduled job, including the poster and episode-sync jobs that fill metadata (`src/lib/jobs.ts`).
+- `DATA_FREEZE` (on by default) pauses the automations that rewrite or remove records (`src/lib/freeze.ts`).
+- The scheduled metadata fill only fills **empty** fields and never a locked one, so it stays allowed under the freeze. This is existing Sprint 04 behaviour, unchanged.
 - Provenance is now visible in `/studio/review`: every item shows where the proposal came from and which of your corrections are protected.
 
 ## Library health (`/studio/health`)
