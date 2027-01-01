@@ -343,7 +343,8 @@ export function buildInventory(db: DB, opts: { bytes?: number; uploadsDir?: stri
           WHEN 'journal' THEN ${UID("journal_entry", id)} WHEN 'draft' THEN ${UID("draft", id)} WHEN 'tournament' THEN ${UID("tournament", id)}
           WHEN 'matchup' THEN ${UID("matchup", id)} WHEN 'faction' THEN ${UID("lore_entity", id)} WHEN 'award' THEN ${UID("award_ceremony", id)}
           WHEN 'board' THEN (SELECT name || '|' || created_at FROM ranking_board WHERE id = ${id}) WHEN 'ranking' THEN (SELECT name || '|' || created_at FROM ranking_board WHERE id = ${id})
-          WHEN 'challenge' THEN (SELECT metric || '|' || period || '|' || period_key FROM goal WHERE id = ${id}) WHEN 'review' THEN ${MU(id)}
+          WHEN 'challenge' THEN (SELECT metric || '|' || period || '|' || period_key FROM goal WHERE id = ${id}) WHEN 'goal' THEN (SELECT metric || '|' || period || '|' || period_key FROM goal WHERE id = ${id})
+          WHEN 'review' THEN ${MU(id)} WHEN 'genre' THEN (SELECT name FROM genre WHERE id = ${id}) WHEN 'list' THEN (SELECT name || '|' || created_at FROM list WHERE id = ${id})
           WHEN 'custom' THEN NULL
           ELSE ${SUBJ(kind, id)} END`;
   const ENTRANT = (id: string) => `(SELECT t.uid || '|' || e.seed FROM tournament_entrant e JOIN tournament t ON t.id = e.tournament_id WHERE e.id = ${id})`;

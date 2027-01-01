@@ -74,7 +74,7 @@ export const backupSchema = z.object({
     .max(100000)
     .optional(),
   /** Your genre filters from Settings (older backups don't have them). */
-  genres: z.array(z.object({ name: z.string().min(1).max(40), rules: genreRulesSchema })).max(500).optional(),
+  genres: z.array(z.object({ name: z.string().min(1).max(40), rules: genreRulesSchema, createdAt: z.string().max(40).optional() })).max(500).optional(),
   /** v2: your lists with their items in order. */
   lists: z
     .array(
@@ -182,7 +182,8 @@ export function exportAll(db = getDb()): Backup {
       `SELECT source, external_id, media_id, content_hash, decision, payload, imported_at FROM import_record ORDER BY id`,
     ).map((r) => ({ source: r.source, externalId: r.external_id, uid: r.media_id == null ? null : uidOf.get(r.media_id) ?? null, contentHash: r.content_hash, decision: r.decision, payload: r.payload, importedAt: r.imported_at })),
     jobSettings: rows<{ key: string; enabled: number }>(`SELECT key, enabled FROM job_setting ORDER BY key`).map((j) => ({ key: j.key, enabled: Boolean(j.enabled) })),
-    genres: listGenres(db).map(({ name, rules }) => ({ name, rules })),
+    // Sprint 05: with its creation time, so a restored genre filter is identical (older backups lack it).
+    genres: listGenres(db).map(({ name, rules }) => ({ name, rules, createdAt: (db.prepare(`SELECT created_at FROM genre WHERE name = ?`).get(name) as { created_at: string } | undefined)?.created_at })),
     rankings: exportRankings(db),
     releaseOrder: exportReleaseOrder(db),
     rewatches: exportRewatches(db),
@@ -356,7 +357,7 @@ export async function restoreBackup(b: Backup, mode: "merge" | "replace", db = g
     // Genre filters first, so restored titles are tagged as they go in. Existing ones keep their rules.
     const have = new Set(listGenres(db).map((g) => g.name.toLowerCase()));
     const insGenre = db.prepare(`INSERT INTO genre (name, rules, created_at) VALUES (?, ?, ?)`);
-    for (const g of b.genres ?? []) if (!have.has(g.name.toLowerCase())) insGenre.run(g.name, JSON.stringify(g.rules), nowIso());
+    for (const g of b.genres ?? []) if (!have.has(g.name.toLowerCase())) insGenre.run(g.name, JSON.stringify(g.rules), g.createdAt ?? nowIso());
     const genreId = new Map(listGenres(db).map((g) => [g.name.toLowerCase(), g.id]));
     for (const p of b.people ?? [])
       if (!db.prepare(`SELECT 1 FROM person WHERE name = ? COLLATE NOCASE`).get(p.name)) db.prepare(`INSERT INTO person (name, created_at) VALUES (?, ?)`).run(p.name, p.createdAt);

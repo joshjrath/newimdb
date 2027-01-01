@@ -22,7 +22,7 @@ type Ref =
   | "theme_song" | "import_batch" | "bridge_connection" | "plan" | "session" | "rating_template"
   // Sprint 05 (uid-identified rows; draft seats by draft + position; tournament entrants by
   // tournament + seed; matches by tournament + stage + round + slot; challenges by their natural key)
-  | "draft" | "tournament" | "matchup" | "journal" | "draft_participant" | "entrant" | "tournament_match" | "goal";
+  | "draft" | "tournament" | "matchup" | "journal" | "draft_participant" | "entrant" | "tournament_match" | "goal" | "genre" | "list";
 /** uid-identified refs → their table. */
 const UID_TABLE: Partial<Record<Ref, string>> = {
   media: "media", edition: "edition", run: "run", service: "service", space: "space", character: "character", franchise: "franchise",
@@ -190,7 +190,7 @@ const ENTITY_REF: Record<string, Ref> = {
   person: "person", plan: "plan", session: "session", space: "space",
   // Sprint 05 subjects (journal links, history, drafts, tournaments, profile items)
   journal: "journal", draft: "draft", tournament: "tournament", matchup: "matchup", faction: "lore", board: "board", ranking: "board",
-  award: "award_ceremony", challenge: "goal", review: "media",
+  award: "award_ceremony", challenge: "goal", goal: "goal", review: "media", genre: "genre", list: "list",
 };
 /** Tables whose rows point at an entity chosen by another column (board entries, arena matches, Sprint 04 subjects). */
 const SUBJ = { kind: "subject", ids: ["subject_id"] };
@@ -211,7 +211,7 @@ const ENTITY_COLS: Record<string, { kind: string; ids: string[] }> = {
  * it can never attach to the wrong record). Library health lists them to reattach or keep.
  */
 export const ORPHAN = String.fromCharCode(31) + "orphan" + String.fromCharCode(31);
-const REF_TABLE: Partial<Record<Ref, string>> = { ...UID_TABLE, unit: "reading_unit", segment: "segment", episode: "episode", person: "person", board: "ranking_board", goal: "goal", award_category: "award_category", draft_participant: "draft_participant", entrant: "tournament_entrant", tournament_match: "tournament_match" };
+const REF_TABLE: Partial<Record<Ref, string>> = { ...UID_TABLE, genre: "genre", list: "list", unit: "reading_unit", segment: "segment", episode: "episode", person: "person", board: "ranking_board", goal: "goal", award_category: "award_category", draft_participant: "draft_participant", entrant: "tournament_entrant", tournament_match: "tournament_match" };
 /** The table an entity kind lives in (for orphan checks), or null for kinds without one. */
 export function tableForKind(kind: string): string | null {
   if (kind === "arc") return "arc";
@@ -256,6 +256,8 @@ function encoders(db: DB) {
     entrant: () => (hasTable(db, "tournament_entrant") ? map("entrant", `SELECT e.id, t.uid || char(31) || e.seed AS ref FROM tournament_entrant e JOIN tournament t ON t.id = e.tournament_id`) : new Map()),
     tournament_match: () => (hasTable(db, "tournament_match") ? map("tournament_match", `SELECT x.id, t.uid || char(31) || x.stage || char(31) || x.round || char(31) || x.slot AS ref FROM tournament_match x JOIN tournament t ON t.id = x.tournament_id`) : new Map()),
     goal: () => map("goal", `SELECT id, metric || char(31) || period || char(31) || period_key AS ref FROM goal`),
+    genre: () => map("genre", `SELECT id, name AS ref FROM genre`),
+    list: () => map("list", `SELECT id, name || char(31) || created_at AS ref FROM list`),
     award_category: () => (hasTable(db, "award_category") ? map("award_category", `SELECT c.id, w.uid || char(31) || c.name || char(31) || c.position AS ref FROM award_category c JOIN award_ceremony w ON w.id = c.ceremony_id`) : new Map()),
     person: () => map("person", `SELECT id, name AS ref FROM person`),
     board: () => map("board", `SELECT id, name || char(31) || created_at AS ref FROM ranking_board`),
@@ -293,6 +295,8 @@ function decoders(db: DB) {
       case "entrant": { const [t, seed] = s.split(S); return q(k, `SELECT e.id FROM tournament_entrant e JOIN tournament t ON t.id = e.tournament_id WHERE t.uid = ? AND e.seed = ? ORDER BY e.id LIMIT 1`, t, Number(seed)); }
       case "tournament_match": { const [t, stage, round, slot] = s.split(S); return q(k, `SELECT x.id FROM tournament_match x JOIN tournament t ON t.id = x.tournament_id WHERE t.uid = ? AND x.stage = ? AND x.round = ? AND x.slot = ?`, t, stage, Number(round), Number(slot)); }
       case "goal": { const [m, p, pk] = s.split(S); return q(k, `SELECT id FROM goal WHERE metric = ? AND period = ? AND period_key = ?`, m, p, pk); }
+      case "genre": return q(k, `SELECT id FROM genre WHERE name = ? COLLATE NOCASE`, s);
+      case "list": { const [n, c] = s.split(S); return q(k, `SELECT id FROM list WHERE name = ? AND created_at = ?`, n, c); }
       default: return q(k, `SELECT id FROM ${UID_TABLE[r] ?? r} WHERE uid = ?`, s);
     }
   };

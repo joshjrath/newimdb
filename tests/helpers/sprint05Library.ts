@@ -60,6 +60,14 @@ export function sprint05Library(db: DB) {
   x(`INSERT INTO profile (id, display_name, bio, avatar_url, banner_url, sections, visibility, updated_at) VALUES (1, 'Fictional Viewer', 'Fictional bio', '/api/uploads/fixture-avatar.png', '/api/uploads/fixture-banner.png', '["favourites"]', 'unlisted', ?)`, T);
   x(`INSERT INTO profile_item (section, entity, entity_id, position) VALUES ('favourites', 'media', ?, 1)`, show.id);
   x(`INSERT INTO profile_item (section, entity, entity_id, position) VALUES ('favourites', 'character', ?, 2)`, hero.id);
+  const listId = (db.prepare(`SELECT id FROM list LIMIT 1`).get() as { id: number }).id;
+  const genreId = x(`INSERT INTO genre (name, rules, created_at) VALUES ('Fictional genre', '{"genres":[],"allGenres":[],"keywords":["fictional"]}', ?)`, T);
+  x(`INSERT INTO profile_item (section, entity, entity_id, position) VALUES ('collections', 'list', ?, 1)`, listId);
+  x(`INSERT INTO profile_item (section, entity, entity_id, position) VALUES ('genres', 'genre', ?, 1)`, genreId);
+  x(`UPDATE goal SET completed_at = ? WHERE id = ?`, T, goal);
+  x(`INSERT INTO profile_item (section, entity, entity_id, position) VALUES ('achievements', 'goal', ?, 1)`, goal);
+  x(`INSERT INTO profile_item (section, entity, entity_id, position) VALUES ('awards', 'award', ?, 1)`, cer);
+  x(`INSERT INTO profile_item (section, entity, entity_id, position) VALUES ('reviews', 'review', ?, 1)`, show.id);
   x(`INSERT INTO profile_link (token_hash, label, created_at) VALUES ('fixture-token-hash', 'For friends', ?)`, T);
   x(`INSERT INTO profile_link (token_hash, label, created_at, revoked_at) VALUES ('fixture-token-hash-2', 'Old', ?, ?)`, T, T);
 
