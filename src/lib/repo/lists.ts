@@ -4,6 +4,7 @@ import { getDb, nowIso, type DB } from "../db";
 import type { MediaType } from "../domain/types";
 import { RepoError } from "../errors";
 import { audit } from "./audit";
+import { noteListDeleted, noteListItemsChange } from "../s5/bridge/hooks";
 
 /**
  * Your own lists: any mix of movies, shows and anime (an MCU list, "Comfort shows"…),
@@ -177,6 +178,7 @@ export function updateList(id: number, patch: { name?: string; description?: str
 /** Deletes a list (the titles stay in the library). Undo brings back the list and every item in order. */
 export function deleteList(id: number, db = getDb()) {
   requireList(db, id);
+  noteListDeleted(id, db); // bridge feeds see the removals
   const r = deleteUndoable(db, "list", { id }, "list");
   audit(db, "delete", "list", id);
   return r;
@@ -201,6 +203,7 @@ export function removeFromList(id: number, mediaIds: number[], db = getDb()) {
   const before = db.prepare(`SELECT updated_at FROM list WHERE id = ?`).get(id) as { updated_at: string };
   const r = deleteManyUndoable(db, [...new Set(mediaIds)].map((m) => ({ table: "list_item", pk: { list_id: id, media_id: m } })), "list items", { table: "list", pk: { id }, column: "updated_at", value: before.updated_at });
   touch(db, id);
+  noteListItemsChange(id, [...new Set(mediaIds)], "delete", db); // bridge feeds see the removals
   return r;
 }
 

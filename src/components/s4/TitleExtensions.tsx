@@ -3,6 +3,7 @@ import { AnimeTitlePanel } from "./anime/AnimeTitlePanel";
 import { DepthTitlePanels } from "./depth/DepthTitlePanels";
 import { TrackTitlePanels } from "./track/TrackTitlePanels";
 import { MemoryTitlePanels } from "./memory/MemoryTitlePanels";
+import { JournalFor } from "../s5/journal/JournalFor";
 
 /**
  * Sprint 04 sections on a title page (server component). Each area owns its own panel file;
@@ -19,6 +20,8 @@ export async function TitleExtensions({ mediaId, type }: { mediaId: number; type
       <TrackTitlePanels mediaId={mediaId} type={type} />
       {/* Memory area: moments, wiki notes, memories */}
       <MemoryTitlePanels mediaId={mediaId} type={type} />
+      {/* Sprint 05 journal area: your journal entries about this title */}
+      <JournalFor subject="media" id={mediaId} name="this title" />
     </>
   );
 }

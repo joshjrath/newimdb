@@ -1,7 +1,7 @@
 import { mediaHref } from "../../domain/links";
 import type { MediaType } from "../../domain/types";
 import type { Evidence } from "../contracts";
-import { addDays } from "../../analytics/time";
+import { addDays, localDay } from "../../analytics/time";
 import { progressFor } from "../../spoiler/shield";
 import { isSpoilerFor, listCharacters } from "../../repo/eco/ratings";
 import { comparePeriods, thisTimeInPastYears } from "../../s5/history/profile";
@@ -175,11 +175,12 @@ export function vsAudience(c: Ctx): Part {
 export function leisureFit(c: Ctx): Part {
   let windows: ReturnType<typeof activeLeisureWindows> = [];
   try {
-    windows = activeLeisureWindows(new Date());
+    windows = activeLeisureWindows(new Date(), c.db);
   } catch {
     windows = [];
   }
-  const w = windows.filter((x) => x.minutes > 0).sort((a, b) => b.minutes - a.minutes)[0];
+  // A window open now first, otherwise the next one; only its usable minutes (after Ash HQ's constraints).
+  const w = windows.filter((x) => x.usableMinutes > 0).sort((a, b) => Number(b.activeNow) - Number(a.activeNow) || a.startsAt.localeCompare(b.startsAt))[0];
   if (!w)
     return {
       state: "insufficient",
@@ -187,7 +188,8 @@ export function leisureFit(c: Ctx): Part {
       followUps: ["What can I finish in 2 hours?", "What should I watch tonight?"],
       links: [{ label: "Connections", href: S5_ROUTES.connections }],
     };
-  const budget = w.minutes;
+  const budget = w.usableMinutes;
+  const src = `${w.origin}${w.provenance === "mock" ? ", mock data" : ""}`;
   const pool = c.titles.filter((t) => (!c.intent.types.length || c.intent.types.includes(t.type)) && (STARTED.has(t.status ?? "") || (t.type === "movie" && t.status === "plan")));
   const rem = remainingFor(c.db, pool.map((t) => t.id));
   const fits = pool
@@ -195,16 +197,17 @@ export function leisureFit(c: Ctx): Part {
     .filter((x) => x.d.minutes != null && x.d.minutes > 0 && x.d.minutes <= budget && (x.t.type === "movie" || (rem.get(x.t.id)?.amount ?? 0) > 0));
   const preds = new Map(predictMany(fits.map((f) => f.t.id), c.db).map((p) => [p.mediaId, p]));
   fits.sort((a, b) => Number(STARTED.has(b.t.status ?? "")) - Number(STARTED.has(a.t.status ?? "")) || (preds.get(b.t.id)?.forecast?.stars ?? b.t.rating ?? 0) - (preds.get(a.t.id)?.forecast?.stars ?? a.t.rating ?? 0) || (b.d.minutes ?? 0) - (a.d.minutes ?? 0));
-  const when = `${w.start.slice(11, 16) || w.start} – ${w.end.slice(11, 16) || w.end}`;
-  if (!fits.length) return { state: "empty", text: `Your approved window (${hours(budget)}, ${when}, from ${w.source}) is too short for anything in progress or on your film watchlist with a known length.`, followUps: ["What's closest to finishing?"] };
+  const day = w.activeNow ? c.today : localDay(w.startsAt, w.tz) ?? c.today;
+  const when = `${w.activeNow ? "now" : day}, ${w.start}–${w.end}`;
+  if (!fits.length) return { state: "empty", text: `Your approved window (${hours(budget)}, ${when}, from ${src}) is too short for anything in progress or on your film watchlist with a known length.`, followUps: ["What's closest to finishing?"] };
   const top = fits[0];
   return {
     state: "ok",
     text: `In your approved free time (${hours(budget)}, ${when}): ${top.t.title}, ${top.d.label}.${fits.length > 1 ? ` Also fits: ${fits.slice(1, 3).map((f) => f.t.title).join(", ")}.` : ""}`,
-    stats: [{ label: "Approved window", value: `${hours(budget)} · ${when} (${w.tz}) · from ${w.source}`, basis: "recorded" }],
+    stats: [{ label: "Approved window", value: `${hours(budget)} · ${when} (${w.tz}) · from ${src}`, basis: "recorded" }],
     cards: fits.slice(0, 5).map((f) => card(f.t, [{ text: `Time needed: ${f.d.label}` }, ...(preds.get(f.t.id)?.forecast && f.t.rating == null ? [{ text: fc(preds.get(f.t.id)!) }] : [])])),
     interpretation: "The window comes from Ash HQ's leisure permission and stops being used the moment that permission is withdrawn. Lengths are labelled by how they're known.",
-    offers: [{ action: "plan.create", label: `Plan ${top.t.title} for ${c.today}`, args: { mediaId: top.t.id, startsOn: c.today, startTime: /T(\d{2}:\d{2})/.exec(w.start)?.[1] ?? null, durationMin: top.d.minutes } }],
+    offers: [{ action: "plan.create", label: `Plan ${top.t.title} for ${day}`, args: { mediaId: top.t.id, startsOn: day, startTime: w.activeNow ? null : w.start, durationMin: top.d.minutes } }],
     followUps: ["What's closest to finishing?"],
   };
 }

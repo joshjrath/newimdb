@@ -75,5 +75,9 @@ export const BRIDGE_EXPORT_SCOPES = [
   "entertainment.activity.read", "entertainment.time.read", "entertainment.completed.read", "entertainment.watchlist.read",
   "entertainment.franchises.read", "entertainment.interests.read", "entertainment.memories.read", "entertainment.releases.read",
   "entertainment.recommendations.read", "entertainment.stats.read", "entertainment.research.read",
+  // Sprint 05 (additive): goals/challenges and explicitly approved journal excerpts (Ash HQ only).
+  "entertainment.goals.read", "entertainment.journal_excerpts.read",
 ] as const;
-export const BRIDGE_IMPORT_SCOPES = ["life.leisure_windows.read", "life.interests.read", "life.goals.entertainment.read", "life.vacations.read", "business.research_priorities.read", "business.availability.read"] as const;
+export const BRIDGE_IMPORT_SCOPES = ["life.leisure_windows.read", "life.interests.read", "life.goals.entertainment.read", "life.vacations.read", "business.research_priorities.read", "business.availability.read",
+  // Sprint 05 (additive): shared interests (names only, as Ash sends them), time constraints, Specular research requests and content context.
+  "life.shared_interests.read", "life.time_constraints.read", "business.research_requests.read", "business.content_context.read"] as const;

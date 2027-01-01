@@ -7,6 +7,7 @@ import { FranchiseDetail } from "@/components/eco/social/FranchiseDetail";
 import { UniverseExplorer } from "@/components/s4/anime/UniverseExplorer";
 import { universeView } from "@/lib/s4/anime/universe";
 import { SubjectNotes } from "@/components/s4/memory/SubjectNotes";
+import { JournalFor } from "@/components/s5/journal/JournalFor";
 
 export const metadata = { title: "Franchise" };
 export const dynamic = "force-dynamic";
@@ -36,6 +37,7 @@ export default async function FranchisePage({ params }: { params: Promise<{ id: 
       <FranchiseDetail initial={f} connections={[...connections.values()]} related={[...related.values()].slice(0, 24)} />
       <UniverseExplorer v={universeView(f.id)} />
       <SubjectNotes subject="franchise" id={f.id} name={f.name} />
+      <JournalFor subject="franchise" id={f.id} name={f.name} />
     </Shell>
   );
 }

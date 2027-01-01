@@ -2,8 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Leisure windows come from the Ecosystem Bridge (Ash HQ). Controlled here so the test can grant
 // a window and then withdraw the permission.
-const leisure = vi.hoisted(() => ({ windows: [] as { start: string; end: string; minutes: number; tz: string; source: string }[] }));
-vi.mock("@/lib/s5/bridge/leisure", () => ({ activeLeisureWindows: () => leisure.windows }));
+const leisure = vi.hoisted(() => ({ windows: [] as Record<string, unknown>[] }));
+vi.mock("@/lib/s5/bridge/leisure", async (orig) => ({ ...(await orig<object>()), activeLeisureWindows: () => leisure.windows }));
 
 import { openDatabase, setDbForTests, type DB } from "@/lib/db";
 import { createMedia, getMedia } from "@/lib/repo/media";
@@ -131,7 +131,7 @@ describe("answers", () => {
 
 describe("leisure windows from Ash HQ", () => {
   it("uses an approved window, and stops the moment the permission is revoked", () => {
-    leisure.windows = [{ start: "2027-01-01T19:00:00Z", end: "2027-01-01T21:00:00Z", minutes: 120, tz: "UTC", source: "Ash HQ" }];
+    leisure.windows = [{ id: "w1", origin: "ash-hq", provenance: "live", weekday: null, date: null, start: "19:00", end: "21:00", tz: "UTC", note: null, validUntil: null, receivedAt: "2026-12-31T10:00:00Z", startsAt: "2027-01-01T19:00:00Z", endsAt: "2027-01-01T21:00:00Z", minutes: 120, activeNow: true, usableMinutes: 100 }];
     const a = ask("Recommend something I can finish in my approved free time");
     expect(a.state).toBe("ok");
     expect(a.stats.some((s) => s.label === "Approved window")).toBe(true);
