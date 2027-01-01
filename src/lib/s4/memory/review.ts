@@ -33,7 +33,17 @@ export interface ReviewItem {
   apply?: { label: string; effect: string };
   /** Where to fix it by hand otherwise. */
   href?: string | null;
+  /**
+   * Sprint 05: where the data behind this finding comes from, always shown — provider data, your
+   * own correction (protected from refreshes), derived by a check, fixture/mock data, or unavailable.
+   */
+  provenance?: "provider" | "user" | "derived" | "fixture" | "mock" | "unavailable";
+  /** Sprint 05: fields on this title you corrected yourself; a provider refresh never overwrites them. */
+  protectedFields?: string[];
 }
+const CATEGORY_PROVENANCE: Record<ReviewCategory, NonNullable<ReviewItem["provenance"]>> = {
+  artwork: "unavailable", metadata: "unavailable", duplicates: "derived", "episode-order": "provider", relationships: "derived", ids: "provider", dates: "provider", mappings: "derived", characters: "unavailable",
+};
 
 type M = { id: number; title: string; type: MediaType; year: number | null };
 const href = (m: M) => mediaHref(m);
@@ -133,7 +143,15 @@ function detectAll(db: DB): ReviewItem[] {
 
 export function reviewQueue(opts: { category?: ReviewCategory; limit?: number; offset?: number } = {}, db: DB = getDb()) {
   const dismissed = new Set(db.prepare(`SELECT key FROM review_dismissal`).pluck().all() as string[]);
-  const all = detectAll(db).filter((i) => !dismissed.has(i.key));
+  const locked = new Map<number, string[]>();
+  for (const r of db.prepare(`SELECT id, locked_fields FROM media WHERE locked_fields NOT IN ('', '[]')`).all() as { id: number; locked_fields: string }[])
+    try { locked.set(r.id, JSON.parse(r.locked_fields)); } catch { /* */ }
+  const all = detectAll(db).filter((i) => !dismissed.has(i.key)).map((i) => {
+    const m = /^\/studio\/(\d+)$/.exec(i.href ?? "");
+    const prot = m ? locked.get(Number(m[1])) : undefined;
+    const fixture = i.category === "duplicates" && /Same IMDb\/TMDB id/.test(i.source) ? "provider" : undefined;
+    return { ...i, provenance: i.provenance ?? fixture ?? CATEGORY_PROVENANCE[i.category], ...(prot?.length ? { protectedFields: prot } : {}) };
+  });
   const counts = Object.fromEntries(REVIEW_CATEGORIES.map((c) => [c, all.filter((i) => i.category === c).length])) as Record<ReviewCategory, number>;
   const items = opts.category ? all.filter((i) => i.category === opts.category) : all;
   const limit = Math.min(Math.max(opts.limit ?? 50, 1), 200);

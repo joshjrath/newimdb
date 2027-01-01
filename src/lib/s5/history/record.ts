@@ -22,9 +22,24 @@ const hasTable = (db: DB) => !!db.prepare(`SELECT 1 FROM sqlite_master WHERE typ
  * write (a history failure must not block saving a rating), and it never edits earlier events.
  * Call it inside the same transaction as the change it describes where possible.
  */
+let suppressed = 0;
+/**
+ * Run `fn` without recording history. For restores: re-creating records from a backup is not
+ * something that happened to them, so it must never write (fabricate) Time Machine events; the
+ * backup's own history rows are restored as they were.
+ */
+export function withoutHistory<T>(fn: () => T): T {
+  suppressed++;
+  try {
+    return fn();
+  } finally {
+    suppressed--;
+  }
+}
+
 export function recordHistory(input: HistoryInput, db: DB = getDb()): void {
   try {
-    if (!hasTable(db)) return;
+    if (suppressed || !hasTable(db)) return;
     const j = (v: unknown) => (v === undefined ? null : JSON.stringify(v));
     if (input.before !== undefined && j(input.before) === j(input.after) && input.kind.endsWith("_changed")) return;
     const now = nowIso();

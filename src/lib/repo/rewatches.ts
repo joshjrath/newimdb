@@ -1,4 +1,6 @@
 import { deleteUndoable } from "./eco/exactDelete";
+import { withReviewHistory } from "../s5/history/hooks";
+import { recordHistory } from "../s5/history/record";
 import { getDb, nowIso, type DB } from "../db";
 import { RepoError } from "../errors";
 import { isValidRating } from "../domain/rating";
@@ -56,7 +58,8 @@ export function addRewatch(mediaId: number, input: RewatchInput, db = getDb(), s
     id = row?.id ?? null;
     if (id == null) return; // already logged (e.g. the same Letterboxd diary entry imported twice)
     touchWatched(db, mediaId, input.watchedOn);
-    if (input.updateRating && input.rating != null) db.prepare(`UPDATE review SET rating = ?, updated_at = ? WHERE media_id = ?`).run(input.rating, nowIso(), mediaId);
+    if (input.updateRating && input.rating != null) withReviewHistory(db, mediaId, () => db.prepare(`UPDATE review SET rating = ?, updated_at = ? WHERE media_id = ?`).run(input.rating, nowIso(), mediaId), "after a rewatch");
+    recordHistory({ kind: "rewatch_logged", subject: "media", subjectId: mediaId, mediaId, after: { watchedOn: input.watchedOn, rating: input.rating ?? null }, occurredAt: /^\d{4}-\d{2}-\d{2}$/.test(input.watchedOn) ? `${input.watchedOn}T12:00:00.000Z` : undefined, source: sourceRef ? "import" : "recorded" }, db);
     db.prepare(`UPDATE media SET version = version + 1 WHERE id = ?`).run(mediaId);
     audit(db, "log_rewatch", "media", mediaId, { on: input.watchedOn });
   })();
@@ -69,7 +72,7 @@ export function updateRewatch(id: number, input: RewatchInput, db = getDb()) {
   if (!cur) throw new RepoError("not_found", "That rewatch is gone.");
   db.prepare(`UPDATE watch_log SET watched_on = ?, rating = ?, note = ?, watched_in = ? WHERE id = ?`).run(input.watchedOn, input.rating ?? null, (input.note ?? "").trim().slice(0, 4000), input.watchedIn ?? null, id);
   touchWatched(db, cur.media_id, input.watchedOn);
-  if (input.updateRating && input.rating != null) db.prepare(`UPDATE review SET rating = ?, updated_at = ? WHERE media_id = ?`).run(input.rating, nowIso(), cur.media_id);
+  if (input.updateRating && input.rating != null) withReviewHistory(db, cur.media_id, () => db.prepare(`UPDATE review SET rating = ?, updated_at = ? WHERE media_id = ?`).run(input.rating, nowIso(), cur.media_id), "after a rewatch");
   return cur.media_id;
 }
 

@@ -43,6 +43,18 @@ export interface Rec extends TitleCard {
   reasons: Evidence[];
   /** Estimated time commitment, labelled by how it's known. */
   commitment?: Duration;
+  /** Sprint 05: predicted enjoyment (a forecast, never a rating; never saved as one). */
+  forecast?: Forecast;
+}
+
+/** A predicted rating on your 0.5–5 scale with an honest range and confidence. Never stored as a rating. */
+export interface Forecast {
+  stars: number;
+  low: number;
+  high: number;
+  confidence: "low" | "medium" | "high";
+  /** Why the confidence is what it is, in plain words. */
+  why: string;
 }
 export interface RecResult {
   mode: RecMode;

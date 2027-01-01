@@ -1,0 +1,5 @@
+$ npx vitest run
+ Test Files  99 passed (99)
+      Tests  968 passed (968)
+   Start at  18:02:03
+   Duration  45.65s (tests 89%, import 10%, transform 1%)

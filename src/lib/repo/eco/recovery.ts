@@ -1,6 +1,6 @@
 import { getDb, type DB } from "../../db";
 import { RepoError } from "../../errors";
-import { restoreDeleted, undoDelete, UNDO_DAYS, type DeletedSnapshot } from "./exactDelete";
+import { assertRestorableAfterBackupRestore, restoreDeleted, undoDelete, UNDO_DAYS, type DeletedSnapshot } from "./exactDelete";
 
 /**
  * "Recently deleted": a private history of exact deletes you can restore for UNDO_DAYS days.
@@ -91,9 +91,10 @@ class Rollback extends Error {}
 
 /** What a restore would do, without doing it (runs inside a transaction that is always rolled back). */
 export function previewRestore(token: string, db: DB = getDb()): RestorePreview {
-  const e = db.prepare(`SELECT snapshot, restored_at FROM undo_entry WHERE token = ?`).get(token) as { snapshot: string; restored_at: string | null } | undefined;
+  const e = db.prepare(`SELECT snapshot, restored_at, created_at FROM undo_entry WHERE token = ?`).get(token) as { snapshot: string; restored_at: string | null; created_at: string } | undefined;
   if (!e) throw new RepoError("not_found", `This item is no longer recoverable (kept for ${UNDO_DAYS} days).`);
   if (e.restored_at) return { ok: true, restored: 0, relinked: 0, alreadyRestored: true };
+  try { assertRestorableAfterBackupRestore(db, e.created_at, token); } catch (err) { return { ok: false, conflict: (err as Error).message }; }
   let out: RestorePreview | null = null;
   try {
     db.transaction(() => {

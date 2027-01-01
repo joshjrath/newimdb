@@ -1,0 +1,12 @@
+Logical (JSON) backup rehearsal: <scratch>/s05/data/mig/v29/watch.db
+Exported: 0.1 MB JSON in 19 ms (28 titles, 56 uploads referenced)
+Restored (replace) into a new empty library in 24 ms: {"created":28,"unresolved":{}}
+PASS  personal fingerprints identical (145 kinds; 0 differ)
+PASS  per-title fingerprints identical (28 titles)
+PASS  uploads: 56 referenced, 0 missing, 0 changed
+PASS  integrity ok, foreign-key violations 0
+PASS  Recently deleted carried verbatim (0 entries; kept, not auto-restorable onto new ids)
+PASS  restoring the same backup again (merge) changes nothing (0 personal kinds differ)
+PASS  source database unchanged (SHA-256 identical)
+
+ALL CHECKS PASSED

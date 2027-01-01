@@ -174,12 +174,29 @@ export function deleteManyUndoable(db: DB, items: { table: string; pk: Row }[], 
   })();
 }
 
+/** Set by a logical restore that rebuilt records with new ids (src/lib/repo/backup.ts). */
+export const RESTORE_EPOCH_KEY = "backup.lastRebuildRestoreAt";
+/** Tokens of Recently deleted entries that came from a backup (made against another library state). */
+export const RESTORED_UNDO_KEY = "backup.restoredUndoTokens";
+/**
+ * Sprint 05: an entry deleted before such a restore holds rows by ids that may now belong to other
+ * records. It stays listed (its contents are kept and viewable) but isn't put back automatically.
+ */
+export function assertRestorableAfterBackupRestore(db: DB, createdAt: string, token: string) {
+  const get = (k: string) => (db.prepare(`SELECT value FROM app_setting WHERE key = ?`).get(k) as { value: string } | undefined)?.value;
+  const at = get(RESTORE_EPOCH_KEY);
+  const fromBackup = get(RESTORED_UNDO_KEY)?.includes(JSON.stringify(token));
+  if ((at && createdAt < at) || fromBackup)
+    throw new RepoError("conflict", "This was deleted before the library was restored from a backup, so its links may now point at different records. It's kept here, but it can't be put back automatically.");
+}
+
 /** Undo a deleteUndoable. Idempotent: a second call reports it was already restored. */
 export function undoDelete(db: DB, token: string) {
   return db.transaction(() => {
-    const e = db.prepare(`SELECT label, snapshot, restored_at FROM undo_entry WHERE token = ?`).get(token) as { label: string; snapshot: string; restored_at: string | null } | undefined;
+    const e = db.prepare(`SELECT label, snapshot, restored_at, created_at FROM undo_entry WHERE token = ?`).get(token) as { label: string; snapshot: string; restored_at: string | null; created_at: string } | undefined;
     if (!e) throw new RepoError("not_found", `This undo has expired (undo is kept for ${UNDO_DAYS} days).`);
     if (e.restored_at) return { label: e.label, restored: 0, relinked: 0, alreadyRestored: true };
+    assertRestorableAfterBackupRestore(db, e.created_at, token);
     const snap = JSON.parse(e.snapshot) as DeletedSnapshot | { v: 2; parts: DeletedSnapshot[]; touch?: TouchRestore };
     const r = snap.v === 2
       ? snap.parts.map((p) => restoreDeleted(db, p)).reduce((a, b) => ({ restored: a.restored + b.restored, relinked: a.relinked + b.relinked, alreadyRestored: a.alreadyRestored && b.alreadyRestored }), { restored: 0, relinked: 0, alreadyRestored: true })

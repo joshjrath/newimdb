@@ -13,21 +13,26 @@
 // Nothing here writes to the database. Keep this file free of "@/" imports so the
 // command-line scripts can load it with plain Node.
 import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
 import type Database from "better-sqlite3";
+import { matchupFactorsOut, tournamentDetailOut } from "./jsonRefs.ts";
 
 type DB = Database.Database;
 type Row = Record<string, unknown>;
 
 export const INVENTORY_FORMAT = "specular-watch-inventory";
-export const INVENTORY_VERSION = 2;
+export const INVENTORY_VERSION = 3;
 
 /** Tables whose contents are caches, logs or derived data: listed, but not personal. */
 // Provider ids (media_external_id) are NOT volatile: they identify your titles.
 export const VOLATILE_TABLES = new Set(["session", "audit_event", "release_cache", "recommendation", "anime_catalog", "app_flag", "release", "artwork_palette", "availability", "provider_cache", "undo_entry", "notification", "assistant_proposal", "job_run",
-  // Sprint 04: derived search index (FTS5 shadow tables), one-time auth challenges, replay nonces,
-  // offline replay receipts. All rebuildable or short-lived; none is personal history.
+  // Sprint 04: derived search index (FTS5 shadow tables), one-time auth challenges, replay nonces.
+  // All rebuildable or short-lived; none is personal history. (Sprint 05: offline replay receipts,
+  // sync_receipt, are NOT volatile any more: they are backed up, so a restored library never lets a
+  // device re-apply an op it already sent. See docs/sprint05/BACKUP_RESTORE_REPORT.md.)
   "search_index", "search_index_data", "search_index_idx", "search_index_content", "search_index_docsize", "search_index_config",
-  "webauthn_challenge", "bridge_nonce", "sync_receipt",
+  "webauthn_challenge", "bridge_nonce",
   // Device push subscriptions: per-device secrets, re-created by turning notifications on again.
   "push_subscription"]);
 
@@ -64,7 +69,15 @@ export interface Inventory {
   perTitle: Record<string, string>;
   /** Per title, per domain (format 2): narrows a difference to the exact kind of record. */
   perTitleDomains?: Record<string, Record<string, string>>;
-  uploads: { referenced: string[] };
+  uploads: {
+    referenced: string[];
+    /** Inventory format 3, when built with `uploadsDir`: SHA-256 of each referenced file (null = missing). */
+    checksums?: Record<string, string | null>;
+    /** Referenced files that aren't on disk (only when built with `uploadsDir`). */
+    missing?: string[];
+    /** Where each referenced upload is used ("table.column"), so a missing file can be traced. */
+    usedBy?: Record<string, string[]>;
+  };
 }
 
 /** Every table: row count and an exact content hash in primary-key (or rowid) order. */
@@ -90,7 +103,7 @@ function tableFingerprints(db: DB): Inventory["tables"] {
 /** A season/cour/special's identity that doesn't depend on its row id. */
 const SEG_KEY = `s.kind || ':' || COALESCE(s.season_number, '') || ':' || COALESCE(s.cour_number, '') || ':' || CASE WHEN s.season_number IS NULL THEN COALESCE(s.label, '') || '#' || s.position ELSE '' END`;
 
-export function buildInventory(db: DB, opts: { bytes?: number } = {}): Inventory {
+export function buildInventory(db: DB, opts: { bytes?: number; uploadsDir?: string } = {}): Inventory {
   const schemaVersion = hasTable(db, "schema_version") ? Number((db.prepare(`SELECT version FROM schema_version`).get() as { version: number } | undefined)?.version ?? null) : null;
   const pageSize = Number(db.pragma("page_size", { simple: true }));
   const pageCount = Number(db.pragma("page_count", { simple: true }));
@@ -223,7 +236,7 @@ export function buildInventory(db: DB, opts: { bytes?: number } = {}): Inventory
     ["shared_rating", "sharedRatings", `SELECT (SELECT uid FROM space WHERE id = x.space_id) AS space, ${M("x")} AS uid, rater, rating, note FROM shared_rating x`, (r) => `${r.space}|${r.uid}|${r.rater}`, true],
     ["saved_filter", "savedFilters", `SELECT name, scope, query, position, created_at FROM saved_filter`, (r) => `${r.name}|${r.created_at}`, false],
     ["goal", "goals", `SELECT metric, period, period_key, target, created_at FROM goal`, (r) => `${r.metric}|${r.period}|${r.period_key}`, false],
-    ["app_setting", "settings", `SELECT key, value FROM app_setting`, (r) => String(r.key), false],
+    ["app_setting", "settings", `SELECT key, value FROM app_setting WHERE key NOT LIKE 'backup.%'`, (r) => String(r.key), false],
     ["arena_match", "arenaMatches", `SELECT uid AS match, subject, scope, result, created_at, undone_at,
         ${ENT("left_id")} AS left_ref, ${ENT("right_id")} AS right_ref FROM arena_match x`, (r) => String(r.match), false],
     ["rec_feedback", "recommendationFeedback", `SELECT uid AS feedback, subject_key, title, kind, mode, features, created_at, undone_at FROM rec_feedback`, (r) => String(r.feedback), false],
@@ -326,6 +339,64 @@ export function buildInventory(db: DB, opts: { bytes?: number } = {}): Inventory
   if (hasCol("import_record", "batch_id"))
     domain("importRecordBatches", q(db, `SELECT source, external_id, ${UID("import_batch", "i.batch_id")} AS batch, fields FROM import_record i WHERE batch_id IS NOT NULL OR fields IS NOT NULL`), (r) => `${r.source}|${r.external_id}`);
 
+  // ---- Sprint 05: every new kind of personal record, by stable reference ----
+  const S5SUBJ = (kind: string, id: string) => `CASE ${kind}
+          WHEN 'journal' THEN ${UID("journal_entry", id)} WHEN 'draft' THEN ${UID("draft", id)} WHEN 'tournament' THEN ${UID("tournament", id)}
+          WHEN 'matchup' THEN ${UID("matchup", id)} WHEN 'faction' THEN ${UID("lore_entity", id)} WHEN 'award' THEN ${UID("award_ceremony", id)}
+          WHEN 'board' THEN (SELECT name || '|' || created_at FROM ranking_board WHERE id = ${id}) WHEN 'ranking' THEN (SELECT name || '|' || created_at FROM ranking_board WHERE id = ${id})
+          WHEN 'challenge' THEN (SELECT metric || '|' || period || '|' || period_key FROM goal WHERE id = ${id}) WHEN 'goal' THEN (SELECT metric || '|' || period || '|' || period_key FROM goal WHERE id = ${id})
+          WHEN 'review' THEN ${MU(id)} WHEN 'genre' THEN (SELECT name FROM genre WHERE id = ${id}) WHEN 'list' THEN (SELECT name || '|' || created_at FROM list WHERE id = ${id})
+          WHEN 'custom' THEN NULL
+          ELSE ${SUBJ(kind, id)} END`;
+  const ENTRANT = (id: string) => `(SELECT t.uid || '|' || e.seed FROM tournament_entrant e JOIN tournament t ON t.id = e.tournament_id WHERE e.id = ${id})`;
+  const hasColS5 = (t: string, c: string) => has(t) && q(db, `PRAGMA table_info(${t})`).some((x) => x.name === c);
+  const S5: [string, string, string, ((r: Row) => string), boolean][] = [
+    ["history_event", "historyEvents", `SELECT uid AS event, occurred_at, recorded_at, kind, subject, CASE WHEN x.subject_id IS NULL THEN NULL ELSE ${S5SUBJ("x.subject", "x.subject_id")} END AS ref, ${M("x")} AS uid, before_json, after_json, source, note FROM history_event x`, (r) => String(r.event), true],
+    ["taste_snapshot", "tasteSnapshots", `SELECT period_key, taken_at, data FROM taste_snapshot`, (r) => String(r.period_key), false],
+    ["external_rating", "externalRatings", `SELECT ${M("x")} AS uid, provider, value, scale_max, votes, retrieved_at, provenance FROM external_rating x`, (r) => `${r.uid}|${r.provider}`, true],
+    ["rating_reflection", "ratingReflections", `SELECT x.uid AS reflection, ${M("x")} AS uid, body, tags, created_at, updated_at, deleted_at FROM rating_reflection x`, (r) => String(r.reflection), true],
+    ["draft", "drafts", `SELECT uid AS draft, name, pool, rules, rounds, order_mode, budget, status, ${UID("draft", "x.copied_from")} AS copied_from, created_at, updated_at, deleted_at FROM draft x`, (r) => String(r.draft), false],
+    ["draft_participant", "draftParticipants", `SELECT ${UID("draft", "x.draft_id")} AS draft, name, position, is_owner FROM draft_participant x`, (r) => `${r.draft}|${r.position}`, false],
+    ["draft_pick", "draftPicks", `SELECT ${UID("draft", "x.draft_id")} AS draft, pick_no, (SELECT position FROM draft_participant WHERE id = x.participant_id) AS seat, entity, ${S5SUBJ("x.entity", "x.entity_id")} AS ref, custom_label, slot, cost, created_at FROM draft_pick x`, (r) => `${r.draft}|${r.pick_no}`, false],
+    ["tournament", "tournaments", `SELECT uid AS tournament, name, entrant_kind, format, seeding, status, ${UID("draft", "x.draft_id")} AS draft, rules, ${ENTRANT("x.champion_id")} AS champion, created_at, updated_at, completed_at, deleted_at FROM tournament x`, (r) => String(r.tournament), false],
+    ["tournament_entrant", "tournamentEntrants", `SELECT ${UID("tournament", "x.tournament_id")} AS tournament, seed, entity, ${S5SUBJ("x.entity", "x.entity_id")} AS ref, custom_label, group_label FROM tournament_entrant x`, (r) => `${r.tournament}|${r.seed}`, false],
+    ["tournament_match", "tournamentMatches", `SELECT ${UID("tournament", "x.tournament_id")} AS tournament, stage, round, slot, ${ENTRANT("x.a_id")} AS a, ${ENTRANT("x.b_id")} AS b, ${ENTRANT("x.winner_id")} AS winner, tiebreak, note, decided_at FROM tournament_match x`, (r) => `${r.tournament}|${r.stage}|${r.round}|${r.slot}`, false],
+    ["tournament_log", "tournamentLog", `SELECT ${UID("tournament", "x.tournament_id")} AS tournament, (SELECT t.uid || '|' || m.stage || '|' || m.round || '|' || m.slot FROM tournament_match m JOIN tournament t ON t.id = m.tournament_id WHERE m.id = x.match_id) AS match, action, ${ENTRANT("x.winner_id")} AS winner, detail, at, x.tournament_id AS tid FROM tournament_log x`, (r) => `${r.tournament}|${r.at}|${r.action}|${r.match ?? ""}`, false],
+    ["matchup", "matchups", `SELECT uid AS matchup, title, ${UID("character", "x.a_character_id")} AS a_character, ${UID("character", "x.b_character_id")} AS b_character, a_version, b_version, conditions, factors, conclusion, winner, created_at, updated_at, deleted_at FROM matchup x`, (r) => String(r.matchup), false],
+    ["journal_entry", "journalEntries", `SELECT uid AS entry, title, body, entry_date, date_precision, moods, favourite, share_excerpt, share_approved_at, prompt_key, created_at, updated_at, deleted_at FROM journal_entry`, (r) => String(r.entry), false],
+    ["journal_link", "journalLinks", `SELECT ${UID("journal_entry", "x.entry_id")} AS entry, subject, ${S5SUBJ("x.subject", "x.subject_id")} AS ref FROM journal_link x`, (r) => `${r.entry}|${r.subject}|${r.ref}`, false],
+    ["journal_revision", "journalRevisions", `SELECT ${UID("journal_entry", "x.entry_id")} AS entry, title, body, saved_at FROM journal_revision x`, (r) => `${r.entry}|${r.saved_at}`, false],
+    ["journal_attachment", "journalAttachments", `SELECT ${UID("journal_entry", "x.entry_id")} AS entry, url, caption, created_at FROM journal_attachment x`, (r) => `${r.entry}|${r.url}|${r.created_at}`, false],
+    ["journal_prompt_dismissal", "journalPromptDismissals", `SELECT prompt_key, dismissed_at FROM journal_prompt_dismissal`, (r) => String(r.prompt_key), false],
+    ["profile", "profile", `SELECT id, display_name, bio, avatar_url, banner_url, accent, sections, visibility, allow_index, updated_at FROM profile`, (r) => String(r.id), false],
+    ["profile_item", "profileItems", `SELECT section, entity, ${S5SUBJ("x.entity", "x.entity_id")} AS ref, position FROM profile_item x`, (r) => `${r.section}|${r.entity}|${r.ref}`, false],
+    ["profile_link", "profileLinks", `SELECT token_hash, label, created_at, revoked_at, last_viewed_at FROM profile_link`, (r) => String(r.token_hash), false],
+    ["bridge_change", "bridgeChanges", `SELECT seq, resource, resource_id, op, changed_at FROM bridge_change`, (r) => String(r.seq), false],
+    ["health_dismissal", "healthDismissals", `SELECT check_key, subject_id, dismissed_at, note FROM health_dismissal`, (r) => `${r.check_key}|${r.subject_id}`, false],
+    // Receipts exist since Sprint 04; the resolution columns and the title link arrive in v35 (NULL before), so an older library compares equal.
+    ["sync_receipt", "syncReceipts", `SELECT op_id, device_id, action, args_hash, status, result, received_at, ${hasColS5("sync_receipt", "resolved_at") ? "resolved_at, resolution" : "NULL AS resolved_at, NULL AS resolution"}, ${hasColS5("sync_receipt", "media_id") ? M("x") : "NULL"} AS uid FROM sync_receipt x`, (r) => String(r.op_id), false],
+  ];
+  // Ids inside JSON (tournament log details, matchup story positions) are compared by stable reference.
+  const S5_JSON: Record<string, (r: Row) => Row> = {
+    tournamentLog: ({ tid, ...r }) => ({ ...r, detail: tournamentDetailOut(db, Number(tid), r.detail) }),
+    matchups: (r) => ({ ...r, factors: matchupFactorsOut(db, r.factors) }),
+  };
+  for (const [table, name, sql, key, perTitle] of S5) if (has(table)) domain(name, S5_JSON[name] ? q(db, sql).map(S5_JSON[name]) : q(db, sql), key, perTitle ? (r) => (r.uid ? String(r.uid) : null) : undefined);
+  // Recently deleted, still recoverable (undo snapshots). Listed as personal so a migration or a
+  // full-backup restore proves they survived; a logical (JSON) backup can't carry them (they restore by
+  // row id), which BACKUP_RESTORE_REPORT.md documents.
+  if (has("undo_entry"))
+    domain("recoverableDeletes", q(db, `SELECT token, label, created_at, restored_at, snapshot FROM undo_entry`).map((r) => ({ token: r.token, label: r.label, created_at: r.created_at, restored_at: r.restored_at, snapshot_sha256: sha(String(r.snapshot)) })), (r) => String(r.token));
+  // Sprint 05 columns on bridge tables: only rows that use them (or carry delivery state), so an older library compares equal.
+  if (hasCol("bridge_connection", "retention"))
+    domain("connectedAppsS5", q(db, `SELECT uid AS connection, allowed_host, retention, last_sync_at, last_error FROM bridge_connection WHERE allowed_host IS NOT NULL OR retention <> 'keep' OR last_sync_at IS NOT NULL OR last_error IS NOT NULL`), (r) => String(r.connection));
+  if (hasCol("bridge_cursor", "snapshot_complete"))
+    domain("syncCursors", q(db, `SELECT ${UID("bridge_connection", "x.connection_id")} AS connection, stream, cursor, updated_at, snapshot_complete FROM bridge_cursor x`), (r) => `${r.connection}|${r.stream}`);
+  if (hasCol("bridge_event", "ack"))
+    domain("syncDelivery", q(db, `SELECT event_id, status, error, attempts, processed_at, scope, ack, next_attempt_at FROM bridge_event WHERE type <> 'feed.pull'`), (r) => String(r.event_id));
+  if (hasCol("bridge_record", "authorized"))
+    domain("importedAppRecordsS5", q(db, `SELECT origin_app, origin_id, kind, scope, authorized FROM bridge_record WHERE scope IS NOT NULL OR authorized <> 1`), (r) => `${r.origin_app}|${r.origin_id}|${r.kind}`);
+
   // New columns on old tables: only rows that use them, so an older library compares equal.
   if (has("list") && q(db, `PRAGMA table_info(list)`).some((c) => c.name === "kind"))
     domain("collectionDetails", q(db, `SELECT name, created_at, kind, rules, cover_url, favorite, note FROM list WHERE kind <> 'manual' OR rules IS NOT NULL OR cover_url IS NOT NULL OR favorite <> 0 OR note <> ''`), (r) => `${r.name}|${r.created_at}`);
@@ -413,16 +484,35 @@ export function buildInventory(db: DB, opts: { bytes?: number } = {}): Inventory
     titlesWithUploadedPoster: n(db, `SELECT COUNT(*) n FROM media WHERE poster_url LIKE '/api/uploads/%' OR backdrop_url LIKE '/api/uploads/%'`),
   };
 
-  const referenced = [
-    ...new Set(
-      (q(db, [
-        `SELECT poster_url u FROM media WHERE poster_url LIKE '/api/uploads/%' UNION SELECT backdrop_url FROM media WHERE backdrop_url LIKE '/api/uploads/%'`,
-        ...(has("character") ? [`SELECT image_url FROM character WHERE image_url LIKE '/api/uploads/%'`, `SELECT poster_url FROM franchise WHERE poster_url LIKE '/api/uploads/%'`, `SELECT cover_url FROM reading_unit WHERE cover_url LIKE '/api/uploads/%'`, `SELECT cover_url FROM list WHERE cover_url LIKE '/api/uploads/%'`] : []),
-      ].join(" UNION ")) as { u: string }[]).map((r) =>
-        r.u.slice("/api/uploads/".length),
-      ),
-    ),
-  ].sort();
+  // Every uploaded file any record points at. Sprint 05: found by scanning EVERY url/image column of
+  // every non-volatile table (posters, backdrops, character and lore images, franchise posters,
+  // reading-unit and collection covers, moment links, journal attachments, profile avatar and banner…),
+  // so a new column can't be forgotten.
+  const usedBy: Record<string, string[]> = {};
+  for (const t of q(db, `SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name`) as { name: string }[]) {
+    if (VOLATILE_TABLES.has(t.name)) continue;
+    const cols = (q(db, `PRAGMA table_info("${t.name}")`) as { name: string; type: string }[]).filter((c) => /(^|_)(url|image|avatar|banner|cover|poster|backdrop|attachment)(_|$)/i.test(c.name) && !/int|real/i.test(c.type));
+    for (const c of cols)
+      for (const r of q(db, `SELECT DISTINCT "${c.name}" AS u FROM "${t.name}" WHERE "${c.name}" LIKE '/api/uploads/%'`) as { u: string }[]) {
+        const name = r.u.slice("/api/uploads/".length).split(/[?#]/)[0];
+        (usedBy[name] ??= []).includes(`${t.name}.${c.name}`) || usedBy[name].push(`${t.name}.${c.name}`);
+      }
+  }
+  const referenced = Object.keys(usedBy).sort();
+  let checksums: Record<string, string | null> | undefined;
+  let missing: string[] | undefined;
+  if (opts.uploadsDir) {
+    checksums = {};
+    missing = [];
+    for (const f of referenced) {
+      const p = path.resolve(opts.uploadsDir, f);
+      const inside = p.startsWith(path.resolve(opts.uploadsDir) + path.sep);
+      if (!inside || !fs.existsSync(p) || !fs.statSync(p).isFile()) {
+        checksums[f] = null;
+        missing.push(f);
+      } else checksums[f] = crypto.createHash("sha256").update(fs.readFileSync(p)).digest("hex");
+    }
+  }
 
   return {
     format: INVENTORY_FORMAT,
@@ -434,7 +524,7 @@ export function buildInventory(db: DB, opts: { bytes?: number } = {}): Inventory
     personal,
     perTitle,
     perTitleDomains,
-    uploads: { referenced },
+    uploads: { referenced, ...(checksums ? { checksums, missing } : {}), usedBy: Object.fromEntries(referenced.map((f) => [f, usedBy[f].sort()])) },
   };
 }
 
@@ -450,6 +540,8 @@ export interface InventoryDiff {
   titlesChanged: string[];
   /** For changed titles (format 2 inventories): which kinds of record changed. */
   titleDomainsChanged: Record<string, string[]>;
+  /** Uploaded files referenced before but not after, missing after, or with a different checksum (when both inventories have checksums). */
+  uploads: { unreferenced: string[]; missingAfter: string[]; checksumChanged: string[] };
 }
 
 /**
@@ -503,9 +595,16 @@ export function compareInventories(before: Inventory, after: Inventory): Invento
     titlesAdded = Object.keys(at).filter((u) => !(u in bt));
     titlesChanged = Object.keys(bt).filter((u) => u in at && bt[u] !== at[u]);
   }
+  const bu = before.uploads ?? { referenced: [] }, au = after.uploads ?? { referenced: [] };
+  const uploads = {
+    unreferenced: bu.referenced.filter((f) => !au.referenced.includes(f)),
+    missingAfter: (au.missing ?? []).filter((f) => !(bu.missing ?? []).includes(f)),
+    checksumChanged: bu.checksums && au.checksums ? Object.keys(bu.checksums).filter((f) => bu.checksums![f] && f in au.checksums! && au.checksums![f] && au.checksums![f] !== bu.checksums![f]) : [],
+  };
+  const uploadsOk = !uploads.unreferenced.length && !uploads.missingAfter.length && !uploads.checksumChanged.length;
   return {
-    identical: personal.length === 0 && tables.length === 0,
-    personalIdentical: personal.length === 0 && !titlesMissing.length && !titlesChanged.length && !titlesAdded.length,
+    identical: personal.length === 0 && tables.length === 0 && uploadsOk,
+    personalIdentical: personal.length === 0 && !titlesMissing.length && !titlesChanged.length && !titlesAdded.length && uploadsOk,
     personal,
     personalNew,
     tables,
@@ -513,5 +612,6 @@ export function compareInventories(before: Inventory, after: Inventory): Invento
     titlesAdded,
     titlesChanged,
     titleDomainsChanged,
+    uploads,
   };
 }

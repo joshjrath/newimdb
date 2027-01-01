@@ -1,0 +1,28 @@
+Restore rehearsal: rollback drill: v33 backup → migrate → restore → Sprint 04 code
+Source: <scratch>/s04/final-shots/s04/watch.db (SHA-256 watch.db:ec0afd0c50ce474e4d1adb87a0e143a65962900f49c75a18e87d58fe5496c912 watch.db-wal:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855)
+Library copy: schema v33, 126 tables, 3751 rows, 0 uploaded files
+
+Full backup and restore
+  backup specular-watch-full-2027-01-01T18-01-04-751Z.tar: 1.6 MB in 81 ms
+  verify-backup: PASS  archive extracted (5 files)
+  verify-backup: PASS  every file matches MANIFEST.sha256 (4 checked)
+  verify-backup: PASS  PRAGMA integrity_check: ok
+  verify-backup: PASS  PRAGMA foreign_key_check: 0 violations
+  verify-backup: PASS  personal records identical to backup-time inventory (119 kinds, 31 titles)
+  verify-backup: PASS  every table byte-identical (132 tables)
+  verify-backup: PASS  uploaded images used by the library present and readable (0 referenced)
+  verify-backup: PASS  uploaded files identical to backup time by SHA-256 (0 checked)
+PASS  scripts/verify-backup.ts exit 0
+PASS  restored database row-by-row identical to the library in every table (125 tables, ids and values)
+PASS  restored: integrity ok, foreign-key violations 0
+PASS  uploaded files identical by SHA-256 (0 files)
+
+Rollback through a verified restore (previous release: sprint04-complete)
+  migrated the library with this checkout: schema v35
+PASS  pre-migration backup restored and verified into a new folder (verify-backup exit 0)
+PASS  previous release opens the restored library: schema v33
+PASS  rolled-back library is schema v33 and row-by-row identical to the original (125 tables)
+PASS  rolled-back uploads identical (0 files)
+PASS  source database unchanged (SHA-256 identical)
+
+ALL CHECKS PASSED

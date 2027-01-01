@@ -23,7 +23,7 @@ export const ACTIONS_S4_BRIDGE: Record<string, Def<z.ZodTypeAny>> = {
   "import.preview": def(z.object({ source: z.enum(IMPORT_SOURCES), text: z.string().min(1).max(25_000_000), fileName: txt(200).nullable().optional(), provenance: z.enum(["file", "fixture", "mock"]).optional() }).strict(), (a) => previewImport(a.source, a.text, { fileName: a.fileName ?? null, sourceStatus: a.provenance ?? "file" })),
   "import.page": def(z.object({ batchId: id, page: z.number().int().min(1).max(100000).optional(), filter: z.enum(["all", "create", "link", "skip", "conflicts", "review"]).optional() }).strict(), (a) => batchPage(a.batchId, { page: a.page, filter: a.filter })),
   "import.apply": def(
-    z.object({ batchId: id, decisions: z.array(z.object({ n: z.number().int().min(0), action: z.enum(["create", "link", "skip"]), fill: z.array(field).max(4).optional() }).strict()).max(10000) }).strict(),
+    z.object({ batchId: id, decisions: z.array(z.object({ n: z.number().int().min(0), action: z.enum(["create", "link", "skip"]), fill: z.array(field).max(4).optional(), activity: z.boolean().optional() }).strict()).max(10000) }).strict(),
     (a) => applyImport(a.batchId, a.decisions),
   ),
   "import.rollback": def(z.object({ batchId: id }).strict(), (a) => rollbackImport(a.batchId)),

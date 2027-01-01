@@ -3,6 +3,7 @@ import { getDb, nowIso, type DB } from "../../db";
 import { RepoError } from "../../errors";
 import { insertMedia } from "../../repo/media";
 import { audit } from "../../repo/audit";
+import { recordHistory } from "../../s5/history/record";
 import type { MediaType } from "../../domain/types";
 import { PARSERS } from "./parsers";
 import { FILLABLE, type BatchSummary, type FieldKey, type ImportItem, type ImportSource, type PreviewItem, type RollbackData, type SourceStatus } from "./types";
@@ -43,6 +44,20 @@ const extIdsFor = (source: ImportSource, it: ImportItem): [string, string][] => 
   return out;
 };
 
+/**
+ * Sprint 05: an entry's content fingerprint, independent of the source's own id (which some exports
+ * derive from the title, or change between exports). Same kind, title, year, date, rating, status
+ * and review → the same entry.
+ */
+export function entryFingerprint(source: ImportSource, it: ImportItem): string {
+  const f = it.fields;
+  return crypto
+    .createHash("sha256")
+    .update(JSON.stringify([source, it.kind, normTitle(it.title), it.year ?? null, f.watchedOn ?? null, f.ratingRaw ?? f.rating ?? null, f.status ?? null, (f.review ?? "").trim().slice(0, 500), f.platform ?? null]))
+    .digest("hex")
+    .slice(0, 32);
+}
+
 interface Yours { id: number; title: string; type: MediaType; year: number | null; rating: number | null; status: string | null; watched_on: string | null; body: string | null }
 const YOURS_SQL = `SELECT m.id, m.title, m.type, m.year, r.rating, r.status, r.watched_on, NULLIF(r.body, '') AS body FROM media m LEFT JOIN review r ON r.media_id = m.id`;
 
@@ -58,6 +73,14 @@ export function previewItems(source: ImportSource, items: ImportItem[], db: DB =
   const byIsbn = db.prepare(`SELECT media_id FROM edition WHERE replace(isbn, '-', '') = ? LIMIT 1`);
   const yoursById = db.prepare(`${YOURS_SQL} WHERE m.id = ?`);
   const prior = db.prepare(`SELECT content_hash, media_id FROM import_record WHERE source = ? AND external_id = ?`);
+  // Fingerprints of everything already imported from this source (Sprint 05), so a re-export with new ids isn't imported again.
+  const priorFp = new Map<string, { external_id: string; media_id: number | null }>();
+  for (const r of db.prepare(`SELECT external_id, media_id, json_extract(payload, '$.fp') AS fp FROM import_record WHERE source = ? AND payload IS NOT NULL AND json_valid(payload)`).all(`import:${source}`) as { external_id: string; media_id: number | null; fp: string | null }[])
+    if (r.fp && !priorFp.has(r.fp)) priorFp.set(r.fp, r);
+  const watchOn = db.prepare(`SELECT 1 FROM watch_log WHERE media_id = ? AND watched_on = ? LIMIT 1`);
+  const watchRef = db.prepare(`SELECT 1 FROM watch_log WHERE source_ref = ? LIMIT 1`);
+  /** Titles this file proposes to create, by kind + normalised title + year: later rows link to the first. */
+  const creating = new Map<string, number>();
   // Title index (kind-compatible), built once.
   const titles = new Map<string, Yours[]>();
   for (const y of db.prepare(YOURS_SQL).all() as Yours[]) {
@@ -66,11 +89,14 @@ export function previewItems(source: ImportSource, items: ImportItem[], db: DB =
     titles.get(k)!.push(y);
   }
   const seen = new Set<string>();
+  const seenFp = new Set<string>();
   return items.map((it, n): PreviewItem => {
-    const base = { n, item: it, conflicts: [], fills: [], unchanged: false, duplicateInBatch: false } as Omit<PreviewItem, "mediaId" | "mediaTitle" | "matchBy" | "proposed" | "reason">;
+    const fingerprint = entryFingerprint(source, it);
+    const base = { n, item: it, conflicts: [], fills: [], unchanged: false, duplicateInBatch: false, fingerprint, duplicateOf: null, sameAs: null, activity: null } as Omit<PreviewItem, "mediaId" | "mediaTitle" | "matchBy" | "proposed" | "reason">;
     const key = `${it.externalId}`;
-    if (seen.has(key)) return { ...base, duplicateInBatch: true, mediaId: null, mediaTitle: null, matchBy: null, proposed: "skip", reason: "Appears earlier in this file." };
+    if (seen.has(key) || seenFp.has(fingerprint)) return { ...base, duplicateInBatch: true, mediaId: null, mediaTitle: null, matchBy: null, proposed: "skip", reason: "Appears earlier in this file." };
     seen.add(key);
+    seenFp.add(fingerprint);
     let mediaId: number | null = null;
     let matchBy: PreviewItem["matchBy"] = null;
     const src = `import:${source}`;
@@ -96,7 +122,22 @@ export function previewItems(source: ImportSource, items: ImportItem[], db: DB =
         return { ...base, mediaId: null, mediaTitle: null, matchBy: null, proposed: "skip", reason: `${cands.length} titles in your library share this name. Choose "link" on the right one from its page, or create it as new.` };
       }
     }
-    if (mediaId == null) return { ...base, mediaId: null, mediaTitle: null, matchBy: null, proposed: "create", reason: "Not in your library." };
+    // Sprint 05: the same entry imported earlier under another id (a re-export): nothing to do.
+    const again = !p ? priorFp.get(fingerprint) : undefined;
+    if (again && again.external_id !== it.externalId) {
+      const t = again.media_id != null ? (yoursById.get(again.media_id) as Yours | undefined) : undefined;
+      return { ...base, unchanged: true, duplicateOf: again.external_id, mediaId: t ? t.id : mediaId, mediaTitle: t?.title ?? null, matchBy: t ? "external_id" : matchBy, proposed: "skip", reason: "Already imported from an earlier export (the same entry under a different id)." };
+    }
+    const titleKey = `${it.kind}|${normTitle(it.title)}|${it.year ?? ""}`;
+    if (mediaId == null) {
+      const first = creating.get(titleKey);
+      if (first != null) {
+        const act = it.fields.watchedOn ? { kind: "watch" as const, on: it.fields.watchedOn, rating: it.fields.rating ?? null, rewatch: true, exists: false } : null;
+        return { ...base, sameAs: first, activity: act, mediaId: null, mediaTitle: null, matchBy: "title_year", proposed: "link", reason: `Same title as row ${first + 1} of this file: linked to it, never a second copy.${act ? " Its date is added to the watch history." : ""}` };
+      }
+      creating.set(titleKey, n);
+      return { ...base, mediaId: null, mediaTitle: null, matchBy: null, proposed: "create", reason: "Not in your library." };
+    }
     const y = yoursById.get(mediaId) as Yours;
     const conflicts: PreviewItem["conflicts"] = [];
     const fills: PreviewItem["fills"] = [];
@@ -107,6 +148,14 @@ export function previewItems(source: ImportSource, items: ImportItem[], db: DB =
       if (mine == null || mine === "") fills.push({ field: f, incoming: inc });
       else if (mine !== inc) conflicts.push({ field: f, yours: mine, incoming: inc });
     }
+    // A dated watch (Letterboxd diary) on a title whose date you already have, on another day: added to
+    // the watch history (additive), unless a watch on that day, or this very entry, is already there.
+    let activity: PreviewItem["activity"] = null;
+    if (source === "letterboxd" && it.fields.watchedOn && y.watched_on && y.watched_on !== it.fields.watchedOn) {
+      const exists = !!watchOn.get(mediaId, it.fields.watchedOn) || !!watchRef.get(`import:${source}:${it.externalId}`.slice(0, 300));
+      activity = { kind: "watch", on: it.fields.watchedOn, rating: it.fields.rating ?? null, rewatch: true, exists };
+    }
+    base.activity = activity;
     const unchanged = !!p && p.content_hash === it.contentHash && p.media_id === mediaId;
     if (unchanged) return { ...base, conflicts, fills: [], unchanged, mediaId, mediaTitle: y.title, matchBy, proposed: "skip", reason: "Already imported; nothing changed in the export since." };
     if (matchBy === "title_only") return { ...base, conflicts, fills, mediaId, mediaTitle: y.title, matchBy, proposed: "skip", reason: "Possible match by name only (no year to confirm). Choose link or create." };
@@ -162,7 +211,8 @@ export function batchPage(id: number, opts: { page?: number; pageSize?: number; 
   return { batch: { ...b, summary: { ...b.summary, items: undefined, rollback: undefined } }, total: rows.length, page, pageSize: size, items: rows.slice((page - 1) * size, page * size) };
 }
 
-export interface Decision { n: number; action: "create" | "link" | "skip"; fill?: FieldKey[] }
+/** `activity: false` declines the dated watch a row would add to your history (Sprint 05). */
+export interface Decision { n: number; action: "create" | "link" | "skip"; fill?: FieldKey[]; activity?: boolean }
 
 const reviewRow = (db: DB, mediaId: number) => (db.prepare(`SELECT * FROM review WHERE media_id = ?`).get(mediaId) as Record<string, unknown> | undefined) ?? null;
 const COL: Record<FieldKey, string> = { rating: "rating", status: "status", watchedOn: "watched_on", review: "body" };
@@ -187,11 +237,16 @@ export function applyImport(batchId: number, decisions: Decision[] = [], db: DB 
        ON CONFLICT(source, external_id) DO UPDATE SET media_id = excluded.media_id, content_hash = excluded.content_hash, decision = excluded.decision, payload = excluded.payload, imported_at = excluded.imported_at, batch_id = excluded.batch_id, fields = excluded.fields`,
     );
     const addExt = db.prepare(`INSERT OR IGNORE INTO media_external_id (media_id, provider, external_id, created_at) VALUES (?,?,?,?)`);
+    const rowMedia = new Map<number, number>(); // row number → the title it created or linked (for "same as row N")
+    rb.watchLogs = [];
     for (const p of b.summary.items) {
       const d = dec.get(p.n);
       let action = d?.action ?? p.proposed;
       if (p.duplicateInBatch) action = "skip";
-      if (action === "link" && p.mediaId == null) throw new RepoError("invalid", `Row ${p.n + 1} (${p.item.title}) has no match to link; choose create or skip.`);
+      // Same title as an earlier row of this file: link to what that row created (or create it here if that row was skipped).
+      const sameAsId = p.sameAs != null ? rowMedia.get(p.sameAs) ?? null : null;
+      if (p.sameAs != null && action === "link" && sameAsId == null) action = "create";
+      if (action === "link" && p.mediaId == null && sameAsId == null) throw new RepoError("invalid", `Row ${p.n + 1} (${p.item.title}) has no match to link; choose create or skip.`);
       if (action === "skip") {
         res.skipped++;
         continue;
@@ -217,7 +272,7 @@ export function applyImport(batchId: number, decisions: Decision[] = [], db: DB 
         filled = FILLABLE.filter((k) => f[k] != null && f[k] !== "");
         res.created++;
       } else {
-        mediaId = p.mediaId!;
+        mediaId = sameAsId ?? p.mediaId!;
         if (!db.prepare(`SELECT 1 FROM media WHERE id = ?`).get(mediaId)) throw new RepoError("conflict", `"${p.mediaTitle}" was removed since the preview; preview again.`);
         const want = (d?.fill ?? []).filter((k) => FILLABLE.includes(k));
         if (want.length) {
@@ -238,8 +293,21 @@ export function applyImport(batchId: number, decisions: Decision[] = [], db: DB 
       for (const [prov, val] of extIdsFor(b.source, p.item)) {
         if (addExt.run(mediaId, prov, val, now).changes) rb.externalIds.push({ mediaId, provider: prov, externalId: val });
       }
+      rowMedia.set(p.n, mediaId);
+      // Sprint 05: a dated watch from this entry, added once (the entry's source ref is unique; a watch on that day is never duplicated).
+      let watchLogId: number | null = null;
+      const act = p.activity;
+      if (act && !act.exists && (d as { activity?: boolean } | undefined)?.activity !== false) {
+        const ref = `${src}:${p.item.externalId}`.slice(0, 300);
+        const hasDay = db.prepare(`SELECT watched_on FROM review WHERE media_id = ?`).get(mediaId) as { watched_on: string | null } | undefined;
+        if (hasDay?.watched_on !== act.on && !db.prepare(`SELECT 1 FROM watch_log WHERE (media_id = ? AND watched_on = ?) OR source_ref = ?`).get(mediaId, act.on, ref)) {
+          watchLogId = Number(db.prepare(`INSERT INTO watch_log (media_id, watched_on, rating, note, source_ref, created_at) VALUES (?,?,?,?,?,?)`).run(mediaId, act.on, act.rating, "", ref, now).lastInsertRowid);
+          rb.watchLogs!.push({ id: watchLogId, row: db.prepare(`SELECT * FROM watch_log WHERE id = ?`).get(watchLogId) as Record<string, unknown> });
+          recordHistory({ kind: "rewatch_logged", subject: "media", subjectId: mediaId, mediaId, after: { watchedOn: act.on, rating: act.rating }, occurredAt: act.on, source: "import", note: `Imported from ${b.source}` }, db);
+        }
+      }
       rb.importRecords.push({ source: src, externalId: p.item.externalId, before: (recBefore.get(src, p.item.externalId) as Record<string, unknown> | undefined) ?? null });
-      const payload = { incoming: p.item.fields, title: p.item.title, year: p.item.year, conflictsKeptYours: p.conflicts, matchBy: p.matchBy };
+      const payload = { incoming: p.item.fields, title: p.item.title, year: p.item.year, conflictsKeptYours: p.conflicts, matchBy: p.matchBy, fp: p.fingerprint ?? entryFingerprint(b.source, p.item), watchLogId };
       upsertRec.run(src, p.item.externalId, mediaId, p.item.contentHash, action, JSON.stringify(payload), now, batchId, JSON.stringify(filled));
     }
     const summary = { ...b.summary, rollback: rb, result: res };
@@ -265,6 +333,10 @@ export function rollbackImport(batchId: number, db: DB = getDb()) {
       const reviewEdited = s.reviewAt !== undefined ? cur?.r_at !== s.reviewAt : Boolean(cur?.r_at && cur.r_at > s.updatedAt);
       if (cur && (cur.version !== s.version || cur.updated_at !== s.updatedAt || reviewEdited)) edited.push(cur.title);
     }
+    for (const w of rb.watchLogs ?? []) {
+      const cur = db.prepare(`SELECT * FROM watch_log WHERE id = ?`).get(w.id) as Record<string, unknown> | undefined;
+      if (cur && !sameRow(cur, w.row)) edited.push(`a watch on ${String(w.row.watched_on)}`);
+    }
     for (const r of rb.reviews) if (!sameRow(reviewRow(db, r.mediaId), r.after)) edited.push((db.prepare(`SELECT title FROM media WHERE id = ?`).get(r.mediaId) as { title: string } | undefined)?.title ?? `#${r.mediaId}`);
     if (edited.length) throw new RepoError("conflict", `You've changed ${edited.length} of these titles since importing (${edited.slice(0, 3).join(", ")}${edited.length > 3 ? "…" : ""}), so nothing was rolled back. Undo those edits or remove the titles yourself.`);
     let restored = 0;
@@ -285,6 +357,7 @@ export function rollbackImport(batchId: number, db: DB = getDb()) {
       }
       restored++;
     }
+    for (const w of rb.watchLogs ?? []) db.prepare(`DELETE FROM watch_log WHERE id = ?`).run(w.id);
     let removed = 0;
     for (const id of rb.created) removed += db.prepare(`DELETE FROM media WHERE id = ?`).run(id).changes;
     const now = nowIso();

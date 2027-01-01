@@ -13,19 +13,24 @@
  * lacks, afterwards.
  */
 import { nowIso, type DB } from "../db";
+import { matchupFactorsIn, matchupFactorsOut, tournamentDetailIn, tournamentDetailOut } from "../backup/jsonRefs";
 
 type Row = Record<string, unknown>;
 type Ref =
   | "media" | "edition" | "run" | "service" | "space" | "unit" | "character" | "franchise" | "board" | "person" | "episode" | "segment"
   // Sprint 04 (uid-identified rows, plus award categories by ceremony + name + position)
   | "story_part" | "viewing_order" | "lore" | "game_item" | "moment" | "moment_list" | "memory" | "wiki" | "award_ceremony" | "award_category"
-  | "theme_song" | "import_batch" | "bridge_connection" | "plan" | "session" | "rating_template";
+  | "theme_song" | "import_batch" | "bridge_connection" | "plan" | "session" | "rating_template"
+  // Sprint 05 (uid-identified rows; draft seats by draft + position; tournament entrants by
+  // tournament + seed; matches by tournament + stage + round + slot; challenges by their natural key)
+  | "draft" | "tournament" | "matchup" | "journal" | "draft_participant" | "entrant" | "tournament_match" | "goal" | "genre" | "list";
 /** uid-identified refs → their table. */
 const UID_TABLE: Partial<Record<Ref, string>> = {
   media: "media", edition: "edition", run: "run", service: "service", space: "space", character: "character", franchise: "franchise",
   story_part: "story_part", viewing_order: "viewing_order", lore: "lore_entity", game_item: "game_item", moment: "moment", moment_list: "moment_list",
   memory: "memory", wiki: "wiki_note", award_ceremony: "award_ceremony", theme_song: "theme_song", import_batch: "import_batch",
   bridge_connection: "bridge_connection", plan: "plan_event", session: "activity_session", rating_template: "rating_template",
+  draft: "draft", tournament: "tournament", matchup: "matchup", journal: "journal_entry",
 };
 
 interface Spec {
@@ -41,6 +46,27 @@ interface Spec {
   deferred?: Record<string, Ref>;
   /** Links cleared (ON DELETE SET NULL) when a restore rebuilds the title they point at: refilled on a kept row, only where now empty. */
   relink?: string[];
+  /**
+   * Sprint 05: links that are kept as NULL (never dropping the row) when their target is gone, both
+   * on export and on restore. For append-only history and logs, where losing the row would lose
+   * personal history; the row keeps its meaning through its own text/JSON.
+   */
+  soft?: string[];
+  /** Sprint 05: an entity (kind, id) that can't be resolved is stored as NULL instead of dropping the row. */
+  softEntity?: boolean;
+  /**
+   * Sprint 05: rows that point at titles by plain id (no foreign key) and are identified by `key`.
+   * A merge restore that rebuilds a title gives it a new id; afterwards these columns are re-resolved
+   * in place from the library's own stable references (see repointEco).
+   */
+  repoint?: { key: string[]; cols: string[] };
+  /**
+   * Sprint 05: plain-id links (no foreign key) that may legitimately point at a row that no longer
+   * exists (a tournament match deleted by a redraw). Unresolved, they are kept as an orphan marker and
+   * restored with the old id when no row has it, else -old: never NULL (which would change their
+   * meaning), never another row's id.
+   */
+  orphanKeep?: string[];
 }
 /** In dependency order: a row's references are always restored before it. */
 export const ECO_TABLES: Spec[] = [
@@ -75,7 +101,8 @@ export const ECO_TABLES: Spec[] = [
   { table: "availability", cols: ["media_id", "source", "service_name", "offer", "region", "url", "verified_at"], refs: { media_id: "media" } },
   { table: "saved_filter", cols: ["name", "scope", "query", "position", "created_at"], manualKey: ["name", "scope", "created_at"] },
   { table: "goal", cols: ["metric", "period", "period_key", "target", "created_at", "title", "kind", "ref", "starts_on", "ends_on", "completed_at", "archived_at", "note"] },
-  { table: "app_setting", cols: ["key", "value", "updated_at"] },
+  // Restore bookkeeping (backup.*) belongs to this library, never carried to another one.
+  { table: "app_setting", cols: ["key", "value", "updated_at"], where: "WHERE key NOT LIKE 'backup.%'" },
   // Sprint 03
   { table: "rec_feedback", cols: ["uid", "subject_key", "title", "kind", "mode", "features", "created_at", "undone_at"] },
   { table: "taste_adjustment", cols: ["uid", "dimension", "value", "stance", "note", "created_at"] },
@@ -129,29 +156,79 @@ export const ECO_TABLES: Spec[] = [
   // re-subscribes when notifications are turned on again (see VOLATILE_TABLES).
   { table: "passkey", cols: ["credential_id", "public_key", "counter", "transports", "name", "created_at", "last_used_at", "revoked_at"] },
   // Connections WITHOUT their tokens: a restored connection must be paired again before it can sync.
-  { table: "bridge_connection", cols: ["uid", "app", "label", "base_url", "status", "protocol_version", "created_at", "updated_at", "revoked_at"] },
+  { table: "bridge_connection", cols: ["uid", "app", "label", "base_url", "status", "protocol_version", "created_at", "updated_at", "revoked_at", "allowed_host", "retention", "last_sync_at", "last_error"] },
   { table: "bridge_scope", cols: ["connection_id", "scope", "direction", "granted_at", "revoked_at"], refs: { connection_id: "bridge_connection" } },
-  { table: "bridge_cursor", cols: ["connection_id", "stream", "cursor", "updated_at"], refs: { connection_id: "bridge_connection" } },
-  { table: "bridge_event", cols: ["event_id", "connection_id", "direction", "type", "resource", "resource_id", "origin_app", "lineage", "payload", "payload_hash", "status", "error", "attempts", "created_at", "processed_at"], refs: { connection_id: "bridge_connection" }, optional: ["connection_id"] },
-  { table: "bridge_record", cols: ["connection_id", "origin_app", "origin_id", "kind", "data", "version", "received_at", "updated_at", "deleted_at"], refs: { connection_id: "bridge_connection" }, optional: ["connection_id"] },
+  // Durable cursors and undelivered outgoing events are sync state: losing them means duplicate or lost syncs.
+  { table: "bridge_cursor", cols: ["connection_id", "stream", "cursor", "updated_at", "snapshot_complete"], refs: { connection_id: "bridge_connection" } },
+  { table: "bridge_event", cols: ["event_id", "connection_id", "direction", "type", "resource", "resource_id", "origin_app", "lineage", "payload", "payload_hash", "status", "error", "attempts", "created_at", "processed_at", "scope", "ack", "next_attempt_at"], refs: { connection_id: "bridge_connection" }, optional: ["connection_id"] },
+  { table: "bridge_record", cols: ["connection_id", "origin_app", "origin_id", "kind", "data", "version", "received_at", "updated_at", "deleted_at", "scope", "authorized"], refs: { connection_id: "bridge_connection" }, optional: ["connection_id"] },
+  // ---- Sprint 05 (dependency order: drafts before tournaments, entrants before matches and logs,
+  // journal entries and everything they can link to before links and history) ----
+  { table: "external_rating", cols: ["media_id", "provider", "value", "scale_max", "votes", "retrieved_at", "provenance"], refs: { media_id: "media" } },
+  { table: "rating_reflection", cols: ["uid", "media_id", "body", "tags", "created_at", "updated_at", "deleted_at"], refs: { media_id: "media" } },
+  { table: "taste_snapshot", cols: ["period_key", "taken_at", "data"] },
+  { table: "draft", cols: ["uid", "name", "pool", "rules", "rounds", "order_mode", "budget", "status", "created_at", "updated_at", "deleted_at"], deferred: { copied_from: "draft" } },
+  { table: "draft_participant", cols: ["draft_id", "name", "position", "is_owner"], refs: { draft_id: "draft" }, manualKey: ["draft_id", "position"] },
+  { table: "draft_pick", cols: ["draft_id", "participant_id", "pick_no", "entity", "entity_id", "custom_label", "slot", "cost", "created_at"], refs: { draft_id: "draft", participant_id: "draft_participant" }, repoint: { key: ["draft_id", "pick_no"], cols: ["entity_id"] } },
+  { table: "tournament", cols: ["uid", "name", "entrant_kind", "format", "seeding", "status", "draft_id", "rules", "created_at", "updated_at", "completed_at", "deleted_at"], refs: { draft_id: "draft" }, optional: ["draft_id"], deferred: { champion_id: "entrant" } },
+  { table: "tournament_entrant", cols: ["tournament_id", "seed", "entity", "entity_id", "custom_label", "group_label"], refs: { tournament_id: "tournament" }, manualKey: ["tournament_id", "seed"], repoint: { key: ["tournament_id", "seed"], cols: ["entity_id"] } },
+  { table: "tournament_match", cols: ["tournament_id", "stage", "round", "slot", "a_id", "b_id", "winner_id", "tiebreak", "note", "decided_at"], refs: { tournament_id: "tournament", a_id: "entrant", b_id: "entrant", winner_id: "entrant" }, optional: ["a_id", "b_id", "winner_id"], relink: ["a_id", "b_id", "winner_id"], manualKey: ["tournament_id", "stage", "round", "slot"] },
+  { table: "tournament_log", cols: ["tournament_id", "match_id", "action", "winner_id", "detail", "at"], refs: { tournament_id: "tournament", match_id: "tournament_match", winner_id: "entrant" }, optional: ["match_id", "winner_id"], orphanKeep: ["match_id", "winner_id"], manualKey: ["tournament_id", "at", "action", "match_id", "winner_id", "detail"] },
+  { table: "matchup", cols: ["uid", "title", "a_character_id", "b_character_id", "a_version", "b_version", "conditions", "factors", "conclusion", "winner", "created_at", "updated_at", "deleted_at"], refs: { a_character_id: "character", b_character_id: "character" }, optional: ["a_character_id", "b_character_id"], soft: ["a_character_id", "b_character_id"], relink: ["a_character_id", "b_character_id"] },
+  { table: "journal_entry", cols: ["uid", "title", "body", "entry_date", "date_precision", "moods", "favourite", "share_excerpt", "share_approved_at", "prompt_key", "created_at", "updated_at", "deleted_at"] },
+  { table: "journal_revision", cols: ["entry_id", "title", "body", "saved_at"], refs: { entry_id: "journal" }, manualKey: ["entry_id", "saved_at", "title", "body"] },
+  { table: "journal_attachment", cols: ["entry_id", "url", "caption", "created_at"], refs: { entry_id: "journal" }, manualKey: ["entry_id", "url", "created_at"] },
+  { table: "journal_prompt_dismissal", cols: ["prompt_key", "dismissed_at"] },
+  // The profile is a single row (id 1). Unlisted links are kept by the HASH of their token (the token
+  // itself is never stored), so a restored library keeps every shared link working, and revoked ones revoked.
+  { table: "profile", cols: ["id", "display_name", "bio", "avatar_url", "banner_url", "accent", "sections", "visibility", "allow_index", "updated_at"] },
+  { table: "profile_link", cols: ["token_hash", "label", "created_at", "revoked_at", "last_viewed_at"] },
+  // The bridge change log keeps its sequence numbers: a counterpart's checkpoint is a sequence number.
+  { table: "bridge_change", cols: ["seq", "resource", "resource_id", "op", "changed_at"] },
+  { table: "health_dismissal", cols: ["check_key", "subject_id", "dismissed_at", "note"] },
+  // Offline replay receipts: restoring them means a device can never re-apply an op it already sent.
+  { table: "sync_receipt", cols: ["op_id", "device_id", "action", "args_hash", "status", "result", "received_at", "resolved_at", "resolution", "media_id"], refs: { media_id: "media" }, optional: ["media_id"], soft: ["media_id"], repoint: { key: ["op_id"], cols: ["media_id"] } },
+  // Polymorphic Sprint 05 rows last: whatever they point at exists by now.
+  { table: "journal_link", cols: ["entry_id", "subject", "subject_id"], refs: { entry_id: "journal" } },
+  { table: "profile_item", cols: ["section", "entity", "entity_id", "position"] },
+  { table: "history_event", cols: ["uid", "occurred_at", "recorded_at", "kind", "subject", "subject_id", "media_id", "before_json", "after_json", "source", "note"], refs: { media_id: "media" }, optional: ["media_id"], soft: ["media_id"], softEntity: true, repoint: { key: ["uid"], cols: ["media_id", "subject_id"] } },
 ];
 const ENTITY_REF: Record<string, Ref> = {
   media: "media", character: "character", franchise: "franchise", run: "run", unit: "unit", segment: "segment", episode: "episode",
   story_part: "story_part", lore: "lore", moment: "moment", game_item: "game_item", theme_song: "theme_song", memory: "memory", wiki: "wiki",
   person: "person", plan: "plan", session: "session", space: "space",
+  // Sprint 05 subjects (journal links, history, drafts, tournaments, profile items)
+  journal: "journal", draft: "draft", tournament: "tournament", matchup: "matchup", faction: "lore", board: "board", ranking: "board",
+  award: "award_ceremony", challenge: "goal", goal: "goal", review: "media", genre: "genre", list: "list",
 };
 /** Tables whose rows point at an entity chosen by another column (board entries, arena matches, Sprint 04 subjects). */
 const SUBJ = { kind: "subject", ids: ["subject_id"] };
 const ENTITY_COLS: Record<string, { kind: string; ids: string[] }> = {
   board_entry: { kind: "entity", ids: ["entity_id"] }, arena_match: { kind: "subject", ids: ["left_id", "right_id"] },
   subject_rating: SUBJ, subject_score: SUBJ, rating_history: SUBJ, hall_of_fame: SUBJ, award_nominee: SUBJ, memory_link: SUBJ, wiki_link: SUBJ, lore_link: SUBJ, wiki_note: SUBJ,
+  history_event: SUBJ, journal_link: SUBJ, draft_pick: { kind: "entity", ids: ["entity_id"] }, tournament_entrant: { kind: "entity", ids: ["entity_id"] }, profile_item: { kind: "entity", ids: ["entity_id"] },
 };
 /**
  * Tables whose rows point at an entity by (kind, id) without a foreign key. A merge restore that rebuilds
  * titles gives them new ids, so these rows are cleared and re-created from stable references (the
  * library's own rows first, so your values win; then anything only the backup has).
  */
-export const POLYMORPHIC_TABLES = ["arena_match", "board_entry", "subject_rating", "subject_score", "rating_history", "hall_of_fame", "award_nominee", "memory_link", "wiki_link", "lore_link"] as const;
+/**
+ * Sprint 05: an entity reference whose target no longer exists (an orphaned personal record, e.g. a
+ * boss rating whose boss was removed). Such rows are kept, never dropped: exported as ORPHAN + the old
+ * id, and restored with that id when no other record has taken it, otherwise with the id negated (so
+ * it can never attach to the wrong record). Library health lists them to reattach or keep.
+ */
+export const ORPHAN = String.fromCharCode(31) + "orphan" + String.fromCharCode(31);
+const REF_TABLE: Partial<Record<Ref, string>> = { ...UID_TABLE, genre: "genre", list: "list", unit: "reading_unit", segment: "segment", episode: "episode", person: "person", board: "ranking_board", goal: "goal", award_category: "award_category", draft_participant: "draft_participant", entrant: "tournament_entrant", tournament_match: "tournament_match" };
+/** The table an entity kind lives in (for orphan checks), or null for kinds without one. */
+export function tableForKind(kind: string): string | null {
+  if (kind === "arc") return "arc";
+  const r = ENTITY_REF[kind];
+  return r ? REF_TABLE[r] ?? null : null;
+}
+
+export const POLYMORPHIC_TABLES = ["arena_match", "board_entry", "subject_rating", "subject_score", "rating_history", "hall_of_fame", "award_nominee", "memory_link", "wiki_link", "lore_link", "journal_link", "profile_item"] as const;
 
 export type EcoBackup = {
   tables: Record<string, Row[]>;
@@ -183,6 +260,13 @@ function encoders(db: DB) {
     story_part: byUid("story_part"), viewing_order: byUid("viewing_order"), lore: byUid("lore"), game_item: byUid("game_item"), moment: byUid("moment"),
     moment_list: byUid("moment_list"), memory: byUid("memory"), wiki: byUid("wiki"), award_ceremony: byUid("award_ceremony"), theme_song: byUid("theme_song"),
     import_batch: byUid("import_batch"), bridge_connection: byUid("bridge_connection"), plan: byUid("plan"), session: byUid("session"), rating_template: byUid("rating_template"),
+    draft: byUid("draft"), tournament: byUid("tournament"), matchup: byUid("matchup"), journal: byUid("journal"),
+    draft_participant: () => (hasTable(db, "draft_participant") ? map("draft_participant", `SELECT p.id, d.uid || char(31) || p.position AS ref FROM draft_participant p JOIN draft d ON d.id = p.draft_id`) : new Map()),
+    entrant: () => (hasTable(db, "tournament_entrant") ? map("entrant", `SELECT e.id, t.uid || char(31) || e.seed AS ref FROM tournament_entrant e JOIN tournament t ON t.id = e.tournament_id`) : new Map()),
+    tournament_match: () => (hasTable(db, "tournament_match") ? map("tournament_match", `SELECT x.id, t.uid || char(31) || x.stage || char(31) || x.round || char(31) || x.slot AS ref FROM tournament_match x JOIN tournament t ON t.id = x.tournament_id`) : new Map()),
+    goal: () => map("goal", `SELECT id, metric || char(31) || period || char(31) || period_key AS ref FROM goal`),
+    genre: () => map("genre", `SELECT id, name AS ref FROM genre`),
+    list: () => map("list", `SELECT id, name || char(31) || created_at AS ref FROM list`),
     award_category: () => (hasTable(db, "award_category") ? map("award_category", `SELECT c.id, w.uid || char(31) || c.name || char(31) || c.position AS ref FROM award_category c JOIN award_ceremony w ON w.id = c.ceremony_id`) : new Map()),
     person: () => map("person", `SELECT id, name AS ref FROM person`),
     board: () => map("board", `SELECT id, name || char(31) || created_at AS ref FROM ranking_board`),
@@ -216,6 +300,12 @@ function decoders(db: DB) {
       case "segment": { const [m, pos] = s.split(S); return q(k, `SELECT s.id FROM segment s JOIN media m ON m.id = s.media_id WHERE m.uid = ? AND s.position = ?`, m, Number(pos)); }
       case "episode": { const [m, pos, num] = s.split(S); return q(k, `SELECT e.id FROM episode e JOIN segment s ON s.id = e.segment_id JOIN media m ON m.id = s.media_id WHERE m.uid = ? AND s.position = ? AND e.number = ?`, m, Number(pos), Number(num)); }
       case "award_category": { const [w, n, pos] = s.split(S); return q(k, `SELECT c.id FROM award_category c JOIN award_ceremony w ON w.id = c.ceremony_id WHERE w.uid = ? AND c.name = ? AND c.position = ?`, w, n, Number(pos)); }
+      case "draft_participant": { const [d, pos] = s.split(S); return q(k, `SELECT p.id FROM draft_participant p JOIN draft d ON d.id = p.draft_id WHERE d.uid = ? AND p.position = ?`, d, Number(pos)); }
+      case "entrant": { const [t, seed] = s.split(S); return q(k, `SELECT e.id FROM tournament_entrant e JOIN tournament t ON t.id = e.tournament_id WHERE t.uid = ? AND e.seed = ? ORDER BY e.id LIMIT 1`, t, Number(seed)); }
+      case "tournament_match": { const [t, stage, round, slot] = s.split(S); return q(k, `SELECT x.id FROM tournament_match x JOIN tournament t ON t.id = x.tournament_id WHERE t.uid = ? AND x.stage = ? AND x.round = ? AND x.slot = ?`, t, stage, Number(round), Number(slot)); }
+      case "goal": { const [m, p, pk] = s.split(S); return q(k, `SELECT id FROM goal WHERE metric = ? AND period = ? AND period_key = ?`, m, p, pk); }
+      case "genre": return q(k, `SELECT id FROM genre WHERE name = ? COLLATE NOCASE`, s);
+      case "list": { const [n, c] = s.split(S); return q(k, `SELECT id FROM list WHERE name = ? AND created_at = ?`, n, c); }
       default: return q(k, `SELECT id FROM ${UID_TABLE[r] ?? r} WHERE uid = ?`, s);
     }
   };
@@ -234,7 +324,11 @@ export function exportEco(db: DB): EcoBackup {
       const o: Row = { ...r };
       for (const [c, ref] of Object.entries(t.refs ?? {})) {
         const v = enc(ref, r[c]);
-        if (v === undefined) continue rows; // dangling reference: nothing to keep
+        if (v === undefined) {
+          if (t.orphanKeep?.includes(c)) { o[c] = `${ORPHAN}${Math.abs(Number(r[c]))}`; continue; }
+          if (t.soft?.includes(c)) { o[c] = null; continue; } // history keeps the row, without the dead link
+          continue rows; // dangling reference: nothing to keep
+        }
         o[c] = v;
       }
       for (const [c, ref] of Object.entries(t.deferred ?? {})) o[c] = enc(ref, r[c]) ?? null;
@@ -245,15 +339,23 @@ export function exportEco(db: DB): EcoBackup {
         for (const col of ec.ids) {
           if (ref) {
             const v = enc(ref, r[col]);
-            if (v == null) continue rows;
+            if (v == null) {
+              if (r[col] == null) continue; // no link at all (allowed where the column is nullable)
+              if (t.softEntity) { o[col] = null; continue; }
+              o[col] = `${ORPHAN}${r[col]}`; // orphaned: kept, never dropped
+              continue;
+            }
             o[col] = v;
           } else if (kind === "arc") {
             const a = db.prepare(`SELECT m.uid, a.name, a.first_ep FROM arc a JOIN media m ON m.id = a.media_id WHERE a.id = ?`).get(r[col]) as { uid: string; name: string; first_ep: number } | undefined;
-            if (!a) continue rows;
+            if (!a) { o[col] = `${ORPHAN}${r[col]}`; continue; }
             o[col] = [a.uid, a.name, a.first_ep].join(String.fromCharCode(31));
           }
         }
       }
+      // Ids inside JSON columns, by stable reference (src/lib/backup/jsonRefs.ts).
+      if (t.table === "tournament_log") o.detail = tournamentDetailOut(db, Number(r.tournament_id), r.detail);
+      if (t.table === "matchup") o.factors = matchupFactorsOut(db, r.factors);
       out.push(o);
     }
     if (t.table === "app_setting")
@@ -340,6 +442,12 @@ export function importEco(db: DB, eco: EcoBackup, result: EcoImportResult = { in
       for (const [c, ref] of Object.entries(t.refs ?? {})) {
         if (t.table === "reading_unit" && c === "parent_id") continue;
         if (r[c] == null) continue;
+        if (t.orphanKeep?.includes(c) && typeof r[c] === "string" && (r[c] as string).startsWith(ORPHAN)) {
+          const old = Number((r[c] as string).slice(ORPHAN.length));
+          const target = REF_TABLE[ref];
+          o[c] = target && db.prepare(`SELECT 1 FROM ${target} WHERE id = ?`).get(old) ? -old : old; // never another row's id
+          continue;
+        }
         const id = dec(ref, r[c]);
         if (id == null) {
           // A missing optional link (edition, run, space on a session…) is dropped, not the row.
@@ -354,19 +462,31 @@ export function importEco(db: DB, eco: EcoBackup, result: EcoImportResult = { in
         for (const col of ec.ids) {
           let id: number | null = null;
           if (r[col] == null) continue;
+          if (typeof r[col] === "string" && (r[col] as string).startsWith(ORPHAN)) {
+            // An orphaned record: keep it, with its old id when free, else negated (never attached to the wrong record).
+            const old = Number((r[col] as string).slice(ORPHAN.length));
+            const target = tableForKind(kind);
+            const taken = target && hasTable(db, target) ? db.prepare(`SELECT 1 FROM ${target} WHERE id = ?`).get(old) : null;
+            o[col] = taken ? -Math.abs(old) : old;
+            continue;
+          }
           if (ref) id = dec(ref, r[col]);
           else if (kind === "arc") {
             const [uid, name, first] = String(r[col]).split(S);
             id = (db.prepare(`SELECT a.id FROM arc a JOIN media m ON m.id = a.media_id WHERE m.uid = ? AND a.name = ? AND a.first_ep = ?`).get(uid, name, Number(first)) as { id: number } | undefined)?.id ?? null;
           }
-          if (id == null) bad = true;
-          else o[col] = id;
+          if (id == null) {
+            if (t.softEntity) o[col] = null;
+            else bad = true;
+          } else o[col] = id;
         }
       }
       if (bad) {
         bump(result.unresolved, t.table);
         continue;
       }
+      if (t.table === "tournament_log" && o.tournament_id != null) o.detail = tournamentDetailIn(db, Number(o.tournament_id), o.detail);
+      if (t.table === "matchup") o.factors = matchupFactorsIn(db, o.factors);
       const relink = () => {
         const key = t.cols.includes("uid") ? ["uid"] : t.manualKey;
         if (key && t.relink) for (const c of t.relink) if (o[c] != null) db.prepare(`UPDATE ${t.table} SET ${c} = ? WHERE ${key.map((k) => `${k} IS ?`).join(" AND ")} AND ${c} IS NULL`).run(o[c], ...key.map((k) => o[k]));
@@ -451,9 +571,76 @@ export function importEco(db: DB, eco: EcoBackup, result: EcoImportResult = { in
   return result;
 }
 
+/**
+ * Sprint 05: after a merge restore rebuilt titles (new ids), re-resolve the plain-id title links of
+ * rows that stayed in place (history events, offline receipts, draft picks, tournament entrants)
+ * from the library's own stable references, exported before the rebuild. Only a link that resolves
+ * is written; nothing else in the row changes.
+ */
+export function repointEco(db: DB, libraryEco: EcoBackup): number {
+  let changed = 0;
+  const S = String.fromCharCode(31);
+  for (const t of ECO_TABLES) {
+    if (!t.repoint || !hasTable(db, t.table)) continue;
+    const dec = decoders(db);
+    const ec = ENTITY_COLS[t.table];
+    for (const r of libraryEco.tables[t.table] ?? []) {
+      const key: unknown[] = [];
+      let ok = true;
+      for (const k of t.repoint.key) {
+        const ref = t.refs?.[k];
+        const v = ref ? dec(ref, r[k]) : r[k];
+        if (v == null) ok = false;
+        key.push(v);
+      }
+      if (!ok) continue;
+      for (const c of t.repoint.cols) {
+        let id: number | null = null;
+        if (r[c] == null) continue;
+        if (t.refs?.[c]) id = dec(t.refs[c], r[c]);
+        else if (ec && ec.ids.includes(c) && r[ec.kind] != null) {
+          const kind = String(r[ec.kind]);
+          if (ENTITY_REF[kind]) id = dec(ENTITY_REF[kind], r[c]);
+          else if (kind === "arc") {
+            const [uid, name, first] = String(r[c]).split(S);
+            id = (db.prepare(`SELECT a.id FROM arc a JOIN media m ON m.id = a.media_id WHERE m.uid = ? AND a.name = ? AND a.first_ep = ?`).get(uid, name, Number(first)) as { id: number } | undefined)?.id ?? null;
+          }
+        }
+        if (id == null) continue;
+        changed += db.prepare(`UPDATE ${t.table} SET ${c} = ? WHERE ${t.repoint.key.map((k) => `${k} = ?`).join(" AND ")} AND ${c} IS NOT ?`).run(id, ...key, id).changes;
+      }
+    }
+  }
+  // Matchup story positions (ids inside JSON): re-resolved only when every position still resolves.
+  if (hasTable(db, "matchup"))
+    for (const r of libraryEco.tables.matchup ?? []) {
+      const next = matchupFactorsIn(db, r.factors);
+      if (typeof next !== "string" || typeof r.factors !== "string" || positionCount(next) !== positionCount(r.factors)) continue;
+      changed += db.prepare(`UPDATE matchup SET factors = ? WHERE uid = ? AND factors IS NOT ?`).run(next, r.uid, next).changes;
+    }
+  return changed;
+}
+
+/** Positions in a matchup's factors JSON that are set (either form). */
+function positionCount(json: string): number {
+  try {
+    const d = JSON.parse(json) as { aPos?: unknown; bPos?: unknown; factors?: { position?: unknown }[] };
+    const set = (p: unknown) => (p && typeof p === "object" && ((p as { mediaId?: unknown }).mediaId != null || (p as { media?: unknown }).media != null) ? 1 : 0);
+    return set(d.aPos) + set(d.bPos) + (Array.isArray(d.factors) ? d.factors.reduce((n, f) => n + set(f?.position), 0) : 0);
+  } catch { return -1; }
+}
+
+/** Only the given tables of an ecosystem export (the other parts are left empty). */
+export function onlyTables(eco: EcoBackup, tables: Set<string>): EcoBackup {
+  return { tables: Object.fromEntries(Object.entries(eco.tables).filter(([t]) => tables.has(t))), covers: (eco.covers ?? []).filter((t) => tables.has(t)), importRecordLinks: [], listExtras: [], boardSubjects: [], arcScopes: [] };
+}
+
 /** Tables a "replace" restore empties (the rest go with their titles). */
 /** Tables a "replace" restore empties first, when the backup covers them. */
-export const ECO_STANDALONE = ["service", "space", "rating_criterion", "character", "franchise", "plan_event", "saved_filter", "goal", "app_setting", "activity_edit", "arena_match", "rec_feedback", "taste_adjustment", "currency_rate", "notification"];
+export const ECO_STANDALONE = ["service", "space", "rating_criterion", "character", "franchise", "plan_event", "saved_filter", "goal", "app_setting", "activity_edit", "arena_match", "rec_feedback", "taste_adjustment", "currency_rate", "notification",
+  // Sprint 05 (only when the backup covers them; drafts and tournaments take their seats, picks, matches and logs with them,
+  // journal entries their links, revisions and attachments)
+  "history_event", "taste_snapshot", "draft", "tournament", "matchup", "journal_entry", "journal_prompt_dismissal", "profile", "profile_item", "profile_link", "bridge_change", "health_dismissal", "sync_receipt"];
 /** What backups made before `covers` existed (Sprint 02) carried. */
 export const LEGACY_STANDALONE = ["service", "space", "rating_criterion", "character", "franchise", "plan_event", "saved_filter", "goal", "app_setting", "activity_edit"];
 export const ecoStamp = nowIso;

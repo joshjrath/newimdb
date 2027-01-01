@@ -1,4 +1,5 @@
 import { getDb, type DB } from "../db";
+import { noteRankChanges } from "../s5/history/hooks";
 import { RepoError } from "../errors";
 import { TIER_KEYS, type RankItem, type RankingsView, type Tier } from "../domain/rankings";
 import type { MediaType } from "../domain/types";
@@ -59,10 +60,12 @@ export function setTopList(kind: MediaType, mediaIds: number[], db = getDb()) {
   const ok = ofKind(db, kind, mediaIds);
   const ids = [...new Set(mediaIds)].filter((id) => ok.has(id));
   db.transaction(() => {
+    const before = new Map((db.prepare(`SELECT media_id AS id, position FROM ranking_item WHERE kind = ?`).all(kind) as { id: number; position: number }[]).map((r) => [r.id, r.position]));
     // Only rewrite what you can see: a finished show that got a new season keeps its place for when you're done.
     db.prepare(`DELETE FROM ranking_item WHERE kind = ? AND media_id IN (SELECT m.id FROM media m LEFT JOIN review r ON r.media_id = m.id WHERE ${RANKABLE_SQL})`).run(kind);
     const ins = db.prepare(`INSERT OR REPLACE INTO ranking_item (kind, media_id, position) VALUES (?, ?, ?)`);
     ids.forEach((id, i) => ins.run(kind, id, i + 1));
+    noteRankChanges(db, `Top ${kind}`, before, new Map((db.prepare(`SELECT media_id AS id, position FROM ranking_item WHERE kind = ?`).all(kind) as { id: number; position: number }[]).map((r) => [r.id, r.position])));
     audit(db, "set_top_list", "rankings", kind, { count: ids.length });
   })();
 }

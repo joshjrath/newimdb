@@ -62,6 +62,22 @@ export interface PreviewItem {
   proposed: Proposed;
   /** Why the proposal is what it is, in plain words. */
   reason: string;
+  /**
+   * Sprint 05: content fingerprint of this entry (kind, normalised title, year, date, rating, status,
+   * review), independent of the source's id. The same entry re-exported with a different id is
+   * recognised as already imported; stored in the import record's payload.
+   */
+  fingerprint?: string;
+  /** Sprint 05: already imported under another id in an earlier file (by fingerprint). */
+  duplicateOf?: string | null;
+  /** Sprint 05: an earlier row of this same file creates this exact title (kind + title + year): linked to it, never a second copy. */
+  sameAs?: number | null;
+  /**
+   * Sprint 05: a dated watch this entry adds to the title's history (a Letterboxd diary rewatch, or a
+   * second watch of a title you already dated). Additive; never replaces your dates. `exists` = a watch
+   * on that date is already in your history, so nothing is added.
+   */
+  activity?: { kind: "watch"; on: string; rating: number | null; rewatch: boolean; exists: boolean } | null;
 }
 
 export interface BatchSummary {
@@ -82,4 +98,6 @@ export interface RollbackData {
   externalIds: { mediaId: number; provider: string; externalId: string }[];
   importRecords: { source: string; externalId: string; before: Record<string, unknown> | null }[];
   createdStamps: { mediaId: number; updatedAt: string; version: number; reviewAt?: string | null }[];
+  /** Sprint 05: watch-history rows added by this batch (ids, and the row as added, to detect later edits). */
+  watchLogs?: { id: number; row: Record<string, unknown> }[];
 }

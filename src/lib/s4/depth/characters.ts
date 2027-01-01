@@ -1,4 +1,5 @@
 import { getDb, type DB } from "../../db";
+import { recordHistory } from "../../s5/history/record";
 import { mediaHref } from "../../domain/links";
 import type { MediaType } from "../../domain/types";
 import { RepoError } from "../../errors";
@@ -419,6 +420,7 @@ export function characterRating(id: number, rating: number | null, db: DB = getD
   if (!b) throw new RepoError("not_found", "That character no longer exists.");
   db.prepare(`UPDATE character SET rating = ?, updated_at = ? WHERE id = ?`).run(rating, now(), id);
   db.prepare(`INSERT INTO rating_history (subject, subject_id, criterion, score, context, recorded_at) VALUES ('character', ?, NULL, ?, 'update', ?)`).run(id, rating, now());
+  if (b.rating !== rating) recordHistory({ kind: "character_rated", subject: "character", subjectId: id, before: { rating: b.rating }, after: { rating } }, db);
   return { before: b.rating, after: rating };
 }
 

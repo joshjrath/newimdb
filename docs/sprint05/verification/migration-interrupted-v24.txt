@@ -1,0 +1,19 @@
+Interrupted-migration rehearsal. Source: <scratch>/s01/baseline/watch.db (SHA-256 watch.db:abf806f7eb0a00bccf8d7a07acf9818ce452af57b25ffacf792db1ba6b2b8ab9)
+
+A. Failure inside migration 25 (the first pending step from v24)
+PASS  the update stopped with the error (no such table: simulated_interruption_inside_migration_25)
+PASS  library still schema v24, every table row-by-row identical (32 tables), no new tables or columns
+PASS  integrity ok, foreign-key violations 0
+PASS  verified pre-migration snapshot present and identical to the library before the update (watch-2027-01-01T18-00-59-093Z-auto-before-schema-25.db)
+PASS  a normal start afterwards completes: schema v35, every earlier record identical
+
+B. Failure inside migration 35, after the earlier ones committed
+PASS  the update stopped with the error (no such table: simulated_interruption_inside_migration_35)
+PASS  library at schema v34 (earlier steps committed, 35 rolled back), every v24 record row-by-row identical (32 tables)
+PASS  no half-created Sprint 05 table (new tables from earlier steps: 93)
+PASS  integrity ok, foreign-key violations 0
+PASS  verified pre-migration snapshot present and identical (watch-2027-01-01T18-00-59-224Z-auto-before-schema-25.db)
+PASS  a normal start afterwards completes: schema v35, every earlier record identical
+PASS  source databases unchanged (SHA-256 identical)
+
+ALL CHECKS PASSED

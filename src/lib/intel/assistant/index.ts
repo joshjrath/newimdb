@@ -37,6 +37,18 @@ const UNDERSTOOD: Record<IntentKind, string> = {
   wiki: "Your wiki notes",
   "saved-comparisons": "Your saved comparisons",
   help: "What I can answer",
+  "likely-enjoy": "What you'd most likely enjoy (forecast)",
+  revisit: "What to revisit",
+  "franchise-next": "Which franchise to explore next",
+  "character-consistency": "Characters you consistently rate highly",
+  "vs-audience": "You versus the audience",
+  "leisure-fit": "What fits your approved free time",
+  "upcoming-franchise": "Upcoming releases in your franchises",
+  "research-opportunities": "Research opportunities for Specular HQ (proposal)",
+  "period-memories": "Memories from a period",
+  "on-this-day": "This time in past years",
+  "tournament-help": "A spoiler-safe tournament (proposal)",
+  "unfinished-aligned": "Unfinished titles matching your current interests",
   unknown: "Not something I can answer from your records",
 };
 

@@ -5,6 +5,8 @@ import { eco } from "@/lib/client/eco";
 import { useToast } from "@/components/Toasts";
 import type { ReviewItem } from "@/lib/s4/memory/review";
 
+const PROV: Record<NonNullable<ReviewItem["provenance"]>, string> = { provider: "Provider data", user: "Your correction", derived: "Found by a check", fixture: "Fixture data", mock: "Mock data", unavailable: "Not available" };
+
 export interface ReviewData { items: ReviewItem[]; total: number; counts: Record<string, number>; dismissed: number }
 
 /** Metadata Review: each suggestion shows where it came from and what it would touch. Nothing changes without an explicit approval. */
@@ -53,7 +55,8 @@ export function ReviewCenter({ initial, labels }: { initial: ReviewData; labels:
                 <h3>{i.title}</h3>
               </header>
               <dl>
-                <dt>Source</dt><dd>{i.source}</dd>
+                <dt>Source</dt><dd>{i.source}{i.provenance ? <> <span className="hc-prov" data-prov={i.provenance}>{PROV[i.provenance]}</span></> : null}</dd>
+                {i.protectedFields?.length ? <><dt>Your corrections</dt><dd>{i.protectedFields.join(", ")} — protected; a provider refresh never overwrites them</dd></> : null}
                 <dt>Suggestion</dt><dd>{i.suggestion}</dd>
                 <dt>Affected records</dt>
                 <dd><ul className="rv-preview">{i.preview.map((p, k) => <li key={k}>{p.href ? <Link href={p.href}>{p.label}</Link> : p.label}{p.detail ? <small> · {p.detail}</small> : null}</li>)}</ul></dd>

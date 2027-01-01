@@ -465,6 +465,9 @@ export function subscriptionValue(c: Ctx): Partial {
 }
 
 export function tasteChange(c: Ctx): Partial {
+  // Sprint 05: "since 2024" compares periods with the Time Machine's rules (recorded vs current ratings labelled).
+  const since = s5.sinceYear(c.question, c.today);
+  if (since != null) return s5.tasteSince(c, since);
   // Ratings by the date you watched/finished (first watch dates), last 12 months vs everything before.
   const cutoff = addDays(c.today, -365);
   const dated = new Map<number, string>();
@@ -698,6 +701,18 @@ export const HELP_EXAMPLES = [
   "Who won my awards last year?",
   "What's in my Hall of Fame?",
   "Compare <title> and <title>",
+  "What anime would I most likely enjoy next?",
+  "How has my taste changed since 2024?",
+  "Which games should I revisit?",
+  "Which franchise should I explore next?",
+  "Which characters do I consistently rate highly?",
+  "Which titles have I enjoyed more than the audience?",
+  "Recommend something I can finish in my free time from Ash HQ",
+  "Which franchises have upcoming releases?",
+  "What memories did I create this year?",
+  "What was I watching this time last year?",
+  "Help me build a spoiler-safe tournament",
+  "Which unfinished games align with my current interests?",
 ];
 
 export function help(): Partial {
@@ -716,6 +731,10 @@ export const HANDLERS: Record<Intent["kind"], (c: Ctx) => Partial> = {
   "franchises-revisit": franchisesRevisit, "before-release": beforeRelease, "subscription-value": subscriptionValue, "taste-change": tasteChange, priorities, decide, "never-rated": neverRated,
   stats, "title-lookup": titleLookup, similar, help, unknown,
   moments: ent.moments, memories: ent.memories, awards: ent.awards, "hall-of-fame": ent.hallOfFame, wiki: ent.wiki, "saved-comparisons": ent.savedComparisons,
+  // Sprint 05
+  "likely-enjoy": s5.likelyEnjoy, revisit: s5.revisit, "franchise-next": s5.franchiseNext, "character-consistency": s5.characterConsistency, "vs-audience": s5.vsAudience,
+  "leisure-fit": s5.leisureFit, "upcoming-franchise": (c) => s5.upcomingFranchise(c), "research-opportunities": (c) => s5.upcomingFranchise(c, true), "period-memories": s5.periodMemories,
+  "on-this-day": s5.onThisDay, "tournament-help": s5.tournamentHelp, "unfinished-aligned": s5.unfinishedAligned,
 };
 
 export function buildCtx(db: DB, intent: Intent, ask: AskContext, question: string): Ctx {
@@ -723,4 +742,5 @@ export function buildCtx(db: DB, intent: Intent, ask: AskContext, question: stri
 }
 import { ledger } from "../../analytics/ledger";
 import * as ent from "./entities";
+import * as s5 from "./s5";
 const ledgerEntries = (db: DB) => ledger(db);

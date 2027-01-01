@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { recordHistory } from "../../s5/history/record";
 import { getDb, type DB } from "../../db";
 import type { MediaType } from "../../domain/types";
 import { RepoError } from "../../errors";
@@ -127,6 +128,7 @@ export function updateCeremony(id: number, patch: { name?: string; note?: string
 export function finalizeCeremony(id: number, db: DB = getDb()) {
   assertDraft(db, id);
   db.prepare(`UPDATE award_ceremony SET status = 'final', finalized_at = ?, updated_at = ? WHERE id = ?`).run(now(), now(), id);
+  recordHistory({ kind: "award_finalized", subject: "award", subjectId: id }, db);
   audit(db, "awards_finalize", "award_ceremony", id, null);
   return { ok: true };
 }
