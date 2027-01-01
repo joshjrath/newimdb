@@ -80,3 +80,9 @@
   .cmd-hero-art img { animation: none; }
   .cap-fab, .cap-chip, .pick-shelf-card .poster { transition: none; }
 }
+
+/* the Customise button joins the tools row; on phones the ask box takes its own line */
+@media (max-width: 700px) {
+  .cmd-tools { flex-wrap: wrap; }
+  .cmd-tools > :first-child { flex-basis: 100%; }
+}

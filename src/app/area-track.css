@@ -1,7 +1,7 @@
 /* Sprint 04 — track area styles (owned by that area): games, reading, collection, challenges. */
 
 /* facts strip: each fact is its own figure, never blended */
-.trk-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr)); gap: 8px; margin: 0; }
+.trk-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(45%, 140px), 1fr)); gap: 8px; margin: 0; }
 .trk-facts > div { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border-radius: var(--r-m); background: var(--glass); border: 1px solid var(--glass-line); min-width: 0; }
 .trk-facts dt { order: 2; font-size: var(--t-xs); color: var(--ink3); }
 .trk-facts dd { order: 1; margin: 0; font-family: var(--serif); font-size: 22px; font-weight: 650; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
