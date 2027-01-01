@@ -1,4 +1,12 @@
-# Sprint 04 deployment checklist (final schema: v33)
+# Sprint 04 deployment checklist (superseded: final schema is now v35)
+
+> **Updated in Sprint 05.** Sprint 04 alone will not be deployed: the next deployment, if approved,
+> is `sprint05-complete` at **schema v35** (production v24 → v35 in one start). Follow
+> **`docs/sprint05/DEPLOYMENT_CHECKLIST.md`**. It has the same safety rules and the 13 owner steps with
+> exact commands, plus the Sprint 05 rehearsal scripts (`scripts/rehearse/*`). The list below is kept
+> as the Sprint 04 record. Where it says v33, `sprint04-complete` or "steps A–E", read v35,
+> `sprint05-complete` and the Sprint 05 steps 1–13. Everything in "Status" below still holds:
+> nothing has been done against production.
 
 **Status: not authorised.**
 - Nothing in this list has been done against production.
@@ -24,6 +32,8 @@ deploying anything new.
 | v30 | v31 | anime/franchise/characters/rating lab/games/collection/challenges tables + new columns with defaults | additive |
 | v31 | v32 | moments, memories, wiki, hall of fame, awards, FTS5 search index, recently-deleted columns | additive |
 | v32 | v33 | offline receipts, passkeys, push subscriptions, import batches, Ecosystem Bridge | additive |
+| v33 | v34 | *(Sprint 05)* bridge event outcomes: widen `bridge_event.status` | **verified rebuild** |
+| v34 | v35 | *(Sprint 05)* Time Machine, rating intelligence, drafts/tournaments/matchups, journal, profile, bridge reliability, sync resolution, library health: 22 tables, 13 columns with defaults | additive |
 
 Before the first migration the app writes and verifies `backups/…auto-before-schema-25.db` (for a
 v24 start; generally `auto-before-schema-<current+1>.db`). If that copy can't be created and
@@ -63,7 +73,7 @@ verified, it refuses to migrate.
 ## D. Rehearse every migration path on copies of the real database
 9. Copy the restored folder three times: `rehearsal-direct/`, `rehearsal-stepwise/`,
    `rehearsal-s03/`.
-10. **Direct v24 → v33:** run `sprint04-complete` against `rehearsal-direct` with
+10. **Direct v24 → v35** *(Sprint 05: use `node scripts/rehearse/migrate.ts` from `sprint05-complete`; see the Sprint 05 checklist, step 7)*. Originally: run `sprint04-complete` against `rehearsal-direct` with
     `DATA_DIR=… DATA_FREEZE=on BACKGROUND_JOBS=off`.
 11. **Stepwise v24 → v25 → v27 → v29 → v33:** run `sprint01-complete`, `sprint02-complete`,
     `sprint03-complete`, then `sprint04-complete` against `rehearsal-stepwise`. This covers a
@@ -82,7 +92,9 @@ verified, it refuses to migrate.
 15. Open each migrated copy in the app and check by eye: ratings, episode states, rewatches,
     rankings, lists, shared records, artwork, the new Anime HQ / Characters / Search pages.
 16. Back up a migrated copy and verify it: `npm run backup:full` then `npm run backup:verify`
-    (all PASS). This proves the v33 backup covers every new record type.
+    (all PASS). This proves the v35 backup covers every new record type. *(Sprint 05:
+    `node scripts/rehearse/restore.ts` does this plus a row-by-row compare, and
+    `node scripts/rehearse/serve.ts` checks pages and uploads as the owner.)*
 17. Rollback rehearsal:
     - restore the original `.tar` into a new folder, run `b867977` on it, and confirm the
       fingerprints match `prod-inventory.json`;
