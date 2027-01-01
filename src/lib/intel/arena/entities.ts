@@ -5,6 +5,7 @@ import { RepoError } from "../../errors";
 import { RANKABLE_SQL } from "../../repo/rankings";
 import { getSettings } from "../../repo/eco/prefs";
 import { progressFor, shouldHide } from "../../spoiler/shield";
+import { characterVisibility, resolveSubjects } from "../../s4/depth/reveal";
 
 /**
  * What can go into the Arena, per subject and scope. Only things you have experienced are
@@ -16,10 +17,12 @@ import { progressFor, shouldHide } from "../../spoiler/shield";
  *  - character: a character you rated or favourited, or one the spoiler shield would show you
  *  - unit: a chapter/issue/volume you read
  *  - franchise: a franchise with at least one title you've experienced
+ *  - story_part / moment / lore (Sprint 04): only those the Spoiler Shield reveals to you
+ *    (see src/lib/s4/depth/reveal.ts). Characters get no "protagonist" exemption any more.
  */
-export const ARENA_SUBJECTS = ["media", "character", "segment", "episode", "arc", "franchise", "unit"] as const;
+export const ARENA_SUBJECTS = ["media", "character", "segment", "episode", "arc", "franchise", "unit", "story_part", "moment", "lore"] as const;
 export type ArenaSubject = (typeof ARENA_SUBJECTS)[number];
-export const ARENA_SUBJECT_LABEL: Record<ArenaSubject, string> = { media: "Titles", character: "Characters", segment: "Seasons", episode: "Episodes", arc: "Arcs", franchise: "Franchises", unit: "Chapters & issues" };
+export const ARENA_SUBJECT_LABEL: Record<ArenaSubject, string> = { media: "Titles", character: "Characters", segment: "Seasons", episode: "Episodes", arc: "Arcs", franchise: "Franchises", unit: "Chapters & issues", story_part: "Sagas & arcs", moment: "Moments", lore: "Factions & places" };
 
 export interface Entity {
   id: number;
@@ -99,21 +102,28 @@ export function candidates(db: DB, subject: ArenaSubject, scope: string): Entity
       }));
     }
     case "character": {
-      const list = rows(db, `SELECT c.id, c.name, c.image_url, c.rating, c.favorite, cr.role, cr.first_sort, m.id AS mid, m.title FROM character c JOIN character_role cr ON cr.character_id = c.id JOIN media m ON m.id = cr.media_id WHERE 1=1${ms.sql} ORDER BY c.name COLLATE NOCASE`, ms.args);
-      const prog = progressFor(list.map((r) => Number(r.mid)), db);
-      const shield = safeShield(db);
+      const list = rows(db, `SELECT c.id, c.name, c.image_url, m.id AS mid, m.title FROM character c JOIN character_role cr ON cr.character_id = c.id JOIN media m ON m.id = cr.media_id WHERE 1=1${ms.sql} ORDER BY c.name COLLATE NOCASE`, ms.args);
+      const vis = characterVisibility([...new Set(list.map((r) => Number(r.id)))], db, safeShield(db));
       const out = new Map<number, Entity>();
       for (const r of list) {
         const id = Number(r.id);
         if (out.has(id)) continue;
-        // You rated or favourited them yourself: you've met them.
-        const known = r.rating != null || Number(r.favorite) === 1;
-        const p = prog.get(Number(r.mid));
-        const started = Boolean(p?.started || p?.finished);
-        const visible = known || (started && !shouldHide(p, (r.first_sort as number | null) ?? null, { shield, harmless: r.role === "protagonist" }).hidden);
-        if (visible) out.set(id, { id, label: String(r.name), sub: String(r.title), imageUrl: (r.image_url as string) ?? null, href: "/characters", mediaId: Number(r.mid) });
+        // Known (rated, favourited, written about) or first appearance within your progress.
+        const v = vis.get(id);
+        const met = v?.appearances.some((a) => a.revealed) || v?.known;
+        if (v?.visible && met) out.set(id, { id, label: String(r.name), sub: String(r.title), imageUrl: (r.image_url as string) ?? null, href: `/characters/${id}`, mediaId: Number(r.mid) });
       }
       return [...out.values()];
+    }
+    case "story_part":
+    case "moment":
+    case "lore": {
+      const table = { story_part: "story_part", moment: "moment", lore: "lore_entity" }[subject];
+      const mcol = subject === "lore" ? "reveal_media_id" : "media_id";
+      const ids = rows(db, `SELECT x.id FROM ${table} x LEFT JOIN media m ON m.id = x.${mcol} WHERE 1=1${s.kind === "all" ? "" : ms.sql}`, s.kind === "all" ? [] : ms.args).map((r) => ({ subject, id: Number(r.id) }));
+      return resolveSubjects(ids, db)
+        .filter((c) => !c.withheld)
+        .map((c) => ({ id: c.id, label: c.title, sub: c.subtitle ?? null, imageUrl: c.imageUrl ?? null, href: c.href ?? null, mediaId: null }));
     }
     case "franchise":
       return rows(db, `SELECT f.id, f.name, f.kind, f.poster_url FROM franchise f WHERE EXISTS (SELECT 1 FROM franchise_member fm JOIN media m ON m.id = fm.media_id LEFT JOIN review r ON r.media_id = m.id WHERE fm.franchise_id = f.id AND ${RANKABLE_SQL}) ORDER BY f.name COLLATE NOCASE`, []).map((r) => ({
