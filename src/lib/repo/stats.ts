@@ -1,5 +1,8 @@
 import { getDb, type DB } from "../db";
 import type { MediaType } from "../domain/types";
+import { ledger, timeZoneOf, type LedgerEntry } from "../analytics/ledger";
+import { byMonth, summarize, streaks } from "../analytics/facts";
+import { todayIn, addDays } from "../analytics/time";
 
 /**
  * Everything the Statistics page shows, from your library. Runtimes come from each
@@ -50,6 +53,10 @@ export interface Stats {
   averageRating: number | null;
   ratingHistogram: { rating: number; count: number }[];
   months: MonthCount[];
+  /** Lifetime time, split honestly. minutesWatched = recorded + estimated per kind. */
+  time: { recordedMin: number; estimatedMin: number; untimed: number };
+  rewatches: number;
+  undated: number;
   people: { id: number; name: string; titles: number; minutes: number }[];
   genres: { name: string; count: number; average: number | null }[];
   theater: TheaterVisit[];
@@ -57,57 +64,30 @@ export interface Stats {
   topRated: { id: number; type: MediaType; title: string; rating: number; posterUrl: string | null }[];
 }
 
-function months(db: DB, back = 24): MonthCount[] {
-  const out = new Map<string, MonthCount>();
-  const now = new Date();
-  for (let i = back - 1; i >= 0; i--) {
-    const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1));
-    const k = d.toISOString().slice(0, 7);
-    out.set(k, { month: k, movies: 0, episodes: 0, minutes: 0, byType: { movie: 0, tv: 0, anime: 0, game: 0, book: 0, manga: 0, comic: 0 } });
-  }
-  const first = [...out.keys()][0];
-  for (const r of db
-    .prepare(`SELECT substr(r.watched_on, 1, 7) k, COUNT(*) n, SUM(${rt("movie")}) mins FROM media m JOIN review r ON r.media_id = m.id WHERE m.type = 'movie' AND r.watched_on >= ? GROUP BY k`)
-    .all(first) as { k: string; n: number; mins: number }[]) {
-    const m = out.get(r.k);
-    if (m) {
-      Object.assign(m, { movies: r.n, minutes: m.minutes + r.mins });
-      m.byType.movie += r.mins;
-    }
-  }
-  for (const r of db
-    .prepare(
-      `SELECT substr(a.watched_at, 1, 7) k, m.type, COUNT(*) n, SUM(${rt("tv")}) mins FROM episode_assessment a JOIN episode e ON e.id = a.episode_id JOIN segment s ON s.id = e.segment_id JOIN media m ON m.id = s.media_id
-       WHERE a.state = 'watched' AND a.watched_at >= ? GROUP BY k, m.type`,
-    )
-    .all(first) as { k: string; type: MediaType; n: number; mins: number }[]) {
-    const m = out.get(r.k);
-    if (m) {
-      Object.assign(m, { episodes: m.episodes + r.n, minutes: m.minutes + r.mins });
-      m.byType[r.type] += r.mins;
-    }
-  }
-  return [...out.values()];
+function months(db: DB, entries: LedgerEntry[], tz: string, back = 24): MonthCount[] {
+  const today = todayIn(tz);
+  const [y, mo] = today.split("-").map(Number);
+  const start = new Date(Date.UTC(y, mo - 1 - (back - 1), 1)).toISOString().slice(0, 10);
+  return byMonth(entries, { from: start, to: today }).map((b) => ({
+    month: b.month,
+    movies: b.films,
+    episodes: b.episodes,
+    minutes: Math.round(b.recordedMin + b.estimatedMin),
+    byType: Object.fromEntries(Object.entries(b.byType).map(([k, v]) => [k, Math.round(v)])) as Record<MediaType, number>,
+  }));
 }
 
 export function getStats(db = getDb()): Stats {
   const counts: Record<MediaType, number> = { movie: 0, tv: 0, anime: 0, game: 0, book: 0, manga: 0, comic: 0 };
   for (const r of db.prepare(`SELECT type, COUNT(*) n FROM media GROUP BY type`).all() as { type: MediaType; n: number }[]) counts[r.type] = r.n;
 
-  const watchedMovie = `m.type = 'movie' AND (r.rating IS NOT NULL OR r.watched_on IS NOT NULL OR r.status = 'completed')`;
-  const mv = db.prepare(`SELECT COUNT(*) n, COALESCE(SUM(${rt("movie")}), 0) mins FROM media m JOIN review r ON r.media_id = m.id WHERE ${watchedMovie}`).get() as { n: number; mins: number };
-  const eps = db
-    .prepare(
-      `SELECT m.type, COUNT(*) n, COALESCE(SUM(${rt("tv")}), 0) mins FROM episode_assessment a JOIN episode e ON e.id = a.episode_id JOIN segment s ON s.id = e.segment_id JOIN media m ON m.id = s.media_id
-       WHERE a.state = 'watched' AND m.type IN ('tv', 'anime') GROUP BY m.type`,
-    )
-    .all() as { type: "tv" | "anime"; n: number; mins: number }[];
-  const episodesWatched = { tv: 0, anime: 0 };
-  const minutesWatched: Record<MediaType, number> = { movie: mv.mins, tv: 0, anime: 0, game: 0, book: 0, manga: 0, comic: 0 };
-  for (const r of eps) {
-    episodesWatched[r.type] = r.n;
-    minutesWatched[r.type] = r.mins;
-  }
+  // Counts and time come from the shared ledger: rewatches included, each record once.
+  const tz = timeZoneOf(db);
+  const entries = ledger(db, tz);
+  const life = summarize(entries, null);
+  const mv = { n: life.films };
+  const episodesWatched = { ...life.episodes };
+  const minutesWatched = Object.fromEntries(Object.entries(life.time.byType).map(([k, v]) => [k, Math.round(v.recordedMin + v.estimatedMin)])) as Record<MediaType, number>;
 
   const ratings = db.prepare(`SELECT rating, COUNT(*) n FROM review WHERE rating IS NOT NULL GROUP BY rating ORDER BY rating`).all() as { rating: number; n: number }[];
   const ratedTotal = ratings.reduce((a, r) => a + r.n, 0);
@@ -162,7 +142,7 @@ export function getStats(db = getDb()): Stats {
       return { ...x, approximate: Boolean(x.approximate), rewatch };
     }) as TheaterVisit[];
 
-  return { counts, moviesWatched: mv.n, episodesWatched, minutesWatched, averageRating, ratingHistogram, months: months(db), people, genres, theater, timeLeft: timeLeft(db), topRated: topRated(db) };
+  return { counts, moviesWatched: mv.n, episodesWatched, minutesWatched, averageRating, ratingHistogram, months: months(db, entries, tz), time: { recordedMin: life.time.recordedMin, estimatedMin: life.time.estimatedMin, untimed: life.time.untimed }, rewatches: life.rewatches, undated: life.undated, people, genres, theater, timeLeft: timeLeft(db), topRated: topRated(db) };
 }
 
 /** Time left on shows you've started (not dropped): aired episodes you haven't watched or skipped. */
@@ -215,7 +195,8 @@ export interface PerfectRun {
 
 export interface Insights {
   /** YYYY-MM-DD → things watched that day (last 53 weeks). */
-  days: { date: string; episodes: number; movies: number }[];
+  /** Active local days (last 53 weeks): episodes, films (incl. rewatches) and everything else. */
+  days: { date: string; episodes: number; movies: number; other: number }[];
   streak: { longest: number; longestEnd: string | null; current: number };
   perfectRuns: PerfectRun[];
   bestSeasons: { mediaId: number; title: string; season: string; average: number; rated: number }[];
@@ -241,34 +222,22 @@ const code = (seasonNumber: number | null, label: string, n: number) => (seasonN
 const IMDB = `COALESCE(m.imdb_rating, CASE WHEN m.third_party_rating_source = 'IMDb' THEN m.third_party_rating END)`;
 
 export function getInsights(db = getDb(), today = new Date()): Insights {
-  // Every day you watched something: episodes by when you watched them, movies by watch date.
-  const since = new Date(today.getTime() - 371 * 86_400_000).toISOString().slice(0, 10);
-  const byDay = new Map<string, { episodes: number; movies: number }>();
-  for (const r of db.prepare(`SELECT substr(watched_at, 1, 10) d, COUNT(*) n FROM episode_assessment WHERE state = 'watched' AND watched_at IS NOT NULL GROUP BY d`).all() as { d: string; n: number }[])
-    byDay.set(r.d, { episodes: r.n, movies: 0 });
-  for (const r of db.prepare(`SELECT substr(r.watched_on, 1, 10) d, COUNT(*) n FROM media m JOIN review r ON r.media_id = m.id WHERE m.type = 'movie' AND r.watched_on IS NOT NULL GROUP BY d`).all() as { d: string; n: number }[])
-    byDay.set(r.d, { episodes: byDay.get(r.d)?.episodes ?? 0, movies: r.n });
-  const days = [...byDay].filter(([d]) => d >= since).map(([date, v]) => ({ date, ...v })).sort((a, b) => a.date.localeCompare(b.date));
-
-  // Streaks of consecutive days with something watched.
-  const all = [...byDay.keys()].filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort();
-  let longest = 0, longestEnd: string | null = null, run = 0, prev: string | null = null;
-  const next = (d: string) => new Date(Date.parse(d + "T12:00:00Z") + 86_400_000).toISOString().slice(0, 10);
-  for (const d of all) {
-    run = prev && next(prev) === d ? run + 1 : 1;
-    if (run > longest) [longest, longestEnd] = [run, d];
-    prev = d;
+  // Every active day (local days in your time zone), from the shared ledger: each record once.
+  const tz = timeZoneOf(db);
+  const entries = ledger(db, tz);
+  const todayStr = todayIn(tz, today);
+  const since = addDays(todayStr, -371);
+  const byDay = new Map<string, { episodes: number; movies: number; other: number }>();
+  for (const e of entries) {
+    if (!e.day || e.day > todayStr) continue;
+    const d = byDay.get(e.day) ?? { episodes: 0, movies: 0, other: 0 };
+    if (e.source === "episode") d.episodes++;
+    else if (e.type === "movie" && (e.source === "film" || e.source === "rewatch")) d.movies++;
+    else d.other++;
+    byDay.set(e.day, d);
   }
-  const todayStr = today.toISOString().slice(0, 10);
-  const yesterday = new Date(today.getTime() - 86_400_000).toISOString().slice(0, 10);
-  let current = 0;
-  if (byDay.has(todayStr) || byDay.has(yesterday)) {
-    let d = byDay.has(todayStr) ? todayStr : yesterday;
-    while (byDay.has(d)) {
-      current++;
-      d = new Date(Date.parse(d + "T12:00:00Z") - 86_400_000).toISOString().slice(0, 10);
-    }
-  }
+  const days = [...byDay].filter(([d]) => d >= since).map(([date, v]) => ({ date, episodes: v.episodes, movies: v.movies, other: v.other })).sort((a, b) => a.date.localeCompare(b.date));
+  const { longest, longestEnd, current } = streaks(entries, todayStr);
 
   // Longest runs of back-to-back 5/5 episodes, in watch order (an unrated or lower one ends a run).
   const eps = db
@@ -314,13 +283,15 @@ export function getInsights(db = getDb(), today = new Date()): Insights {
     rated: r.rated,
   }));
 
-  const bingeDays = db
-    .prepare(
-      `SELECT substr(a.watched_at, 1, 10) AS date, m.title, m.id AS mediaId, COUNT(*) AS episodes
-       FROM episode_assessment a JOIN episode e ON e.id = a.episode_id JOIN segment s ON s.id = e.segment_id JOIN media m ON m.id = s.media_id
-       WHERE a.state = 'watched' AND a.watched_at IS NOT NULL GROUP BY date, m.id ORDER BY episodes DESC LIMIT 6`,
-    )
-    .all() as Insights["bingeDays"];
+  const binge = new Map<string, Insights["bingeDays"][number]>();
+  for (const e of entries)
+    if (e.source === "episode" && e.day) {
+      const k = `${e.day}|${e.mediaId}`;
+      const b = binge.get(k) ?? { date: e.day, title: e.title, mediaId: e.mediaId, episodes: 0 };
+      b.episodes++;
+      binge.set(k, b);
+    }
+  const bingeDays = [...binge.values()].sort((a, b) => b.episodes - a.episodes || b.date.localeCompare(a.date)).slice(0, 6);
 
   // You vs IMDb (IMDb is out of 10; yours out of 5, so yours × 2).
   const pairs = db
@@ -339,10 +310,7 @@ export function getInsights(db = getDb(), today = new Date()): Insights {
   };
 
   const weekdays = [0, 0, 0, 0, 0, 0, 0];
-  for (const [d, v] of byDay) {
-    const w = new Date(d + "T12:00:00Z").getUTCDay();
-    if (!Number.isNaN(w)) weekdays[(w + 6) % 7] += v.episodes + v.movies; // Monday first
-  }
+  for (const [d, v] of byDay) weekdays[(new Date(d + "T12:00:00Z").getUTCDay() + 6) % 7] += v.episodes + v.movies + v.other; // Monday first
 
   const decades = db
     .prepare(

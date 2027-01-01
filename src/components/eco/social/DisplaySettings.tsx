@@ -67,6 +67,25 @@ export function DisplaySettings({ initial, filters: filters0, catalog, fixtures 
             </select>
           </label>
           <label className="field">
+            <span>Time zone</span>
+            <input
+              className="input"
+              defaultValue={s.timeZone}
+              maxLength={64}
+              list="tz-list"
+              placeholder="Server time zone (e.g. Europe/London)"
+              aria-describedby="tz-hint"
+              onBlur={(e) => {
+                const v = e.target.value.trim();
+                if (v !== s.timeZone) set({ timeZone: v }, v ? `Time zone set to ${v}.` : "Using the server's time zone.");
+              }}
+            />
+            <datalist id="tz-list">
+              {(typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("timeZone") : []).map((z) => <option key={z} value={z} />)}
+            </datalist>
+            <small id="tz-hint" className="hint">Which day an episode or session counts on, for Insights, streaks and goals. Dates you typed stay as typed.</small>
+          </label>
+          <label className="field">
             <span>Region for availability</span>
             <input
               className="input"

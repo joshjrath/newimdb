@@ -1,6 +1,9 @@
 import { getDb, type DB } from "../db";
 import { mediaHref } from "../domain/links";
 import type { MediaType } from "../domain/types";
+import { ledger, timeZoneOf } from "../analytics/ledger";
+import { summarize } from "../analytics/facts";
+import { todayIn } from "../analytics/time";
 
 /** Time ranges for Insights. */
 export const PERIODS = [
@@ -26,76 +29,70 @@ export function periodRange(key: PeriodKey, today = new Date().toISOString().sli
 
 export interface PeriodSummary {
   label: string;
+  range: { from: string; to: string };
   movies: number;
   theater: number;
   episodes: number;
   rewatches: number;
+  /** Recorded + estimated (kept for older callers); show the two separately. */
   minutes: number;
-  /** Titles you finished or rated in the period (movies by watch date, shows by last episode). */
+  recordedMin: number;
+  estimatedMin: number;
+  /** Items counted whose length isn't known (e.g. a whole-series rewatch). */
+  untimed: number;
+  chapters: number;
+  issues: number;
+  gamesFinished: number;
+  booksFinished: number;
+  /** Titles with any activity in the period (any kind). */
   titles: number;
   averageRating: number | null;
   best: { id: number; type: MediaType; title: string; href: string; rating: number; posterUrl: string | null }[];
   busiestDay: { date: string; episodes: number } | null;
   topShow: { id: number; type: MediaType; title: string; href: string; episodes: number } | null;
   activeDays: number;
+  /** Lifetime records with no valid date: never placed in a period. */
+  undated: number;
 }
 
 /**
- * What you watched between two dates, from your own records: films by their watch date,
- * episodes by when you marked them, rewatches by their date. Nothing is estimated except
- * runtime for titles with no runtime (110 min films, 45 min TV, 24 min anime).
+ * What you did between two dates, from the shared activity ledger (src/lib/analytics): one entry
+ * per record, local days in your time zone, rewatches included, estimated time labelled.
  */
 export function periodSummary(key: PeriodKey, db: DB = getDb(), today?: string): PeriodSummary {
-  const { from, to, label } = periodRange(key, today);
-  const toEnd = to + "T23:59:59.999Z";
-  const n = (sql: string, ...a: unknown[]) => Number((db.prepare(sql).get(...a) as { n: number | null }).n ?? 0);
-  const movies = n(`SELECT COUNT(*) n FROM review r JOIN media m ON m.id = r.media_id WHERE m.type = 'movie' AND r.watched_on BETWEEN ? AND ?`, from, to);
-  const theater = n(`SELECT COUNT(*) n FROM review r JOIN media m ON m.id = r.media_id WHERE m.type = 'movie' AND r.watched_in = 'theater' AND r.watched_on BETWEEN ? AND ?`, from, to);
-  const episodes = n(`SELECT COUNT(*) n FROM episode_assessment WHERE state = 'watched' AND watched_at BETWEEN ? AND ?`, from, toEnd);
-  const rewatches = n(`SELECT COUNT(*) n FROM watch_log WHERE watched_on BETWEEN ? AND ?`, from, to);
-  const movieMin = n(`SELECT SUM(COALESCE(m.runtime_min, 110)) n FROM review r JOIN media m ON m.id = r.media_id WHERE m.type = 'movie' AND r.watched_on BETWEEN ? AND ?`, from, to);
-  const rewatchMin = n(`SELECT SUM(COALESCE(m.runtime_min, 110)) n FROM watch_log w JOIN media m ON m.id = w.media_id WHERE w.watched_on BETWEEN ? AND ?`, from, to);
-  const epMin = n(
-    `SELECT SUM(COALESCE(m.runtime_min, CASE m.type WHEN 'anime' THEN 24 ELSE 45 END)) n
-       FROM episode_assessment a JOIN episode e ON e.id = a.episode_id JOIN segment s ON s.id = e.segment_id JOIN media m ON m.id = s.media_id
-      WHERE a.state = 'watched' AND a.watched_at BETWEEN ? AND ?`,
-    from, toEnd,
-  );
-  // Titles "in" the period: films watched in it, shows with an episode watched in it.
-  const titleRows = db
-    .prepare(
-      `SELECT m.id, m.type, m.title, m.poster_url, r.rating FROM media m JOIN review r ON r.media_id = m.id
-        WHERE (m.type = 'movie' AND r.watched_on BETWEEN ? AND ?)
-           OR (m.type IN ('tv', 'anime') AND EXISTS (SELECT 1 FROM segment s JOIN episode e ON e.segment_id = s.id JOIN episode_assessment a ON a.episode_id = e.id
-                                              WHERE s.media_id = m.id AND a.state = 'watched' AND a.watched_at BETWEEN ? AND ?))`,
-    )
-    .all(from, to, from, toEnd) as { id: number; type: MediaType; title: string; poster_url: string | null; rating: number | null }[];
+  const tz = timeZoneOf(db);
+  const { from, to, label } = periodRange(key, today ?? todayIn(tz));
+  const entries = ledger(db, tz);
+  const range = { from, to };
+  const f = summarize(entries, range);
+  const inside = entries.filter((e) => e.day && e.day >= from && e.day <= to);
+  const ids = [...new Set(inside.map((e) => e.mediaId))];
+  const titleRows = ids.length
+    ? (db.prepare(`SELECT m.id, m.type, m.title, m.poster_url, r.rating FROM media m LEFT JOIN review r ON r.media_id = m.id WHERE m.id IN (${ids.map(() => "?").join(",")})`).all(...ids) as { id: number; type: MediaType; title: string; poster_url: string | null; rating: number | null }[])
+    : [];
   const rated = titleRows.filter((r) => r.rating != null);
   const best = [...rated]
     .sort((a, b) => b.rating! - a.rating! || a.title.localeCompare(b.title))
     .slice(0, 6)
     .map((r) => ({ id: r.id, type: r.type, title: r.title, href: mediaHref(r), rating: r.rating!, posterUrl: r.poster_url }));
-  const busy = db
-    .prepare(`SELECT substr(watched_at, 1, 10) d, COUNT(*) n FROM episode_assessment WHERE state = 'watched' AND watched_at BETWEEN ? AND ? GROUP BY d ORDER BY n DESC, d DESC LIMIT 1`)
-    .get(from, toEnd) as { d: string; n: number } | undefined;
-  const top = db
-    .prepare(
-      `SELECT m.id, m.type, m.title, COUNT(*) n FROM episode_assessment a JOIN episode e ON e.id = a.episode_id JOIN segment s ON s.id = e.segment_id JOIN media m ON m.id = s.media_id
-        WHERE a.state = 'watched' AND a.watched_at BETWEEN ? AND ? GROUP BY m.id ORDER BY n DESC, m.title LIMIT 1`,
-    )
-    .get(from, toEnd) as { id: number; type: MediaType; title: string; n: number } | undefined;
-  const activeDays = n(
-    `SELECT COUNT(*) n FROM (
-       SELECT substr(watched_at, 1, 10) d FROM episode_assessment WHERE state = 'watched' AND watched_at BETWEEN ? AND ?
-       UNION SELECT r.watched_on FROM review r JOIN media m ON m.id = r.media_id WHERE m.type = 'movie' AND r.watched_on BETWEEN ? AND ?
-       UNION SELECT watched_on FROM watch_log WHERE watched_on BETWEEN ? AND ?)`,
-    from, toEnd, from, to, from, to,
-  );
+  const epDays = new Map<string, number>();
+  const epTitles = new Map<number, { n: number; e: (typeof inside)[number] }>();
+  for (const e of inside)
+    if (e.source === "episode") {
+      epDays.set(e.day!, (epDays.get(e.day!) ?? 0) + 1);
+      const t = epTitles.get(e.mediaId) ?? { n: 0, e };
+      t.n++;
+      epTitles.set(e.mediaId, t);
+    }
+  const busy = [...epDays].sort((a, b) => b[1] - a[1] || b[0].localeCompare(a[0]))[0];
+  const top = [...epTitles.values()].sort((a, b) => b.n - a.n || a.e.title.localeCompare(b.e.title))[0];
   return {
-    label, movies, theater, episodes, rewatches, minutes: movieMin + rewatchMin + epMin, titles: titleRows.length,
+    label, range, movies: f.films, theater: f.cinema, episodes: f.episodes.tv + f.episodes.anime, rewatches: f.rewatches,
+    minutes: f.time.recordedMin + f.time.estimatedMin, recordedMin: f.time.recordedMin, estimatedMin: f.time.estimatedMin, untimed: f.time.untimed,
+    chapters: f.chapters, issues: f.issues, gamesFinished: f.gamesFinished, booksFinished: f.booksFinished, titles: f.titles,
     averageRating: rated.length ? Math.round((rated.reduce((a, r) => a + r.rating!, 0) / rated.length) * 100) / 100 : null,
-    best, busiestDay: busy ? { date: busy.d, episodes: busy.n } : null,
-    topShow: top ? { id: top.id, type: top.type, title: top.title, href: mediaHref(top), episodes: top.n } : null,
-    activeDays,
+    best, busiestDay: busy ? { date: busy[0], episodes: busy[1] } : null,
+    topShow: top ? { id: top.e.mediaId, type: top.e.type, title: top.e.title, href: mediaHref({ id: top.e.mediaId, type: top.e.type, title: top.e.title }), episodes: top.n } : null,
+    activeDays: f.activeDays, undated: f.undated,
   };
 }

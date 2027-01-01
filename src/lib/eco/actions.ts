@@ -130,7 +130,7 @@ export const ACTIONS = {
   "filter.save": def(z.object({ id: id.optional(), name: txt(60), scope: txt(20).optional(), query: txt(2000) }), (a) => prefs.saveFilter(a)),
   "filter.delete": def(z.object({ id }), (a) => prefs.deleteSavedFilter(a.id)),
   "goal.set": def(z.object({ metric: z.enum(prefs.GOAL_METRICS), period: z.enum(["year", "month"]), periodKey: txt(7), target: z.number().positive().max(1e7).nullable() }), (a) => prefs.setGoal(a)),
-  "settings.set": def(z.object({ spoilerShield: z.boolean(), blurSynopses: z.boolean(), region: txt(10), weekStart: z.enum(["mon", "sun"]), reducedMotion: z.boolean() }).partial().strict(), (a) => prefs.setSettings(a)),
+  "settings.set": def(z.object({ spoilerShield: z.boolean(), blurSynopses: z.boolean(), region: txt(10), weekStart: z.enum(["mon", "sun"]), reducedMotion: z.boolean(), timeZone: txt(64) }).partial().strict(), (a) => prefs.setSettings(a)),
   // diary
   "diary.correct": def(z.object({ source: z.enum(["film", "rewatch", "episode", "session", "unit", "finish", "milestone"]), sourceId: id, value: z.string().max(40) }), (a) => diary.correctDate(a.source, a.sourceId, a.value)),
   "diary.revert": def(z.object({ editId: id }), (a) => diary.revertCorrection(a.editId)),

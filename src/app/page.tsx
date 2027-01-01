@@ -113,7 +113,8 @@ export default async function HomePage() {
             <dl className="year-strip" aria-label={`${h.year.year} so far`}>
               <div><dt>Films in {h.year.year}</dt><dd>{h.year.movies}</dd></div>
               <div><dt>Episodes</dt><dd>{h.year.episodes.toLocaleString()}</dd></div>
-              <div><dt>Screen hours (est.)</dt><dd>{h.year.hours.toLocaleString()}</dd></div>
+              <div><dt>Screen hours (estimated)</dt><dd>{h.year.hours.toLocaleString()}</dd></div>
+              {h.year.recordedHours > 0 && <div><dt>Hours logged</dt><dd>{h.year.recordedHours.toLocaleString()}</dd></div>}
               {h.year.theater > 0 && <div><dt>In cinemas</dt><dd>{h.year.theater}</dd></div>}
               {h.year.rewatches > 0 && <div><dt>Rewatches</dt><dd>{h.year.rewatches}</dd></div>}
               {h.year.games > 0 && <div><dt>Games finished</dt><dd>{h.year.games}</dd></div>}

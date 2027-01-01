@@ -1,4 +1,7 @@
 import { getDb, type DB } from "../db";
+import { ledger, timeZoneOf } from "../analytics/ledger";
+import { summarize } from "../analytics/facts";
+import { todayIn } from "../analytics/time";
 import { mediaHref } from "../domain/links";
 import { segmentCode } from "../domain/progress";
 import type { MediaType } from "../domain/types";
@@ -45,28 +48,21 @@ export interface HomeData {
   recent: HomeCard[];
   onThisDay: (HomeCard & { yearsAgo: number })[];
   picks: { key: string; type: MediaType; title: string; year: number | null; posterUrl: string | null; match: number; because: string[] }[];
-  year: { year: number; movies: number; episodes: number; rewatches: number; hours: number; theater: number; books: number; games: number; chapters: number };
+  /** `hours` = estimated screen hours; `recordedHours` = time you timed or logged. Never added together. */
+  year: { year: number; movies: number; episodes: number; rewatches: number; hours: number; recordedHours: number; theater: number; books: number; games: number; chapters: number };
   empty: boolean;
 }
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => todayIn(timeZoneOf(getDb()));
 
+/** This year so far, from the shared ledger (the same numbers as Insights and Wrapped). */
 function yearSnapshot(db: DB, year: number): HomeData["year"] {
-  const y = String(year);
-  const one = (sql: string, ...a: unknown[]) => (db.prepare(sql).get(...a) as { n: number | null }).n ?? 0;
-  const movies = one(`SELECT COUNT(*) n FROM review r JOIN media m ON m.id = r.media_id WHERE m.type = 'movie' AND substr(r.watched_on, 1, 4) = ?`, y);
-  const theater = one(`SELECT COUNT(*) n FROM review r JOIN media m ON m.id = r.media_id WHERE m.type = 'movie' AND r.watched_in = 'theater' AND substr(r.watched_on, 1, 4) = ?`, y);
-  const episodes = one(`SELECT COUNT(*) n FROM episode_assessment WHERE state = 'watched' AND substr(watched_at, 1, 4) = ?`, y);
-  const rewatches = one(`SELECT COUNT(*) n FROM watch_log WHERE substr(watched_on, 1, 4) = ?`, y);
-  const movieMin = one(`SELECT SUM(COALESCE(m.runtime_min, 110)) n FROM review r JOIN media m ON m.id = r.media_id WHERE m.type = 'movie' AND substr(r.watched_on, 1, 4) = ?`, y);
-  const epMin = one(
-    `SELECT SUM(COALESCE(m.runtime_min, CASE m.type WHEN 'anime' THEN 24 ELSE 45 END)) n FROM episode_assessment a JOIN episode e ON e.id = a.episode_id JOIN segment s ON s.id = e.segment_id JOIN media m ON m.id = s.media_id WHERE a.state = 'watched' AND substr(a.watched_at, 1, 4) = ?`,
-    y,
-  );
-  const books = one(`SELECT COUNT(*) n FROM run r JOIN media m ON m.id = r.media_id WHERE m.type = 'book' AND r.outcome = 'finished' AND substr(r.finished_on, 1, 4) = ?`, y);
-  const games = one(`SELECT COUNT(*) n FROM run r JOIN media m ON m.id = r.media_id WHERE m.type = 'game' AND r.outcome IN ('finished','main_story','full') AND substr(r.finished_on, 1, 4) = ?`, y);
-  const chapters = one(`SELECT COUNT(*) n FROM reading_mark k JOIN reading_unit u ON u.id = k.unit_id WHERE k.state = 'read' AND u.kind IN ('chapter','issue') AND substr(k.read_at, 1, 4) = ?`, y);
-  return { year, movies, episodes, rewatches, theater, hours: Math.round((movieMin + epMin) / 60), books, games, chapters };
+  const f = summarize(ledger(db), { from: `${year}-01-01`, to: `${year}-12-31` });
+  return {
+    year, movies: f.films, episodes: f.episodes.tv + f.episodes.anime, rewatches: f.rewatches, theater: f.cinema,
+    hours: Math.round(f.time.byType.movie.estimatedMin / 60 + f.time.byType.tv.estimatedMin / 60 + f.time.byType.anime.estimatedMin / 60),
+    recordedHours: Math.round(f.time.recordedMin / 60), books: f.booksFinished, games: f.gamesFinished, chapters: f.chapters + f.issues,
+  };
 }
 
 /** Everything the homepage shows, from your own library. Sections with nothing in them are empty. */

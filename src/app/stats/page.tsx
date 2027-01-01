@@ -114,24 +114,31 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
             ))}
           </nav>
         </div>
-        {period.titles + period.rewatches === 0 ? (
+        {period.titles === 0 ? (
           <p className="muted">Nothing logged in {period.label}. Pick a longer range.</p>
         ) : (
           <>
             <p className="period-sentence">
-              You spent <b>{formatMinutes(period.minutes)}</b> watching across <b>{plural(period.activeDays, "day", "days")}</b>:{" "}
+              Active on <b>{plural(period.activeDays, "day", "days")}</b>:{" "}
               {[
                 period.movies && plural(period.movies, "film", "films") + (period.theater ? ` (${period.theater} in a cinema)` : ""),
                 period.episodes && plural(period.episodes, "episode", "episodes"),
                 period.rewatches && plural(period.rewatches, "rewatch", "rewatches"),
+                period.chapters && plural(period.chapters, "chapter", "chapters"),
+                period.issues && plural(period.issues, "issue", "issues"),
+                period.gamesFinished && plural(period.gamesFinished, "game finished", "games finished"),
+                period.booksFinished && plural(period.booksFinished, "book finished", "books finished"),
               ].filter(Boolean).join(", ")}.
+              {period.estimatedMin > 0 && <> About <b>{formatMinutes(period.estimatedMin)}</b> of screen time, estimated from runtimes.</>}
+              {period.recordedMin > 0 && <> <b>{formatMinutes(period.recordedMin)}</b> logged in sessions.</>}
               {period.topShow && <> Most of it was <Link href={period.topShow.href}>{period.topShow.title}</Link> ({plural(period.topShow.episodes, "episode", "episodes")}).</>}
               {period.busiestDay && period.busiestDay.episodes > 2 && <> Your biggest day was {formatDate(period.busiestDay.date)}, with {period.busiestDay.episodes} episodes.</>}
             </p>
             <dl className="period-kpis">
               <div><dt>Films</dt><dd>{period.movies}</dd></div>
               <div><dt>Episodes</dt><dd>{period.episodes.toLocaleString("en-GB")}</dd></div>
-              <div><dt>Hours</dt><dd>{Math.round(period.minutes / 60).toLocaleString("en-GB")}</dd></div>
+              <div><dt>Screen hours (estimated)</dt><dd>{Math.round(period.estimatedMin / 60).toLocaleString("en-GB")}</dd></div>
+              {period.recordedMin > 0 && <div><dt>Hours logged</dt><dd>{Math.round(period.recordedMin / 60).toLocaleString("en-GB")}</dd></div>}
               <div><dt>Titles</dt><dd>{period.titles}</dd></div>
               {period.averageRating != null && <div><dt>Average rating</dt><dd>{period.averageRating.toFixed(2)}</dd></div>}
             </dl>
@@ -152,6 +159,9 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
               </div>
             )}
           </>
+        )}
+        {periodKey !== "all" && period.undated > 0 && (
+          <p className="hint">{plural(period.undated, "record has", "records have")} no date, so {period.undated === 1 ? "it isn't" : "they aren't"} placed in any range (they count in All time).</p>
         )}
       </section>
 
