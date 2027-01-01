@@ -5,7 +5,9 @@ import { listPeople } from "@/lib/repo/people";
 import { listLists } from "@/lib/repo/lists";
 import { anticipationStats, listAnticipated } from "@/lib/repo/calendar";
 import { RELEASE_REGIONS } from "@/lib/domain/releases";
-import { plansBetween, releasesBetween, undatedReleases } from "@/lib/repo/eco/plans";
+import { approvedPlanIds, plansBetween, releasesBetween, undatedReleases } from "@/lib/repo/eco/plans";
+import { plan as suggestPlan } from "@/lib/intel/planner";
+import type { Suggestion } from "@/components/eco/calendar/WeekSlots";
 import { diary, diaryDays } from "@/lib/repo/eco/diary";
 import { listQueue } from "@/lib/repo/eco/queue";
 import { getSettings } from "@/lib/repo/eco/prefs";
@@ -53,6 +55,21 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   }
 
   const entries = view === "week" || view === "agenda" ? diary({ from, to, limit: 400 }) : [];
+  const approved = Object.fromEntries(approvedPlanIds());
+  // Week view: the planner's suggestions for these days (real ones only; nothing is written until you click).
+  let suggest: Suggestion | null = null;
+  if (view === "week") {
+    try {
+      const s = suggestPlan("week", { from, to });
+      suggest = {
+        state: s.state,
+        note: s.note,
+        steps: s.steps.filter((st) => st.card.origin !== "sample").map((st) => ({ mediaId: st.card.mediaId ?? null, title: st.card.title, type: st.card.type, what: st.what, minutes: st.duration.basis === "unknown" ? null : st.duration.minutes, basis: st.duration.basis, why: st.why.map((w) => w.text) })),
+      };
+    } catch {
+      suggest = { state: "unavailable", steps: [] };
+    }
+  }
   return (
     <Shell active="calendar">
       <header className="page-head">
@@ -80,6 +97,8 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
         entries={entries.map(({ key, day, at, title, type, line, together, mediaId }) => ({ key, day, at, title, type, line, together, mediaId }))}
         undated={undatedReleases()}
         queue={listQueue().map((q) => ({ mediaId: q.mediaId, title: q.title, type: q.type }))}
+        approved={approved}
+        suggest={suggest}
       />
       <section className="cal-movies" aria-labelledby="movie-cal-h">
         <h2 id="movie-cal-h">Movie release calendar</h2>

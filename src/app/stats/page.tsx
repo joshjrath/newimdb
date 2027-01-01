@@ -5,7 +5,9 @@ import { PERIODS, periodSummary, type PeriodKey } from "@/lib/repo/periods";
 import { Poster } from "@/components/Poster";
 import { Ring } from "@/components/Ring";
 import { formatMinutes, getInsights, getStats, type TheaterVisit } from "@/lib/repo/stats";
-import { ActivityCalendar, FavoriteEpisodes, Habits, PerfectRuns, VersusImdb } from "@/components/stats/Insights";
+import { FavoriteEpisodes, Habits, PerfectRuns, VersusImdb } from "@/components/stats/Insights";
+import { RhythmExplorer, TasteExplorer, TogetherExplorer } from "@/components/stats/Explorer";
+import { explore } from "@/lib/analytics/explore";
 import { CinemaTimeline } from "@/components/stats/CinemaTimeline";
 import { plural } from "@/lib/domain/text";
 import { formatDate } from "@/lib/format";
@@ -64,6 +66,7 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
   const s = getStats();
   const rewatches = countRewatches("movie");
   const insights = getInsights();
+  const xp = explore();
   const want = anticipationStats(today);
   const planned = listAnticipated(today).filter((a) => a.plannedIn === "theater" && (a.state === "upcoming" || a.state === "out") && a.releaseDate);
   const totalMinutes = s.minutesWatched.movie + s.minutesWatched.tv + s.minutesWatched.anime;
@@ -100,6 +103,9 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
         <div>
           <h1>Insights</h1>
           <p className="sub">Everything you watch, play and read, in numbers and pictures. Only from your own records.</p>
+        </div>
+        <div className="toolbar">
+          <Link className="btn primary" href="/wrapped">Your Wrapped</Link>
         </div>
       </header>
 
@@ -178,7 +184,7 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
         {/* ── overview ─────────────────────────────────────────── */}
         <section id="overview" className="st-hero" aria-label="Totals">
           <div className="st-hero-main">
-            <span className="st-kicker">Time watched</span>
+            <span className="st-kicker">Screen time · films &amp; shows</span>
             <b className="st-huge">{formatMinutes(totalMinutes)}</b>
             <span className="st-sub">
               ≈ {plural(Math.round(totalMinutes / 1440), "day", "days")} of your life · {formatMinutes(lastYear)} in the last 12 months
@@ -291,40 +297,9 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
         <section id="rhythm" className="st-section">
           <header className="st-head">
             <h2>Your rhythm</h2>
-            <p className="hint">When you watch, and how much.</p>
+            <p className="hint">When you watch, play and read, and how much.</p>
           </header>
-          <ActivityCalendar i={insights} />
-          <div className="panel">
-            <header>
-              <h2>Hours per month</h2>
-              <ul className="st-legend inline">
-                {TYPES.map((x) => <li key={x.t}><span className={`swatch t-${x.t}`} />{x.label}</li>)}
-              </ul>
-            </header>
-            <div className="mchart">
-              <div className="mchart-grid" aria-hidden="true">
-                {gridLines.map((h) => (
-                  <span key={h} style={{ bottom: `${((h * 60) / maxMonth) * 100}%` }}><i>{h}h</i></span>
-                ))}
-              </div>
-              <div className="mchart-bars" role="list">
-                {s.months.map((m, k) => (
-                  <div key={m.month} role="listitem" tabIndex={0} className={`mbar${k === s.months.length - 1 ? " now" : ""}${m.month.endsWith("-01") ? " jan" : ""}`} aria-label={`${monthLabel(m.month)}: ${formatMinutes(m.minutes)}, ${m.movies} movies, ${m.episodes} episodes`}>
-                    <div className="mbar-col">
-                      {TYPES.map((x) => (m.byType[x.t] > 0 ? <span key={x.t} className={`t-${x.t}`} style={{ height: `${(m.byType[x.t] / maxMonth) * 100}%` }} /> : null))}
-                    </div>
-                    <span className="mbar-x">{MONTHS[Number(m.month.slice(5, 7)) - 1].slice(0, 1)}{m.month.endsWith("-01") && <small>{m.month.slice(2, 4)}</small>}</span>
-                    <span className="tip">
-                      <b>{monthLabel(m.month)}</b>
-                      {formatMinutes(m.minutes)}
-                      <br />
-                      {plural(m.movies, "movie", "movies")} · {plural(m.episodes, "episode", "episodes")}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
+          <RhythmExplorer x={xp} />
           <Habits i={insights} />
         </section>
 
@@ -334,33 +309,7 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
             <h2>Your taste</h2>
             <p className="hint">How you rate, and what you reach for.</p>
           </header>
-          <div className="st-grid">
-            <section className="panel span-7" aria-labelledby="ratings-h">
-              <header><h2 id="ratings-h">Your ratings</h2><span className="hint">{plural(ratedTotal, "title", "titles")} rated</span></header>
-              <div className="rhist" role="list">
-                {s.ratingHistogram.map((r) => (
-                  <div key={r.rating} className="rh" role="listitem" tabIndex={0} aria-label={`${r.rating} stars: ${r.count}`}>
-                    <span className="rh-n">{r.count || ""}</span>
-                    <div className="rh-col">{r.count > 0 && <span style={{ height: `${Math.max(3, (r.count / maxRating) * 100)}%`, background: heat(r.rating) }} />}</div>
-                    <span className="rh-x">{`${Math.floor(r.rating) || ""}${r.rating % 1 ? "½" : ""}`}</span>
-                  </div>
-                ))}
-              </div>
-            </section>
-            <section className="panel span-5" aria-labelledby="genre-stats-h">
-              <header><h2 id="genre-stats-h">Top genres</h2></header>
-              <ol className="glist">
-                {s.genres.slice(0, 8).map((g, k) => (
-                  <li key={g.name}>
-                    <span className="glist-k">{k + 1}</span>
-                    <span className="glist-name">{g.name}<small>{g.average != null ? `avg ★ ${g.average}` : "unrated"}</small></span>
-                    <span className="glist-bar"><span style={{ width: `${(g.count / maxGenre) * 100}%` }} /></span>
-                    <b>{g.count}</b>
-                  </li>
-                ))}
-              </ol>
-            </section>
-          </div>
+          <TasteExplorer x={xp} />
           <VersusImdb i={insights} />
           {s.topRated.length > 0 && (
             <section className="panel" aria-labelledby="top-h">
@@ -414,9 +363,10 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
         {/* ── company ──────────────────────────────────────────── */}
         <section id="company" className="st-section">
           <header className="st-head">
-            <h2>Who you watch with</h2>
-            <p className="hint">By time spent together.</p>
+            <h2>Who you share it with</h2>
+            <p className="hint">By time spent together, and what you share in Together spaces.</p>
           </header>
+          <TogetherExplorer x={xp} />
           <div className="panel">
             {s.people.length === 0 ? (
               <p className="hint">Add people in Settings and pick them on titles to see this.</p>

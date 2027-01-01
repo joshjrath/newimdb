@@ -42,7 +42,7 @@ export function PeoplePicker({ all, selected, onChange, onPeople }: { all: Perso
 
   return (
     <div className="field">
-      <span className="label" id="with-label">Watched with</span>
+      <span className="label" id="with-label">Shared with</span>
       <div className="chips with-chips" role="group" aria-labelledby="with-label">
         {all.map((p) => (
           <button key={p.id} type="button" className="chip" aria-pressed={selected.includes(p.id)} onClick={() => toggle(p.id)}>

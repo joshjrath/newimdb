@@ -297,8 +297,8 @@ export default async function LibraryPage({ params, searchParams }: { params: Pr
           </div>
         )}
         {(people.length > 0 || aloneCount > 0) && (
-          <div className="chips with-chips" aria-label="Filter by who you watched with">
-            <span className="label" style={{ alignSelf: "center", marginRight: 2 }}>Watched with</span>
+          <div className="chips with-chips" aria-label="Filter by who you shared it with">
+            <span className="label" style={{ alignSelf: "center", marginRight: 2 }}>Shared with</span>
             {aloneCount > 0 && (
               <Link className="chip" scroll={false} href={href({ with: alone ? undefined : "alone" })} aria-current={alone ? "true" : undefined} title="Titles with nobody in Watched with">
                 Alone <span className="hint">{aloneCount}</span>

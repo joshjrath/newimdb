@@ -66,6 +66,17 @@ export function describeReleaseDate(date: string | null, precision: Precision): 
   return `sometime in ${date}`;
 }
 
+/**
+ * How sure a release date is: confirmed (an exact day, on schedule or out), a range (month,
+ * quarter or year precision) or uncertain (TBA, delayed, or no date). Drawn three different ways.
+ */
+export type Certainty = "confirmed" | "range" | "uncertain";
+export function certaintyOf(e: Pick<ReleaseEvent, "date" | "precision" | "status">): Certainty {
+  if (!e.date || e.precision === "unknown" || e.status === "tba" || e.status === "delayed" || e.status === "cancelled") return "uncertain";
+  return e.precision === "day" ? "confirmed" : "range";
+}
+export const CERTAINTY_LABEL: Record<Certainty, string> = { confirmed: "Confirmed date", range: "Date range", uncertain: "Uncertain" };
+
 export const RELEASE_STATUS_LABEL: Record<ReleaseEvent["status"], string> = { scheduled: "Scheduled", delayed: "Delayed", released: "Released", cancelled: "Cancelled", tba: "TBA" };
 
 export interface DayLayers {

@@ -8,7 +8,9 @@ import { Sheet } from "@/components/ui/Sheet";
 import { mediaHref } from "@/lib/domain/links";
 import { TYPE_LABEL, type MediaType } from "@/lib/domain/types";
 import type { Plan, ReleaseEvent } from "@/lib/repo/eco/plans";
-import { RELEASE_STATUS_LABEL, addMonths, bucket, describeReleaseDate, monthKey, monthName, parseDay, releaseSpan } from "./calendarModel";
+import { CERTAINTY_LABEL, RELEASE_STATUS_LABEL, addMonths, bucket, certaintyOf, describeReleaseDate, monthKey, monthName, parseDay, releaseSpan } from "./calendarModel";
+import { WeekSlots, type Suggestion } from "./WeekSlots";
+import { duplicateOf } from "./slots";
 
 export type PlannerView = "month" | "week" | "agenda" | "timeline";
 type Did = { day: string; kinds: Record<string, number>; total: number };
@@ -50,6 +52,8 @@ export function Planner(props: {
   entries: Entry[];
   undated: ReleaseEvent[];
   queue: QueueRef[];
+  approved?: Record<number, string>;
+  suggest?: Suggestion | null;
 }) {
   const { view, anchor, today, days } = props;
   const router = useRouter();
@@ -59,6 +63,7 @@ export function Planner(props: {
   const [layers, setLayers] = useState({ releases: true, plans: true, did: true });
   const [editing, setEditing] = useState<Plan | "new" | null>(null);
   const [newDay, setNewDay] = useState(today);
+  const [newTime, setNewTime] = useState<string | null>(null);
   const [dragId, setDragId] = useState<number | null>(null);
   const [overDay, setOverDay] = useState<string | null>(null);
 
@@ -172,8 +177,9 @@ export function Planner(props: {
         {r.status !== "scheduled" && <span className={`pl-status s-${r.status}`}>{RELEASE_STATUS_LABEL[r.status]}</span>}
       </>
     );
-    const t = `Official release: ${label}, ${describeReleaseDate(r.date, r.precision)}${r.previousDate ? ` (was ${r.previousDate})` : ""}`;
-    return href ? <Link className="pl-release" href={href} title={t} aria-label={t}>{inner}</Link> : <span className="pl-release" title={t}>{inner}</span>;
+    const c = certaintyOf(r);
+    const t = `Official release (${CERTAINTY_LABEL[c].toLowerCase()}): ${label}, ${describeReleaseDate(r.date, r.precision)}${r.previousDate ? ` (was ${r.previousDate})` : ""}`;
+    return href ? <Link className={`pl-release c-${c}`} href={href} title={t} aria-label={t}>{inner}</Link> : <span className={`pl-release c-${c}`} title={t}>{inner}</span>;
   };
   const DidMark = ({ d }: { d: Did }) => (
     <span className="pl-did" title={`You did: ${Object.entries(d.kinds).map(([k, n]) => `${n} ${TYPE_LABEL[k as MediaType] ?? k}`).join(", ")}`}>
@@ -193,6 +199,7 @@ export function Planner(props: {
             aria-label={`Add a plan on ${dayLabel(d, true)}`}
             onClick={() => {
               setNewDay(d);
+              setNewTime(null);
               setEditing("new");
             }}
           >
@@ -236,19 +243,22 @@ export function Planner(props: {
     body = (
       <>
         {fuzzyBands}
-        <div className="pl-week">
-          {days.map((d) => (
-            <div key={d} className="pl-weekday">
-              <h3 className={d === props.today ? "today" : ""}>{dayLabel(d)}</h3>
-              {dayCell(d)}
-              {layers.did && groupDid(entriesBy.get(d) ?? []).map((g) => (
-                <div key={g.e.key} className="pl-did-row">
-                  <Link href={mediaHref({ id: g.e.mediaId, type: g.e.type as MediaType, title: g.e.title })}>{g.e.title}</Link> <span className="hint">{g.n > 1 ? `${g.n} entries` : g.line}{g.together ? " · Together" : ""}</span>
-                </div>
-              ))}
-            </div>
-          ))}
-        </div>
+        <WeekSlots
+          days={days}
+          today={props.today}
+          plans={plans}
+          releases={props.releases}
+          entries={props.entries}
+          layers={layers}
+          approved={props.approved ?? {}}
+          suggest={props.suggest ?? null}
+          onOpen={(p) => setEditing(p)}
+          onNew={(d, t) => {
+            setNewDay(d);
+            setNewTime(t);
+            setEditing("new");
+          }}
+        />
       </>
     );
   } else if (view === "agenda") {
@@ -295,9 +305,9 @@ export function Planner(props: {
     const planCount = (m: string) => plans.filter((p) => monthKey(p.startsOn) === m).length;
     const didCount = (m: string) => props.did.filter((d) => monthKey(d.day) === m).reduce((n, d) => n + d.total, 0);
     body = (
-      <div className="pl-timeline" style={{ ["--cols" as string]: 12 }}>
+      <div className="pl-timeline-scroll" tabIndex={0} role="region" aria-label="Twelve-month timeline (scrolls sideways)"><div className="pl-timeline" style={{ ["--cols" as string]: 12 }}>
         {months.map((m) => (
-          <Link key={m} className="pl-tl-head" style={{ gridRow: 1 }} href={`/calendar?view=month&d=${m}-01`}>{monthName(m).replace(/ (\d{4})$/, " ’$1").replace("’20", "’")}</Link>
+          <Link key={m} className="pl-tl-head" style={{ gridRow: 1 }} href={`/calendar?view=month&d=${m}-01`} aria-label={monthName(m)}>{monthName(m).slice(0, 3)} <span>{m.slice(0, 4)}</span></Link>
         ))}
         {layers.releases && rows.map(({ r, a, b }, i) => (
           <div key={r.id} className={`pl-tl-bar p-${r.precision} s-${r.status}`} style={{ gridColumn: `${a + 1} / ${b + 2}`, gridRow: i + 2 }}>
@@ -306,7 +316,7 @@ export function Planner(props: {
         ))}
         {layers.plans && months.map((m, i) => <div key={`p${m}`} className="pl-tl-plans" style={{ gridColumn: i + 1, gridRow: (layers.releases ? rows.length : 0) + 2 }}>{planCount(m) ? `${planCount(m)} plan${planCount(m) === 1 ? "" : "s"}` : ""}</div>)}
         {layers.did && months.map((m, i) => <div key={`d${m}`} className="pl-tl-did" style={{ gridColumn: i + 1, gridRow: (layers.releases ? rows.length : 0) + 3 }}>{didCount(m) ? `${didCount(m)} logged` : ""}</div>)}
-      </div>
+      </div></div>
     );
   }
 
@@ -330,6 +340,7 @@ export function Planner(props: {
           className="btn small primary"
           onClick={() => {
             setNewDay(props.today >= props.from && props.today <= props.to ? props.today : props.from);
+            setNewTime(null);
             setEditing("new");
           }}
         >
@@ -342,6 +353,13 @@ export function Planner(props: {
         <label className="pl-layer l-plans"><input type="checkbox" checked={layers.plans} onChange={(e) => setLayers({ ...layers, plans: e.target.checked })} /> Your plans</label>
         <label className="pl-layer l-did"><input type="checkbox" checked={layers.did} onChange={(e) => setLayers({ ...layers, did: e.target.checked })} /> What you actually did</label>
       </fieldset>
+      {layers.releases && (
+        <ul className="pl-certainty" aria-label="How sure a release date is">
+          <li><span className="pl-release c-confirmed" aria-hidden="true">Aa</span> Confirmed day</li>
+          <li><span className="pl-release c-range" aria-hidden="true">Aa</span> Range (month, quarter, year)</li>
+          <li><span className="pl-release c-uncertain" aria-hidden="true">Aa</span> Uncertain (TBA, delayed, no date)</li>
+        </ul>
+      )}
       {body}
       {layers.releases && props.undated.length > 0 && (
         <details className="pl-undated">
@@ -354,16 +372,19 @@ export function Planner(props: {
         </details>
       )}
       <PlanEditor
-        key={editing === "new" ? `new-${newDay}` : editing ? `e-${editing.id}` : "none"}
+        key={editing === "new" ? `new-${newDay}-${newTime}` : editing ? `e-${editing.id}` : "none"}
         plan={editing === "new" ? null : editing}
         open={editing !== null}
         defaultDay={newDay}
+        defaultTime={newTime}
         queue={props.queue}
         onClose={() => setEditing(null)}
         onMove={(p, d) => (setEditing(null), movePlan(p, d))}
         onSave={async (p, patch) => {
           setEditing(null);
           if (p) return update(p, patch, `Plan “${(patch.title as string) ?? p.title}” saved.`);
+          const dup = duplicateOf(plans.map((x) => ({ ...x })), { startsOn: String(patch.startsOn), startTime: (patch.startTime as string | null) ?? null, durationMin: (patch.durationMin as number | null) ?? null, mediaId: (patch.mediaId as number | null) ?? null, title: String(patch.title ?? props.queue.find((q) => q.mediaId === patch.mediaId)?.title ?? "") });
+          if (dup && !window.confirm(`“${dup.title}” is already planned that day${dup.startTime ? ` at ${dup.startTime}` : ""}. Add it again anyway?`)) return;
           try {
             const made = await eco<Plan>("plan.create", patch);
             toast.push("ok", `Planned “${made.title}” for ${dayLabel(made.startsOn)}.`, { label: "Undo", run: async () => (await eco("plan.delete", { id: made.id }), router.refresh()) });
@@ -379,10 +400,11 @@ export function Planner(props: {
   );
 }
 
-function PlanEditor({ plan, open, defaultDay, queue, onClose, onSave, onDelete, onDone, onMove }: {
+function PlanEditor({ plan, open, defaultDay, defaultTime, queue, onClose, onSave, onDelete, onDone, onMove }: {
   plan: Plan | null;
   open: boolean;
   defaultDay: string;
+  defaultTime?: string | null;
   queue: QueueRef[];
   onClose: () => void;
   onSave: (p: Plan | null, patch: Record<string, unknown>) => void;
@@ -395,7 +417,7 @@ function PlanEditor({ plan, open, defaultDay, queue, onClose, onSave, onDelete, 
     title: plan?.title ?? "",
     kind: plan?.kind ?? "watch",
     startsOn: plan?.startsOn ?? defaultDay,
-    startTime: plan?.startTime ?? "",
+    startTime: plan?.startTime ?? defaultTime ?? "",
     durationMin: plan?.durationMin ? String(plan.durationMin) : "",
     target: plan?.target ?? "",
     note: plan?.note ?? "",

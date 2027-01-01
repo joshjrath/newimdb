@@ -47,7 +47,7 @@ export function PeopleSettings({ initial }: { initial: PersonWithCount[] }) {
   return (
     <section className="panel" aria-labelledby="people-h">
       <header>
-        <h2 id="people-h">People you watch with</h2>
+        <h2 id="people-h">People you share with</h2>
         <span className="hint">Pick any of them, as many as you like, on a title&apos;s page in Studio.</span>
       </header>
 
