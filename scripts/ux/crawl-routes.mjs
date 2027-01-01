@@ -43,6 +43,9 @@ const statics = routes.filter((r) => !r.includes("["));
 const dynamics = routes.filter((r) => r.includes("["));
 // Public/auth routes are fetched without a cookie too.
 const PUBLIC = new Set(["/login", "/offline"]);
+// Public share pages answer 404 unless the owner made them public/unlisted (privacy by default).
+// Their not-found is streamed (styles arrive with the client bundle), so the raw-HTML style check is skipped.
+const SHARE = new Set(["/u"]);
 const results = [];
 const links = new Set();
 
@@ -64,7 +67,7 @@ async function get(route, withCookie = true) {
   return { route, status, ms, styled, shell, err, location: null, title: body.match(/<title>([^<]*)<\/title>/)?.[1] ?? null, notFound: /data-page="not-found"/.test(body), errorPage: /data-page="error"/.test(body) };
 }
 
-for (const r of statics) results.push(await get(r, !PUBLIC.has(r)));
+for (const r of statics) results.push({ ...(await get(r, !PUBLIC.has(r) && !SHARE.has(r))), ...(SHARE.has(r) ? { share: true } : {}) });
 // A second pass over pages linked from the first, to fill dynamic routes.
 // Links the app uses for these patterns even when no static page links them (aliases).
 for (const l of ["/universe/1"]) links.add(l);
@@ -85,6 +88,12 @@ for (const r of results) {
   const expect = r.expect ?? (r.route === "/login" || r.route === "/offline" ? 200 : 200);
   if (r.redirect) {
     console.log(`ok   ${r.status}  ${String(r.ms).padStart(5)}ms  ${r.route}${r.pattern ? `  (${r.pattern})` : ""}  → ${r.redirect}`);
+    continue;
+  }
+  if (r.share) {
+    const okShare = r.status === 200 || r.status === 404;
+    if (!okShare) bad++;
+    console.log(`${okShare ? "ok  " : "FAIL"} ${String(r.status).padEnd(4)} ${String(r.ms).padStart(5)}ms  ${r.route}  — public share page (${r.status === 404 ? "not shared: 404 as intended" : "shared"})`);
     continue;
   }
   const ok = r.skipped ? null : r.status === expect && r.styled && (r.shell || PUBLIC.has(r.route) || r.expect === 404 ? true : r.shell);
