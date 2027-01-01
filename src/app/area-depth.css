@@ -46,11 +46,13 @@
 /* Grids of cards */
 .dp-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
 .dp-grid.wide { grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); }
-.dp-card { padding: 0; overflow: hidden; }
-.dp-card-link { display: grid; color: inherit; text-decoration: none; height: 100%; }
+/* One full-width column (not the library .card's poster + body columns), so every card's image box
+   is the card's full width at a fixed 3:4 and the bodies line up across a row. */
+.dp-card { padding: 0; overflow: hidden; grid-template-columns: minmax(0, 1fr); gap: 0; align-items: stretch; }
+.dp-card-link { display: grid; grid-template-rows: auto 1fr; align-content: start; color: inherit; text-decoration: none; height: 100%; min-width: 0; }
 .dp-card-link:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; border-radius: inherit; }
-.dp-card-img { aspect-ratio: 3 / 4; background: var(--raised); display: grid; place-items: center; }
-.dp-card-body { display: grid; gap: 4px; padding: 10px 12px 12px; justify-items: start; }
+.dp-card-img { width: 100%; aspect-ratio: 3 / 4; overflow: hidden; background: var(--raised); display: grid; place-items: center; }
+.dp-card-body { display: grid; gap: 4px; padding: 10px 12px 12px; justify-items: start; align-content: start; }
 .dp-group { display: grid; gap: 10px; margin-bottom: 22px; }
 .dp-group-h { font-family: var(--display); font-size: 18px; margin: 0; }
 
