@@ -2,6 +2,7 @@ import { getDb, type DB } from "../../db";
 import { mediaHref } from "../../domain/links";
 import { TYPE_LABEL, type MediaType } from "../../domain/types";
 import { ledger, timeZoneOf, type LedgerEntry } from "../../analytics/ledger";
+import { timeSplit } from "../../analytics/facts";
 import type { Dna, DnaFacet, Evidence } from "../contracts";
 import { loadLibrary, type Dimension, type LibItem } from "./library";
 import { buildModel, confidenceOf, loadAdjustments, loadPenalties, stars, type Adjustment, type TasteModel } from "./model";
@@ -184,7 +185,7 @@ export function dnaDashboard(db: DB = getDb()): DnaDashboard {
     const topKind = [...kinds].sort((a, b) => b[1] - a[1])[0]?.[0];
     return {
       year, entries: es.length, rated: r.length, avg: r.length ? round2(r.reduce((a, t) => a + t.rating!, 0) / r.length) : null,
-      topKind: topKind ? TYPE_LABEL[topKind as MediaType] : null, topGenre, minutes: Math.round(es.reduce((a, e) => a + e.recordedMin + e.estimatedMin, 0)),
+      topKind: topKind ? TYPE_LABEL[topKind as MediaType] : null, topGenre, minutes: timeSplit(es).doneMin, // recorded + estimated, from the shared definition
     };
   });
 

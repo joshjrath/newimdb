@@ -36,6 +36,8 @@ export interface Facts {
     byType: Record<MediaType, { recordedMin: number; estimatedMin: number }>;
     /** Entries whose length isn't known (e.g. a rewatch of a whole series): counted, not timed. */
     untimed: number;
+    /** Records with no knowable length at all (see timeSplit's "unknown"). */
+    unknown: number;
   };
   activeDays: number;
   /** Lifetime only: entries with no valid date. For a period: how many exist outside any range. */
@@ -51,7 +53,7 @@ export function summarize(entries: LedgerEntry[], range: DayRange | null = null)
   const byType: Facts["time"]["byType"] = Object.fromEntries(Object.keys(ZERO_TYPES()).map((k) => [k, { recordedMin: 0, estimatedMin: 0 }])) as Facts["time"]["byType"];
   const f: Facts = {
     range, films: 0, cinema: 0, rewatches: 0, filmRewatches: 0, episodes: { tv: 0, anime: 0 }, chapters: 0, issues: 0, volumes: 0, pages: 0,
-    gamesFinished: 0, booksFinished: 0, abandoned: 0, sessions: 0, time: { recordedMin: 0, estimatedMin: 0, byType, untimed: 0 },
+    gamesFinished: 0, booksFinished: 0, abandoned: 0, sessions: 0, time: { recordedMin: 0, estimatedMin: 0, byType, untimed: 0, unknown: 0 },
     activeDays: 0, undated: 0, invalidDates: [], titles: 0,
   };
   const days = new Set<string>();
@@ -87,8 +89,11 @@ export function summarize(entries: LedgerEntry[], range: DayRange | null = null)
   }
   f.activeDays = days.size;
   f.titles = titles.size;
-  f.time.recordedMin = Math.round(f.time.recordedMin);
-  f.time.estimatedMin = Math.round(f.time.estimatedMin);
+  // Totals come from the one definition of time, so every page agrees to the minute.
+  const split = timeSplit(entries, range);
+  f.time.recordedMin = split.recordedMin;
+  f.time.estimatedMin = split.estimatedMin;
+  f.time.unknown = split.unknown;
   return f;
 }
 
@@ -150,4 +155,52 @@ export function streaks(entries: LedgerEntry[], today: string) {
 /** "12 h 30 m (estimated)" style helper for honest labels. */
 export function timeLabel(t: { recordedMin: number; estimatedMin: number }) {
   return { recorded: t.recordedMin, estimated: t.estimatedMin, hasBoth: t.recordedMin > 0 && t.estimatedMin > 0 };
+}
+
+// ---- one definition of "time" (Sprint 04) --------------------------------------------------
+
+/**
+ * The four kinds of time, defined once and used by Home, Insights, DNA, Wrapped and the Assistant:
+ *
+ *   recorded  minutes you timed or entered (sessions). Exact.
+ *   estimated screen runtime for films/episodes you watched without a session (title runtime,
+ *             else a typical length). Never for games, books, manga or comics.
+ *   planned   minutes on your calendar still to come (plan_event not done, day ≥ today, in range).
+ *             Future intent, never added to what you did.
+ *   unknown   how many records have no knowable length (reading/play without a session, a
+ *             whole-series rewatch, a finish): counted, never turned into minutes.
+ *
+ * The four are never summed into one "total". `doneMin` is recorded + estimated for places that
+ * need a single measure of past activity (e.g. ranking years), and is always labelled as such.
+ */
+export interface TimeSplit {
+  recordedMin: number;
+  estimatedMin: number;
+  plannedMin: number;
+  /** Plans still to come that have no duration. */
+  plannedUntimed: number;
+  unknown: number;
+  /** recorded + estimated (past activity only; label it "recorded + estimated"). */
+  doneMin: number;
+}
+
+/** Does this record have a knowable length? (No minutes recorded or estimated.) */
+export const lengthUnknown = (e: LedgerEntry) => e.recordedMin === 0 && e.estimatedMin === 0 && e.source !== "finish";
+
+export function timeSplit(entries: LedgerEntry[], range: DayRange | null = null, plans?: { today: string; rows: { startsOn: string; durationMin: number | null; done: boolean }[] }): TimeSplit {
+  let rec = 0, est = 0, unknown = 0;
+  for (const e of entries) {
+    if (range && (e.day == null || !inRange(e.day, range))) continue;
+    rec += e.recordedMin;
+    est += e.estimatedMin;
+    if (lengthUnknown(e)) unknown++;
+  }
+  let plannedMin = 0, plannedUntimed = 0;
+  for (const p of plans?.rows ?? []) {
+    if (p.done || p.startsOn < plans!.today || (range && !inRange(p.startsOn, range))) continue;
+    if (p.durationMin && p.durationMin > 0) plannedMin += p.durationMin;
+    else plannedUntimed++;
+  }
+  const recordedMin = Math.round(rec), estimatedMin = Math.round(est);
+  return { recordedMin, estimatedMin, plannedMin, plannedUntimed, unknown, doneMin: recordedMin + estimatedMin };
 }
