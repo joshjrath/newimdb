@@ -7,14 +7,21 @@ import { mediaHref } from "@/lib/domain/links";
 import { TYPE_LABEL, type MediaType } from "@/lib/domain/types";
 import { Icon } from "./Icon";
 
-type DeptLite = { key: string; label: string; href: string; blurb: string; icon: string };
+type DeptLite = { key: string; label: string; href: string; blurb: string; icon: string; words?: string; dept?: string };
 type Hit = { id: number; type: MediaType; title: string; year: number | null; posterUrl: string | null; status?: string };
 type Row =
   | { kind: "title"; id: string; hit: Hit }
   | { kind: "go"; id: string; label: string; sub: string; href: string; icon: string };
 
 const OPEN_EVENT = "palette:open";
+/** `#capture` opens the Quick Capture sheet instead of navigating. */
+const CAPTURE = "#capture";
 const ACTIONS: { label: string; sub: string; href: string; icon: string; words: string }[] = [
+  { label: "Quick capture", sub: "Mark an episode, log a film, a chapter, a session, a rating or a moment", href: CAPTURE, icon: "M12 5v14 M5 12h14", words: "capture log mark watched episode chapter session rate rating moment note quick today" },
+  { label: "Write in your journal", sub: "A new journal entry", href: "/journal?new=1", icon: "M6 3h11a2 2 0 012 2v16H8a2 2 0 01-2-2z M10 7h6 M10 11h6", words: "journal write entry reflection new" },
+  { label: "Start a tournament", sub: "A bracket of titles, characters or franchises", href: "/arena/tournaments?new=1", icon: "M8 4h8v6a4 4 0 01-8 0z M12 14v3 M8 20h8", words: "tournament bracket new start" },
+  { label: "Start a draft", sub: "A fantasy draft", href: "/arena/drafts?new=1", icon: "M8 4h8v6a4 4 0 01-8 0z M12 14v3 M8 20h8", words: "draft fantasy new start" },
+  { label: "Find something to watch", sub: "Recommendations from your ratings", href: "/recommended", icon: "M12 3a9 9 0 100 18 9 9 0 000-18z M15.5 8.5l-2 5-5 2 2-5z", words: "watch tonight recommend what should i watch find something" },
   { label: "Add a title", sub: "Movie, show, anime, game, book, manga or comic", href: "/studio/new", icon: "M12 5v14 M5 12h14", words: "add new create log" },
   { label: "Import & backup", sub: "Letterboxd, IMDb, JSON backup, full backup", href: "/studio/import", icon: "M12 4v12 M7 11l5 5 5-5 M5 20h14", words: "import export backup restore letterboxd imdb" },
   { label: "Data health", sub: "Merges, duplicates and conflicts to review", href: "/studio/health", icon: "M3 12h4l3-7 4 14 3-7h4", words: "duplicates merge conflicts health" },
@@ -124,18 +131,19 @@ export function CommandPalette({ departments }: { departments: DeptLite[] }) {
     const term = q.trim().toLowerCase();
     const titles = (term.length >= 2 ? hits : recent).map((hit) => ({ kind: "title" as const, id: `t${hit.id}`, hit }));
     const places = [
-      ...departments.map((d) => ({ label: d.label, sub: d.blurb, href: d.href, icon: d.icon, words: `${d.label} ${d.blurb}`.toLowerCase() })),
-      ...ACTIONS,
+      ...ACTIONS.slice(0, 5),
+      ...departments.map((d) => ({ label: d.label, sub: d.dept && d.dept !== d.label ? `${d.dept} · ${d.blurb}` : d.blurb, href: d.href, icon: d.icon, words: d.words ?? `${d.label} ${d.blurb}`.toLowerCase() })),
+      ...ACTIONS.slice(5),
     ]
       .filter((a, i, xs) => xs.findIndex((b) => b.href === a.href) === i)
-      .filter((a) => !term || a.label.toLowerCase().includes(term) || a.words.includes(term))
-      .slice(0, term ? 6 : 8)
+      .filter((a) => !term || a.label.toLowerCase().includes(term) || term.split(/\s+/).every((w) => a.words.includes(w)))
+      .slice(0, term ? 8 : 8)
       .map((a) => ({ kind: "go" as const, id: `g${a.href}`, label: a.label, sub: a.sub, href: a.href, icon: a.icon }));
     const ask: Row = { kind: "go", id: "gask", label: `Ask the Assistant: “${q.trim()}”`, sub: "Answered from your own records", href: `/assistant?from=palette&q=${encodeURIComponent(q.trim())}`, icon: ASK_ICON };
     // A question goes first; a plain search term keeps titles first and offers Ask after them.
     const all: Row[] = term.length >= 2 && looksLikeQuestion(term) ? [ask, ...titles, ...places] : [...titles, ...places];
     if (term.length >= 2 && !looksLikeQuestion(term)) all.push(ask);
-    if (term.length >= 2) all.push({ kind: "go", id: "gsearch", label: `Search everything for “${q.trim()}”`, sub: "Characters, episodes, moments, wiki, memories, reviews…", href: `/search?q=${encodeURIComponent(q.trim())}`, icon: "M11 4a7 7 0 100 14 7 7 0 000-14z M20 20l-4-4" });
+    if (term.length >= 2) all.push({ kind: "go", id: "gsearch", label: `Search everything for “${q.trim()}”`, sub: "Characters, episodes, journal, moments, tournaments, wiki, memories…", href: `/search?q=${encodeURIComponent(q.trim())}`, icon: "M11 4a7 7 0 100 14 7 7 0 000-14z M20 20l-4-4" });
     return all;
   }, [q, hits, recent, departments]);
 
@@ -144,6 +152,7 @@ export function CommandPalette({ departments }: { departments: DeptLite[] }) {
   const go = (r: Row | undefined) => {
     if (!r) return;
     close();
+    if (r.kind === "go" && r.href === CAPTURE) return void window.dispatchEvent(new Event("specular:capture"));
     router.push(r.kind === "title" ? mediaHref(r.hit) : r.href);
   };
 

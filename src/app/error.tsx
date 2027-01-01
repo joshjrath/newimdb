@@ -10,28 +10,32 @@ export default function ErrorPage({ error, reset }: { error: Error & { digest?: 
       .then(setHealth)
       .catch(() => {});
   }, []);
+  const offline = typeof navigator !== "undefined" && navigator.onLine === false;
+  const hit = health?.errors?.find((x) => x.digest === error.digest) ?? null;
   return (
-    <main className="error-page">
-      <div className="panel">
-        <h1>Something went wrong</h1>
-        <p>Your library is safe. This page couldn&apos;t load.</p>
-        {health && !health.ok && <p className="notice">The app can&apos;t open your library right now: {health.error}</p>}
-        {health?.diskFreeMb != null && health.diskFreeMb < 200 && (
-          <p className="notice">Your Railway volume is almost full ({health.diskFreeMb} MB free). In Railway, open the volume and increase its size, then redeploy.</p>
-        )}
-        <div className="toolbar">
-          <button className="btn primary" onClick={reset}>Try again</button>
-          <a className="btn ghost" href="/">Home</a>
-        </div>
-        {(() => {
-          const hit = health?.errors?.find((x) => x.digest === error.digest) ?? health?.errors?.[0];
-          return hit ? (
+    <main id="main" className="ux-bare">
+      <div className="ux-error" data-page="error" role="alert">
+        <div className="ux-error-card">
+          <p className="ux-error-code">Something went wrong</p>
+          <h1>This page couldn&apos;t load.</h1>
+          <p>Your library is safe: nothing was changed or lost. Trying again usually works.</p>
+          {offline && <p className="notice">You&apos;re offline. Captures you make are kept on this device and sent when you reconnect.</p>}
+          {health && !health.ok && <p className="notice">The app can&apos;t open your library right now: {health.error}</p>}
+          {health?.diskFreeMb != null && health.diskFreeMb < 200 && (
+            <p className="notice">Your data volume is almost full ({health.diskFreeMb} MB free). Increase the volume&apos;s size, then redeploy.</p>
+          )}
+          <div className="toolbar">
+            <button className="btn primary" onClick={reset}>Try again</button>
+            <a className="btn ghost" href="/">Go Home</a>
+            <a className="btn ghost" href="/studio/health">Library health</a>
+          </div>
+          {hit && (
             <p className="notice">
               What broke: <code>{hit.message}</code> on <code>{hit.path}</code>
             </p>
-          ) : null;
-        })()}
-        {error.digest && <p className="hint">Error code {error.digest}</p>}
+          )}
+          {error.digest && <p className="hint">Error code {error.digest}</p>}
+        </div>
       </div>
     </main>
   );

@@ -69,13 +69,16 @@ export function CaptureStrip({ targets }: { targets: CaptureTarget[] }) {
  * next episode, a film, a chapter, a game session, a rating, a watchlist add, a moment or a note.
  * A film is three taps: Capture → pick it → Log.
  */
-export function QuickCapture({ fab = true, label = "Capture" }: { fab?: boolean; label?: string }) {
+export function QuickCapture({ fab = true, label = "Capture", listen = fab }: { fab?: boolean; label?: string; listen?: boolean }) {
   const [open, setOpen] = useState(false);
   useEffect(() => {
+    // Only the shell's instance answers the global "open Capture" event (the phone tab bar's
+    // Capture button), so inline Capture buttons never open a second sheet.
+    if (!listen) return;
     const onOpen = () => setOpen(true);
     window.addEventListener("specular:capture", onOpen);
     return () => window.removeEventListener("specular:capture", onOpen);
-  }, []);
+  }, [listen]);
   return (
     <>
       <button className={fab ? "cap-fab" : "btn small"} onClick={() => setOpen(true)} aria-haspopup="dialog" aria-label="Quick capture: log something">

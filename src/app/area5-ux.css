@@ -1,1 +1,153 @@
-/* Sprint 05: ux area */
+/* Sprint 05: ux area — navigation, Quick Capture placement, horizontal rails, error pages,
+   iPhone/iPad layout and product-wide polish. Motion: transform/opacity only, ease-out,
+   150–250ms, and none under prefers-reduced-motion. */
+:root { --ease-ux: cubic-bezier(0.23, 1, 0.32, 1); --kb-inset: 0px; }
+
+/* ── rail (desktop / iPad landscape) ─────────────────────────────────── */
+.rail .dept[aria-current="true"] { color: var(--ink); }
+.rail .dept[aria-current="true"] .ico { color: var(--accent); }
+.dept-nav-studio { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--glass-line); }
+.dept-sub-group { display: grid; gap: 1px; }
+.dept-sub-group + .dept-sub-group { margin-top: 6px; }
+.dept-sub-h { padding: 6px 10px 2px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--dim); }
+.rail .rail-rest { gap: 0; }
+.rail .live { margin-top: auto; }
+.rail .dept-nav-studio + .live, .rail .dept-nav + .live { margin-top: 18px; }
+@media (min-width: 861px) {
+  /* the rail scrolls on short screens instead of clipping the last departments */
+  .rail { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+  .rail .dept-sub { animation: ux-sub-in 200ms var(--ease-ux); }
+}
+@keyframes ux-sub-in { from { opacity: 0; transform: translateY(-4px); } }
+
+/* ── phones and iPad portrait: five-item tab bar with a docked Capture ─── */
+@media (max-width: 860px) {
+  .rail-rest { display: none !important; }
+  .tabbar { align-items: end; }
+  .tabbar button.tab-capture { position: relative; color: var(--ink2); }
+  .tab-capture-disc {
+    display: grid; place-items: center; width: 46px; height: 46px; margin-top: -18px; border-radius: 50%;
+    background: var(--accent); color: var(--on-accent); box-shadow: 0 10px 24px -8px rgba(0, 0, 0, 0.8), 0 0 0 4px rgba(14, 14, 17, 0.9);
+    transition: transform 160ms var(--ease-ux);
+  }
+  .tabbar button.tab-capture:active .tab-capture-disc { transform: scale(0.92); }
+  .tabbar button.tab-more[data-here="true"] { color: var(--ink); }
+  .tabbar button.tab-more[data-here="true"] .ico { color: var(--accent); }
+  /* Capture lives in the tab bar on phones: no floating button over content */
+  .cap-fab { display: none !important; }
+  body:has(.cap-fab) #main { padding-bottom: calc(92px + env(safe-area-inset-bottom)); }
+  body:has(.cap-fab) .dv-chip { bottom: calc(84px + env(safe-area-inset-bottom)); }
+  /* the on-screen keyboard is up: the tab bar steps aside so forms aren't covered */
+  body.kb-open .tabbar { transform: translateY(110%); pointer-events: none; }
+  .tabbar { transition: transform 200ms var(--ease-ux); }
+}
+
+/* ── More sheet ───────────────────────────────────────────────────────── */
+.more-sheet .sheet-head { gap: 6px; }
+.more-sheet .sheet-head h2 { margin-right: auto; }
+.more-sheet .sheet-head .btn { min-height: var(--tap); }
+.more-groups { display: grid; gap: 18px; }
+.more-group h3 { margin: 0 0 8px; font: 650 12px/1.2 var(--ui); letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink3); }
+.more-group h3 a { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; color: inherit; text-decoration: none; }
+.more-group.is-here h3 a { color: var(--ink); }
+.more-group.is-here h3 .ico { color: var(--accent); }
+.more-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.more-chip {
+  display: inline-flex; align-items: center; gap: 8px; min-height: var(--tap); padding: 0 14px; border-radius: 14px;
+  background: var(--glass); border: 1px solid var(--glass-line); color: var(--ink2); font-size: 14px; font-weight: 550; text-decoration: none;
+  transition: background-color 150ms ease, transform 150ms var(--ease-ux);
+}
+.more-chip:active { transform: scale(0.97); }
+.more-chip .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--cat); }
+.more-chip .n { color: var(--dim); font-size: 12px; font-variant-numeric: tabular-nums; }
+.more-chip[aria-current="page"] { background: var(--glass-2); color: var(--ink); border-color: color-mix(in srgb, var(--accent) 50%, transparent); }
+@media (hover: hover) and (pointer: fine) { .more-chip:hover { background: var(--glass-2); color: var(--ink); } }
+.more-foot { display: flex; align-items: center; gap: 8px; padding-top: 6px; border-top: 1px solid var(--glass-line); color: var(--ink3); font-size: var(--t-sm); }
+.more-foot .pulse { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
+.more-foot button { margin-left: auto; min-height: var(--tap); padding: 0 6px; background: none; border: 0; color: var(--ink2); font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+@media (min-width: 861px) { .more-sheet { width: min(720px, calc(100vw - 48px)); } }
+
+/* ── Quick Capture (desktop): never over dialogs, sheets, sticky bars or the keyboard ─── */
+.cap-fab { transition: transform 200ms var(--ease-ux), opacity 150ms ease; }
+body:has(dialog[open]) .cap-fab, body.nav-open .cap-fab, body.kb-open .cap-fab, body.sheet-open .cap-fab { opacity: 0; pointer-events: none; transform: scale(0.9); }
+/* sticky save/selection bars and the Assistant composer sit where the button would: lift it above them */
+body:has(.savebar, .select-bar, .as-composer) .cap-fab { bottom: calc(96px + env(safe-area-inset-bottom)); }
+body:has(.savebar, .select-bar, .as-composer) #main { padding-bottom: calc(150px + env(safe-area-inset-bottom)); }
+@media (max-width: 860px) { body:has(.savebar, .select-bar) #main { padding-bottom: calc(160px + env(safe-area-inset-bottom)); } }
+
+/* ── horizontal rails: edge fades, snap, a peek of the next card, pointer buttons ─── */
+[data-hs] { scroll-snap-type: x proximity; scroll-padding-inline: 2px; }
+[data-hs="start"] { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 48px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 48px), transparent); }
+[data-hs="end"] { -webkit-mask-image: linear-gradient(90deg, transparent, #000 48px); mask-image: linear-gradient(90deg, transparent, #000 48px); }
+[data-hs="middle"] { -webkit-mask-image: linear-gradient(90deg, transparent, #000 48px, #000 calc(100% - 48px), transparent); mask-image: linear-gradient(90deg, transparent, #000 48px, #000 calc(100% - 48px), transparent); }
+.hs-btn {
+  position: fixed; z-index: 55; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%;
+  background: rgba(24, 24, 28, 0.92); color: var(--ink); border: 1px solid var(--glass-line); box-shadow: var(--shadow-2); cursor: pointer;
+  animation: ux-fade 150ms var(--ease-ux);
+}
+.hs-btn:active { transform: scale(0.94); }
+@media (hover: hover) and (pointer: fine) { .hs-btn:hover { background: rgba(40, 40, 46, 0.96); } }
+@keyframes ux-fade { from { opacity: 0; } }
+/* touch: the next card peeks in so it's obvious the row continues */
+@media (pointer: coarse) {
+  .rail-scroll, .an-row, .rec-row, .now-row, .dh-strip, .top-wall, .rewatch-most, .col-shelf-row, .pick-shelf-row { scroll-padding-inline: 12px; }
+  .hs-btns { display: none; }
+}
+
+/* ── error pages and not-found ───────────────────────────────────────── */
+.ux-error { min-height: min(70vh, 640px); display: grid; place-items: center; padding: 48px 16px; }
+.ux-error-card {
+  position: relative; width: min(560px, 100%); padding: 36px 32px 28px; border-radius: var(--r); overflow: hidden;
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.02)); border: 1px solid var(--glass-line); box-shadow: var(--shadow-2);
+  animation: ux-rise 240ms var(--ease-ux);
+}
+.ux-error-card::before {
+  content: ""; position: absolute; inset: -40% -20% auto auto; width: 320px; height: 320px; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--accent, #f2a79c) 22%, transparent), transparent);
+}
+.ux-error-code { font: 700 12px/1 var(--ui); letter-spacing: 0.18em; text-transform: uppercase; color: var(--accent, #f2a79c); margin: 0 0 14px; }
+.ux-error h1 { font-family: var(--serif); font-size: clamp(28px, 5vw, 40px); line-height: 1.05; letter-spacing: -0.02em; margin: 0 0 10px; }
+.ux-error p { color: var(--ink2); margin: 0 0 10px; max-width: 46ch; }
+.ux-error .toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
+.ux-error .toolbar .btn { min-height: var(--tap); }
+.ux-error-links { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--glass-line); font-size: var(--t-sm); }
+.ux-error-links a { color: var(--ink3); text-decoration: none; min-height: 32px; display: inline-flex; align-items: center; }
+@media (hover: hover) and (pointer: fine) { .ux-error-links a:hover { color: var(--ink); } }
+.ux-error .notice { margin-top: 12px; padding: 10px 12px; border-radius: var(--r-s); background: var(--glass); color: var(--ink2); font-size: var(--t-sm); }
+.ux-error .hint { color: var(--dim); font-size: var(--t-xs); margin-top: 12px; }
+@keyframes ux-rise { from { opacity: 0; transform: translateY(8px); } }
+/* global-error renders without the app stylesheet being guaranteed: it carries its own minimal look */
+.ux-global { margin: 0; min-height: 100dvh; background: #09090b; color: #f4f2ef; font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+
+/* ── iPhone / iPad layout ─────────────────────────────────────────────── */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+/* nothing wider than the screen */
+@media (max-width: 860px) {
+  #main { min-width: 0; overflow-x: clip; }
+  .page-head, .toolbar { min-width: 0; }
+  table { max-width: 100%; }
+  /* dialogs and sheets stay inside the visible viewport (keyboard included) */
+  dialog:not(.palette) { max-height: calc(100dvh - var(--kb-inset) - 12px); }
+  .sheet-body { max-height: calc(92dvh - var(--kb-inset)); }
+}
+/* touch targets: star inputs and small icon buttons at least 44px on touch screens */
+@media (pointer: coarse) {
+  .star-input { gap: 0; }
+  .star-input .star-btn { width: 44px; height: 44px; display: grid; place-items: center; }
+  .star-input .star-btn svg { width: 38px; height: 38px; }
+  .star-input .star-half, .star-input .star-half-fill svg { --star-size: 38px; }
+  .btn.icon, .icon-btn { min-width: 44px; min-height: 44px; }
+}
+/* large text: no fixed heights that clip */
+@media (max-width: 860px) {
+  .tabbar a, .tabbar button { min-height: 52px; height: auto; }
+}
+
+/* ── reduced motion ──────────────────────────────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  .rail .dept-sub, .ux-error-card, .hs-btn { animation: none; }
+  .tabbar, .cap-fab, .tab-capture-disc, .more-chip { transition: none; }
+}
+/* bare pages (error, anonymous 404): no shell, centred card */
+main.ux-bare { min-height: 100dvh; display: grid; place-items: center; padding: 16px; box-sizing: border-box; }
+main.ux-bare .ux-error { min-height: 0; width: 100%; }

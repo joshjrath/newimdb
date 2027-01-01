@@ -33,6 +33,18 @@ const nextConfig: NextConfig = {
   distDir: process.env.NEXT_DIST_DIR || ".next",
   poweredByHeader: false,
   serverExternalPackages: ["better-sqlite3"],
+  /**
+   * Short aliases (Sprint 05 navigation): typed or remembered paths land on the page that owns
+   * them. Nothing here moves an existing route; temporary (307) so they can change later.
+   */
+  async redirects() {
+    return [
+      ["/settings", "/studio/settings"], ["/health", "/studio/health"], ["/devices", "/studio/devices"], ["/sync", "/studio/devices"],
+      ["/connections", "/studio/connections"], ["/imports", "/studio/imports"], ["/trash", "/studio/recently-deleted"], ["/add", "/studio/new"],
+      ["/insights", "/stats"], ["/timeline", "/history"], ["/time-machine", "/history"], ["/drafts", "/arena/drafts"],
+      ["/tournaments", "/arena/tournaments"], ["/matchups", "/arena/matchups"], ["/universes", "/franchises"], ["/universe", "/franchises"],
+    ].map(([source, destination]) => ({ source, destination, permanent: false }));
+  },
   async headers() {
     return [{ source: "/:path*", headers: privateHeaders }];
   },
