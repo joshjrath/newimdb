@@ -1,0 +1,21 @@
+Restore rehearsal: large library (6,002 titles) at v35
+Source: <scratch>/s05/data/mig/v33-large/watch.db (SHA-256 watch.db:26705d0ff955bf2d4243b3d22203fd9832db9e9a6f7031c4681e047795ac9fd8 watch.db-wal:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855)
+Library copy: schema v35, 148 tables, 280626 rows, 0 uploaded files
+
+Full backup and restore
+  backup specular-watch-full-2027-01-01T17-44-18-802Z.tar: 34.4 MB in 2002 ms
+  verify-backup: PASS  archive extracted (5 files)
+  verify-backup: PASS  every file matches MANIFEST.sha256 (4 checked)
+  verify-backup: PASS  PRAGMA integrity_check: ok
+  verify-backup: PASS  PRAGMA foreign_key_check: 0 violations
+  verify-backup: PASS  personal records identical to backup-time inventory (145 kinds, 6002 titles)
+  verify-backup: PASS  every table byte-identical (154 tables)
+  verify-backup: PASS  uploaded images used by the library present and readable (0 referenced)
+  verify-backup: PASS  uploaded files identical to backup time by SHA-256 (0 checked)
+PASS  scripts/verify-backup.ts exit 0
+PASS  restored database row-by-row identical to the library in every table (147 tables, ids and values)
+PASS  restored: integrity ok, foreign-key violations 0
+PASS  uploaded files identical by SHA-256 (0 files)
+PASS  source database unchanged (SHA-256 identical)
+
+ALL CHECKS PASSED

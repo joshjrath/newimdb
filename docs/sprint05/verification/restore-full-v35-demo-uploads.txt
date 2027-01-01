@@ -1,0 +1,21 @@
+Restore rehearsal: v35 Sprint 05 demo with uploaded artwork and attachments
+Source: <scratch>/s05/data/demo/watch.db (SHA-256 watch.db:658df01a12c88b28a251a0abc6eb18b7bf76560c236a6dfd71e9a8552464f23f watch.db-wal:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855)
+Library copy: schema v35, 148 tables, 3925 rows, 58 uploaded files
+
+Full backup and restore
+  backup specular-watch-full-2027-01-01T17-44-16-835Z.tar: 15.5 MB in 143 ms
+  verify-backup: PASS  archive extracted (63 files)
+  verify-backup: PASS  every file matches MANIFEST.sha256 (62 checked)
+  verify-backup: PASS  PRAGMA integrity_check: ok
+  verify-backup: PASS  PRAGMA foreign_key_check: 0 violations
+  verify-backup: PASS  personal records identical to backup-time inventory (145 kinds, 31 titles)
+  verify-backup: PASS  every table byte-identical (154 tables)
+  verify-backup: PASS  uploaded images used by the library present and readable (58 referenced)
+  verify-backup: PASS  uploaded files identical to backup time by SHA-256 (58 checked)
+PASS  scripts/verify-backup.ts exit 0
+PASS  restored database row-by-row identical to the library in every table (147 tables, ids and values)
+PASS  restored: integrity ok, foreign-key violations 0
+PASS  uploaded files identical by SHA-256 (58 files)
+PASS  source database unchanged (SHA-256 identical)
+
+ALL CHECKS PASSED
