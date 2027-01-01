@@ -306,7 +306,7 @@ export function WeekSlots({ days, today, plans: initial, releases, entries, laye
         Drag a plan to a time or to “Any time” (long-press on touch). With the keyboard: focus a plan, use the arrow keys (Shift for an hour), pause to save; Enter opens it. Plans without a length are drawn an hour long. Nothing here changes your history.
       </p>
 
-      {suggest && <Suggestions s={suggest} days={days} onSchedule={(step, day, time) => commit(null, { startsOn: day, startTime: time }, { mediaId: step.mediaId, title: step.title, durationMin: step.minutes && step.basis !== "unknown" ? Math.min(1440, Math.round(step.minutes)) : null })} />}
+      {suggest && days.some((d) => d >= today) && <Suggestions s={suggest} days={days.filter((d) => d >= today)} onSchedule={(step, day, time) => commit(null, { startsOn: day, startTime: time }, { mediaId: step.mediaId, title: step.title, durationMin: step.minutes && step.basis !== "unknown" ? Math.min(1440, Math.round(step.minutes)) : null })} />}
     </div>
   );
 }
@@ -328,7 +328,7 @@ function Suggestions({ s, days, onSchedule }: { s: Suggestion; days: string[]; o
   const [when, setWhen] = useState<Record<number, { day: string; time: string }>>({});
   return (
     <section className="ws-suggest" aria-labelledby="ws-suggest-h">
-      <h3 id="ws-suggest-h">Suggested for this week</h3>
+      <h3 id="ws-suggest-h">Suggested for the rest of this week</h3>
       {s.state !== "ok" || !s.steps.length ? (
         <p className="hint">
           {s.state === "unavailable" ? "The planner isn't available right now." : "No suggestions yet: the planner needs more of your history and queue to suggest anything real."} Plans you approve from the Assistant or the planner show up in the grid marked “Approved suggestion”.
