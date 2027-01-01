@@ -79,6 +79,8 @@ export function CommandPalette({ departments }: { departments: DeptLite[] }) {
   const [hits, setHits] = useState<Hit[]>([]);
   const [recent, setRecent] = useState<Hit[]>([]);
   const [active, setActive] = useState(0);
+  const [mac, setMac] = useState(false);
+  useEffect(() => setMac(/Mac|iPhone|iPad/.test(navigator.platform)), []);
   const router = useRouter();
   const listId = useId();
 
@@ -253,7 +255,7 @@ export function CommandPalette({ departments }: { departments: DeptLite[] }) {
         <div className="palette-foot" aria-hidden="true">
           <span><kbd>↑</kbd><kbd>↓</kbd> move</span>
           <span><kbd>↵</kbd> open</span>
-          <span><kbd>/</kbd> or <kbd>⌘K</kbd> anywhere</span>
+          <span><kbd>/</kbd> or <kbd>{mac ? "⌘K" : "Ctrl K"}</kbd> anywhere</span>
         </div>
       </div>
     </dialog>

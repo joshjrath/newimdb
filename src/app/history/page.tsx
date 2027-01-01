@@ -248,7 +248,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
               <h2 id="tm-snap">Monthly snapshots</h2>
               <p className="tm-note">A snapshot records what was true when it was taken (top titles, favourite characters, top ranks, strongest genres). They start from now — past months are never filled in.</p>
               {snaps.length ? (
-                <ul className="tm-list">{snaps.map((s) => <li key={s.periodKey}>{fmtMonth(s.periodKey)} <span className="muted">· taken {fmtDay(s.takenAt.slice(0, 10))} · top: {s.data.topTitles.slice(0, 3).map((t) => t.title).join(", ") || "—"}</span></li>)}</ul>
+                <ul className="tm-list">{snaps.map((s) => <li key={s.periodKey}>{fmtMonth(s.periodKey)} <span className="muted">· taken {fmtDay(s.takenAt.slice(0, 10))} · top: {(s.data?.topTitles ?? []).slice(0, 3).map((t) => t.title).join(", ") || "—"}</span></li>)}</ul>
               ) : <p className="muted">No snapshots yet.</p>}
               <SnapshotButton />
             </section>
