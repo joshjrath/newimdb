@@ -32,6 +32,9 @@ const ACTIONS: { label: string; sub: string; href: string; icon: string; words: 
   { label: "Diary", sub: "Everything you logged, day by day", href: "/diary", icon: "M6 3h12v18H6z M9 8h6 M9 12h6", words: "diary log history journal" },
 ];
 
+const ASK_ICON = "M4 5h16v11H9l-5 4z M8 10h8";
+const looksLikeQuestion = (t: string) => /\?$|^(what|which|who|how|when|where|why|should|can|could|is|are|do|did|decide|build|plan|show|find|help)\b/i.test(t.trim());
+
 /** Opens the palette from anywhere. */
 export function openPalette() {
   window.dispatchEvent(new Event(OPEN_EVENT));
@@ -128,7 +131,10 @@ export function CommandPalette({ departments }: { departments: DeptLite[] }) {
       .filter((a) => !term || a.label.toLowerCase().includes(term) || a.words.includes(term))
       .slice(0, term ? 6 : 8)
       .map((a) => ({ kind: "go" as const, id: `g${a.href}`, label: a.label, sub: a.sub, href: a.href, icon: a.icon }));
-    const all: Row[] = [...titles, ...places];
+    const ask: Row = { kind: "go", id: "gask", label: `Ask the Assistant: “${q.trim()}”`, sub: "Answered from your own records", href: `/assistant?from=palette&q=${encodeURIComponent(q.trim())}`, icon: ASK_ICON };
+    // A question goes first; a plain search term keeps titles first and offers Ask after them.
+    const all: Row[] = term.length >= 2 && looksLikeQuestion(term) ? [ask, ...titles, ...places] : [...titles, ...places];
+    if (term.length >= 2 && !looksLikeQuestion(term)) all.push(ask);
     if (term.length >= 2) all.push({ kind: "go", id: "gsearch", label: `Search reviews and notes for “${q.trim()}”`, sub: "Full search in Studio", href: `/studio?q=${encodeURIComponent(q.trim())}`, icon: "M11 4a7 7 0 100 14 7 7 0 000-14z M20 20l-4-4" });
     return all;
   }, [q, hits, recent, departments]);
@@ -187,8 +193,9 @@ export function CommandPalette({ departments }: { departments: DeptLite[] }) {
         </div>
         <ul className="palette-list" id={listId} role="listbox" aria-label="Results">
           {rows.map((r, i) => {
+            const off = rows[0]?.id === "gask" ? 1 : 0;
             const header =
-              i === 0 && titleCount ? (term.length >= 2 ? "Titles" : "Recently active") : i === titleCount ? (term ? "Places & actions" : "Go to") : null;
+              r.id === "gask" ? (off ? "Ask" : null) : i === off && titleCount ? (term.length >= 2 ? "Titles" : "Recently active") : i === titleCount + off ? (term ? "Places & actions" : "Go to") : null;
             return (
               <li key={r.id} role="presentation">
                 {header && <div className="palette-h" aria-hidden="true">{header}</div>}
