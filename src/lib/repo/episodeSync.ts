@@ -168,9 +168,10 @@ export function syncShowEpisodes(
     if (lined && providerMax > 0 && !dataFreezeActive()) {
       for (const seg of segs().filter((x) => x.kind === "season" && x.season_number != null && x.season_number > providerMax && x.cour_number == null)) {
         const list = db
-          .prepare(`SELECT e.title, e.air_date AS airDate, a.state, a.rating FROM episode e LEFT JOIN episode_assessment a ON a.episode_id = e.id WHERE e.segment_id = ?`)
+          .prepare(`SELECT e.title, e.air_date AS airDate, a.state, a.rating, a.filler, a.favorite, a.solo, a.watched_at FROM episode e LEFT JOIN episode_assessment a ON a.episode_id = e.id WHERE e.segment_id = ?`)
           .all(seg.id) as { title: string | null; airDate: string | null; state: string | null; rating: number | null }[];
-        if (list.every((e) => (e.state ?? "unwatched") === "unwatched" && e.rating == null && isPlaceholderEpisode(e))) {
+        const aliased = db.prepare(`SELECT 1 FROM media_alias WHERE segment_id = ?`).get(seg.id);
+        if (!aliased && list.every((e) => !touchedEpisode(e) && isPlaceholderEpisode(e))) {
           db.prepare(`DELETE FROM segment WHERE id = ?`).run(seg.id);
           removedSeasons++;
         }
@@ -187,6 +188,17 @@ export function syncShowEpisodes(
 
 /** IMDb's stand-in title for an episode it only knows by number ("Episode #2.1"). */
 export const PLACEHOLDER_TITLE = /^episode\s*#?\s*\d+(\.\d+)?$/i;
+
+/**
+ * SQL condition (on episode_assessment aliased `a`): you've touched this episode in any way.
+ * Clean-up never removes such an episode, or a season holding one.
+ */
+export const PERSONAL_ASSESSMENT = `(a.state != 'unwatched' OR a.rating IS NOT NULL OR a.filler = 1 OR a.favorite = 1 OR a.solo != 0 OR a.watched_at IS NOT NULL)`;
+/** The same test in code, for rows selected with those columns. */
+export const touchedEpisode = (e: { state?: string | null; rating?: number | null; filler?: number | null; favorite?: number | null; solo?: number | null; watched_at?: string | null }) =>
+  (e.state ?? "unwatched") !== "unwatched" || e.rating != null || Boolean(e.filler) || Boolean(e.favorite) || Boolean(e.solo) || e.watched_at != null;
+/** A season a folded title (media_alias) points at is never a placeholder. */
+const ALIASED = `EXISTS (SELECT 1 FROM media_alias al WHERE al.segment_id = s.id)`;
 const thisYear = () => new Date().getUTCFullYear();
 
 /** An episode that's only a number on IMDb: no real title, and no date that says it's aired. */
@@ -218,7 +230,7 @@ export function removeLeftoverEpisodes(db: DB = getDb(), mediaIds?: number[]): n
   db.transaction(() => {
     for (const seg of segs) {
       const eps = db
-        .prepare(`SELECT e.id, e.number, e.title, e.air_date AS airDate, a.state, a.rating FROM episode e LEFT JOIN episode_assessment a ON a.episode_id = e.id WHERE e.segment_id = ? ORDER BY e.number`)
+        .prepare(`SELECT e.id, e.number, e.title, e.air_date AS airDate, a.state, a.rating, a.filler, a.favorite, a.solo, a.watched_at FROM episode e LEFT JOIN episode_assessment a ON a.episode_id = e.id WHERE e.segment_id = ? ORDER BY e.number`)
         .all(seg.id) as { id: number; number: number; title: string | null; airDate: string | null; state: string | null; rating: number | null }[];
       const realDates = eps.map((e) => e.airDate).filter((d): d is string => Boolean(d && /^\d{4}-\d{2}-\d{2}/.test(d)));
       const lastReal = realDates.sort().pop();
@@ -226,7 +238,7 @@ export function removeLeftoverEpisodes(db: DB = getDb(), mediaIds?: number[]): n
       const tail: number[] = [];
       for (let i = eps.length - 1; i >= 0; i--) {
         const e = eps[i];
-        const untouched = (e.state ?? "unwatched") === "unwatched" && e.rating == null;
+        const untouched = !touchedEpisode(e);
         if (!untouched || !isPlaceholderEpisode(e) || (e.airDate && e.airDate !== "TBA" && !/^\d{4}$/.test(e.airDate))) break;
         tail.push(e.id);
       }
@@ -244,7 +256,8 @@ export function removePlaceholderSeasons(db: DB = getDb(), mediaIds?: number[]):
     .prepare(
       `SELECT s.id, s.media_id FROM segment s JOIN media m ON m.id = s.media_id
        WHERE m.type IN ('tv', 'anime') AND s.kind = 'season' AND s.season_number > 1 ${only}
-         AND NOT EXISTS (SELECT 1 FROM episode e JOIN episode_assessment a ON a.episode_id = e.id WHERE e.segment_id = s.id AND (a.state != 'unwatched' OR a.rating IS NOT NULL))
+         AND NOT EXISTS (SELECT 1 FROM episode e JOIN episode_assessment a ON a.episode_id = e.id WHERE e.segment_id = s.id AND ${PERSONAL_ASSESSMENT})
+         AND NOT ${ALIASED}
          AND (provider IS NULL OR provider = 'imdb')`,
     )
     .all(...(mediaIds ?? [])) as { id: number; media_id: number }[];

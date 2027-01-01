@@ -35,11 +35,23 @@ const mediaBackup = z.object({
   watchDefault: z.enum(["together", "alone"]).optional(),
   segments: z.array(backupSegmentSchema),
   createdAt: z.string(),
+  /** v2: how the episodes are grouped on its page (season, cour, arc, ...). */
+  episodeView: z.string().max(40).nullable().optional(),
+  /** v2: fields you locked against automatic metadata, and a locked category. */
+  lockedFields: z.array(z.string().max(40)).max(50).optional(),
+  typeLocked: z.boolean().optional(),
+  /** v2: arcs you defined. */
+  arcs: z.array(z.object({ name: z.string().max(200), firstEp: z.number().int().min(1), lastEp: z.number().int().min(1), createdAt: z.string() })).max(2000).optional(),
+  /** v2: titles folded into this one (segmentIndex: which season they became). */
+  aliases: z
+    .array(z.object({ segmentIndex: z.number().int().nullable(), imdbId: z.string().nullable(), tmdbId: z.number().int().nullable(), title: z.string().max(500), year: z.number().int().nullable(), createdAt: z.string() }))
+    .max(2000)
+    .optional(),
 });
 
 export const backupSchema = z.object({
   format: z.literal(BACKUP_FORMAT),
-  version: z.literal(1),
+  version: z.union([z.literal(1), z.literal(2)]),
   exportedAt: z.string(),
   /** Your top lists and tier list (older backups don't have them). */
   rankings: z
@@ -52,7 +64,7 @@ export const backupSchema = z.object({
   releaseOrder: z.array(z.object({ year: z.number().int(), uids: z.array(z.string()).max(5000) })).max(500).optional(),
   /** Rewatches, by title (older backups don't have them). */
   rewatches: z
-    .array(z.object({ uid: z.string(), watchedOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), rating: z.number().nullable(), note: z.string().max(4000), watchedIn: z.enum(["theater", "streaming"]).nullable(), sourceRef: z.string().nullable() }))
+    .array(z.object({ uid: z.string(), watchedOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), rating: z.number().nullable(), note: z.string().max(4000), watchedIn: z.enum(["theater", "streaming"]).nullable(), sourceRef: z.string().nullable(), createdAt: z.string().optional() }))
     .max(100000)
     .optional(),
   /** Movies you want to see from the release calendar (older backups don't have them). */
@@ -62,6 +74,49 @@ export const backupSchema = z.object({
     .optional(),
   /** Your genre filters from Settings (older backups don't have them). */
   genres: z.array(z.object({ name: z.string().min(1).max(40), rules: genreRulesSchema })).max(500).optional(),
+  /** v2: your lists with their items in order. */
+  lists: z
+    .array(
+      z.object({
+        name: z.string().max(200),
+        description: z.string().max(4000),
+        sort: z.string().max(20),
+        sortKey: z.string().max(20).nullable(),
+        position: z.number().int().nullable(),
+        shareToken: z.string().max(200).nullable(),
+        shareRatings: z.number().int().nullable(),
+        createdAt: z.string(),
+        items: z.array(z.object({ uid: z.string(), position: z.number().int(), addedAt: z.string() })).max(20000),
+      }),
+    )
+    .max(2000)
+    .optional(),
+  /** v2: custom ranking boards. */
+  boards: z
+    .array(
+      z.object({
+        name: z.string().max(200),
+        source: z.string().max(40).nullable(),
+        sourceRef: z.string().max(200).nullable(),
+        mode: z.string().max(20),
+        createdAt: z.string(),
+        top: z.array(z.object({ uid: z.string(), position: z.number().int() })).max(20000),
+        tiers: z.array(z.object({ uid: z.string(), tier: z.string().max(10), position: z.number().int() })).max(20000),
+      }),
+    )
+    .max(500)
+    .optional(),
+  /** v2: everyone you watch with, including people with no titles yet. */
+  people: z.array(z.object({ name: z.string().max(60), createdAt: z.string() })).max(5000).optional(),
+  /** v2: recommendations you dismissed. */
+  dismissed: z.array(z.object({ key: z.string().max(300), title: z.string().max(500), dismissedAt: z.string() })).max(100000).optional(),
+  /** v2: import history (what came from Letterboxd/IMDb, and what was decided). */
+  imports: z
+    .array(z.object({ source: z.string().max(40), externalId: z.string().max(500), uid: z.string().nullable(), contentHash: z.string().nullable(), decision: z.string().max(40), payload: z.string().nullable(), importedAt: z.string() }))
+    .max(200000)
+    .optional(),
+  /** v2: background jobs you switched on or off. */
+  jobSettings: z.array(z.object({ key: z.string().max(80), enabled: z.boolean() })).max(200).optional(),
   media: z.array(mediaBackup),
 });
 
@@ -76,10 +131,44 @@ export function exportAll(db = getDb()): Backup {
     state: string;
   }[])
     choices.set(c.media_id, [...(choices.get(c.media_id) ?? []), { name: c.name, on: c.state === "manual" }]);
+  const uidOf = new Map((db.prepare(`SELECT id, uid FROM media`).all() as { id: number; uid: string }[]).map((r) => [r.id, r.uid]));
+  const rows = <T,>(sql: string, ...a: unknown[]) => db.prepare(sql).all(...a) as T[];
+  const extra = (id: number) => {
+    const m = db.prepare(`SELECT episode_view, locked_fields, type_locked FROM media WHERE id = ?`).get(id) as { episode_view: string | null; locked_fields: string; type_locked: number };
+    const segIds = rows<{ id: number }>(`SELECT id FROM segment WHERE media_id = ? ORDER BY position`, id).map((r) => r.id);
+    return {
+      episodeView: m.episode_view,
+      lockedFields: JSON.parse(m.locked_fields || "[]") as string[],
+      typeLocked: Boolean(m.type_locked),
+      arcs: rows<{ name: string; first_ep: number; last_ep: number; created_at: string }>(`SELECT name, first_ep, last_ep, created_at FROM arc WHERE media_id = ? ORDER BY first_ep`, id).map((a) => ({
+        name: a.name, firstEp: a.first_ep, lastEp: a.last_ep, createdAt: a.created_at,
+      })),
+      aliases: rows<{ segment_id: number | null; imdb_id: string | null; tmdb_id: number | null; title: string; year: number | null; created_at: string }>(
+        `SELECT segment_id, imdb_id, tmdb_id, title, year, created_at FROM media_alias WHERE media_id = ? ORDER BY id`, id,
+      ).map((a) => ({ segmentIndex: a.segment_id == null ? null : segIds.indexOf(a.segment_id) >= 0 ? segIds.indexOf(a.segment_id) : null, imdbId: a.imdb_id, tmdbId: a.tmdb_id, title: a.title, year: a.year, createdAt: a.created_at })),
+    };
+  };
   return {
     format: BACKUP_FORMAT,
-    version: 1,
+    version: 2,
     exportedAt: nowIso(),
+    lists: rows<{ id: number; name: string; description: string; sort: string; sort_key: string | null; position: number | null; share_token: string | null; share_ratings: number | null; created_at: string }>(
+      `SELECT id, name, description, sort, sort_key, position, share_token, share_ratings, created_at FROM list ORDER BY COALESCE(position, id), id`,
+    ).map((l) => ({
+      name: l.name, description: l.description, sort: l.sort, sortKey: l.sort_key, position: l.position, shareToken: l.share_token, shareRatings: l.share_ratings, createdAt: l.created_at,
+      items: rows<{ media_id: number; position: number; added_at: string }>(`SELECT media_id, position, added_at FROM list_item WHERE list_id = ? ORDER BY position`, l.id).map((i) => ({ uid: uidOf.get(i.media_id)!, position: i.position, addedAt: i.added_at })),
+    })),
+    boards: rows<{ id: number; name: string; source: string | null; source_ref: string | null; mode: string; created_at: string }>(`SELECT id, name, source, source_ref, mode, created_at FROM ranking_board ORDER BY id`).map((b) => ({
+      name: b.name, source: b.source, sourceRef: b.source_ref, mode: b.mode, createdAt: b.created_at,
+      top: rows<{ media_id: number; position: number }>(`SELECT media_id, position FROM board_top WHERE board_id = ? ORDER BY position`, b.id).map((t) => ({ uid: uidOf.get(t.media_id)!, position: t.position })),
+      tiers: rows<{ media_id: number; tier: string; position: number }>(`SELECT media_id, tier, position FROM board_tier WHERE board_id = ? ORDER BY tier, position`, b.id).map((t) => ({ uid: uidOf.get(t.media_id)!, tier: t.tier, position: t.position })),
+    })),
+    people: rows<{ name: string; created_at: string }>(`SELECT name, created_at FROM person ORDER BY id`).map((p) => ({ name: p.name, createdAt: p.created_at })),
+    dismissed: rows<{ key: string; title: string; dismissed_at: string }>(`SELECT key, title, dismissed_at FROM recommendation_dismissed`).map((d) => ({ key: d.key, title: d.title, dismissedAt: d.dismissed_at })),
+    imports: rows<{ source: string; external_id: string; media_id: number | null; content_hash: string | null; decision: string; payload: string | null; imported_at: string }>(
+      `SELECT source, external_id, media_id, content_hash, decision, payload, imported_at FROM import_record ORDER BY id`,
+    ).map((r) => ({ source: r.source, externalId: r.external_id, uid: r.media_id == null ? null : uidOf.get(r.media_id) ?? null, contentHash: r.content_hash, decision: r.decision, payload: r.payload, importedAt: r.imported_at })),
+    jobSettings: rows<{ key: string; enabled: number }>(`SELECT key, enabled FROM job_setting ORDER BY key`).map((j) => ({ key: j.key, enabled: Boolean(j.enabled) })),
     genres: listGenres(db).map(({ name, rules }) => ({ name, rules })),
     rankings: exportRankings(db),
     releaseOrder: exportReleaseOrder(db),
@@ -106,6 +195,7 @@ export function exportAll(db = getDb()): Backup {
           episodes: episodes.map(({ number, title, airDate, overview, state, rating, filler, favorite, company, watchedAt }) => ({ number, title, airDate, overview, state, rating, filler, favorite: Boolean(favorite), ...(company ? { company } : {}), watchedAt })),
         })),
         createdAt: m.createdAt,
+        ...extra(id),
       };
     }),
   };
@@ -134,23 +224,107 @@ export function summarizeBackup(b: Backup, db = getDb()) {
   };
 }
 
+/** Rows that point at a title and aren't (all) in a backup: carried over when a title is replaced. */
+const CHILD_TABLES: { table: string; cols: string[] }[] = [
+  { table: "list_item", cols: ["list_id", "position", "added_at"] },
+  { table: "arc", cols: ["name", "first_ep", "last_ep", "created_at"] },
+  { table: "board_top", cols: ["board_id", "position"] },
+  { table: "board_tier", cols: ["board_id", "tier", "position"] },
+  { table: "ranking_item", cols: ["kind", "position"] },
+  { table: "tier_item", cols: ["tier", "position"] },
+  { table: "release_rank", cols: ["year", "position"] },
+  { table: "watch_log", cols: ["watched_on", "rating", "note", "watched_in", "source_ref", "created_at"] },
+  { table: "anticipation", cols: ["added_at", "release_date", "digital_date", "planned_in", "priority", "note", "skipped_at"] },
+  { table: "media_external_id", cols: ["provider", "external_id", "created_at"] },
+  { table: "media_tag", cols: ["tag_id"] },
+  { table: "media_person", cols: ["person_id"] },
+  { table: "media_genre", cols: ["genre_id", "state"] },
+];
+
+interface Captured {
+  rows: Map<string, Record<string, unknown>[]>;
+  aliases: (Record<string, unknown> & { segIndex: number | null })[];
+  importIds: number[];
+  mergeLogIds: number[];
+}
+
+/** Everything linked to an existing title, before it is replaced by the backup's copy. */
+function captureLinks(db: DB, id: number): Captured {
+  const rows = new Map<string, Record<string, unknown>[]>();
+  for (const t of CHILD_TABLES) rows.set(t.table, db.prepare(`SELECT ${t.cols.join(", ")} FROM ${t.table} WHERE media_id = ?`).all(id) as Record<string, unknown>[]);
+  const segIds = (db.prepare(`SELECT id FROM segment WHERE media_id = ? ORDER BY position`).all(id) as { id: number }[]).map((r) => r.id);
+  const aliases = (db.prepare(`SELECT segment_id, imdb_id, tmdb_id, title, year, created_at FROM media_alias WHERE media_id = ?`).all(id) as Record<string, unknown>[]).map((a) => ({
+    ...a,
+    segIndex: a.segment_id == null ? null : segIds.indexOf(a.segment_id as number) >= 0 ? segIds.indexOf(a.segment_id as number) : null,
+  }));
+  const importIds = (db.prepare(`SELECT id FROM import_record WHERE media_id = ?`).all(id) as { id: number }[]).map((r) => r.id);
+  const mergeLogIds = (db.prepare(`SELECT id FROM merge_log WHERE kept_media_id = ?`).all(id) as { id: number }[]).map((r) => r.id);
+  return { rows, aliases, importIds, mergeLogIds };
+}
+
+/** Put captured links back onto the new row. The backup's own values win where both exist. */
+function relink(db: DB, id: number, c: Captured) {
+  for (const t of CHILD_TABLES) {
+    const ins = db.prepare(`INSERT OR IGNORE INTO ${t.table} (media_id, ${t.cols.join(", ")}) VALUES (?, ${t.cols.map(() => "?").join(", ")})`);
+    for (const r of c.rows.get(t.table) ?? []) {
+      if (t.table === "watch_log" && watchLogExists(db, id, r)) continue;
+      if (t.table === "arc" && db.prepare(`SELECT 1 FROM arc WHERE media_id = ? AND name = ? AND first_ep = ? AND last_ep = ?`).get(id, r.name, r.first_ep, r.last_ep)) continue;
+      ins.run(id, ...t.cols.map((k) => r[k]));
+    }
+  }
+  const segIds = (db.prepare(`SELECT id FROM segment WHERE media_id = ? ORDER BY position`).all(id) as { id: number }[]).map((r) => r.id);
+  for (const a of c.aliases) insertAliasOnce(db, id, a.segIndex == null ? null : segIds[a.segIndex] ?? null, a as never);
+  for (const i of c.importIds) db.prepare(`UPDATE import_record SET media_id = ? WHERE id = ?`).run(id, i);
+  for (const i of c.mergeLogIds) db.prepare(`UPDATE merge_log SET kept_media_id = ? WHERE id = ?`).run(id, i);
+}
+
+function watchLogExists(db: DB, mediaId: number, r: Record<string, unknown>): boolean {
+  return Boolean(
+    db
+      .prepare(`SELECT 1 FROM watch_log WHERE media_id = ? AND watched_on = ? AND rating IS ? AND note = ? AND watched_in IS ?`)
+      .get(mediaId, r.watched_on ?? r.watchedOn, r.rating ?? null, r.note ?? "", r.watched_in ?? r.watchedIn ?? null),
+  );
+}
+
+function insertAliasOnce(db: DB, mediaId: number, segmentId: number | null, a: { imdb_id?: string | null; tmdb_id?: number | null; title: string; year: number | null; created_at: string }) {
+  if (db.prepare(`SELECT 1 FROM media_alias WHERE media_id = ? AND title = ? AND created_at = ?`).get(mediaId, a.title, a.created_at)) return;
+  db.prepare(`INSERT INTO media_alias (media_id, segment_id, imdb_id, tmdb_id, title, year, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`).run(
+    mediaId, segmentId, a.imdb_id ?? null, a.tmdb_id ?? null, a.title, a.year, a.created_at,
+  );
+}
+
 /**
- * Restore. "merge": entries with the same uid are replaced, others added, nothing else removed.
- * "replace": library is emptied first. Either way a DB snapshot is taken beforehand, and it's all one transaction.
+ * Restore.
+ *  - "merge": titles in the backup replace the same titles (by uid) in the library; every link
+ *    to them that the backup doesn't describe (lists, arcs, boards, rankings, rewatches, import
+ *    records, aliases, merge history...) is carried over to the restored copy. Titles not in the
+ *    backup are untouched. Lists and boards are merged by name.
+ *  - "replace": the library is emptied first, then rebuilt from the backup.
+ * Either way a database snapshot is taken first and it all runs in one transaction.
  */
 export async function restoreBackup(b: Backup, mode: "merge" | "replace", db = getDb()) {
   const snapshot = await snapshotDatabase("pre-restore", db);
   const counts = { created: 0, replaced: 0 };
   db.transaction(() => {
-    if (mode === "replace") db.prepare(`DELETE FROM media`).run();
+    if (mode === "replace") {
+      db.prepare(`DELETE FROM media`).run();
+      if (b.lists) db.prepare(`DELETE FROM list`).run();
+      if (b.boards) db.prepare(`DELETE FROM ranking_board`).run();
+    }
     // Genre filters first, so restored titles are tagged as they go in. Existing ones keep their rules.
     const have = new Set(listGenres(db).map((g) => g.name.toLowerCase()));
     const insGenre = db.prepare(`INSERT INTO genre (name, rules, created_at) VALUES (?, ?, ?)`);
     for (const g of b.genres ?? []) if (!have.has(g.name.toLowerCase())) insGenre.run(g.name, JSON.stringify(g.rules), nowIso());
     const genreId = new Map(listGenres(db).map((g) => [g.name.toLowerCase(), g.id]));
+    for (const p of b.people ?? [])
+      if (!db.prepare(`SELECT 1 FROM person WHERE name = ? COLLATE NOCASE`).get(p.name)) db.prepare(`INSERT INTO person (name, created_at) VALUES (?, ?)`).run(p.name, p.createdAt);
     for (const m of b.media) {
-      if (db.prepare(`DELETE FROM media WHERE uid = ?`).run(m.uid).changes) counts.replaced++;
-      else counts.created++;
+      const existing = db.prepare(`SELECT id FROM media WHERE uid = ?`).get(m.uid) as { id: number } | undefined;
+      const links = existing ? captureLinks(db, existing.id) : null;
+      if (existing) {
+        db.prepare(`DELETE FROM media WHERE id = ?`).run(existing.id);
+        counts.replaced++;
+      } else counts.created++;
       const { source, sourceRef, lastWatchedAt, createdAt, updatedAt, ...review } = m.review;
       const id = insertMedia(
         {
@@ -170,13 +344,63 @@ export async function restoreBackup(b: Backup, mode: "merge" | "replace", db = g
       );
       db.prepare(`UPDATE review SET last_watched_at = ?, created_at = ?, updated_at = ? WHERE media_id = ?`).run(lastWatchedAt, createdAt, updatedAt, id);
       db.prepare(`UPDATE media SET created_at = ?, watch_default = ? WHERE id = ?`).run(m.createdAt, m.watchDefault ?? null, id);
+      if (m.episodeView !== undefined) db.prepare(`UPDATE media SET episode_view = ? WHERE id = ?`).run(m.episodeView, id);
+      if (m.lockedFields) db.prepare(`UPDATE media SET locked_fields = ? WHERE id = ?`).run(JSON.stringify(m.lockedFields), id);
+      if (m.typeLocked !== undefined) db.prepare(`UPDATE media SET type_locked = ? WHERE id = ?`).run(m.typeLocked ? 1 : 0, id);
       const segIds = (db.prepare(`SELECT id FROM segment WHERE media_id = ? ORDER BY position`).all(id) as { id: number }[]).map((r) => r.id);
       m.segments.forEach((s, i) => restoreAssessments(db, segIds[i], s.episodes));
       for (const c of m.genreChoices ?? []) {
         const gid = genreId.get(c.name.toLowerCase());
         if (gid) setMediaGenre(db, id, gid, c.on);
       }
+      for (const a of m.arcs ?? [])
+        if (!db.prepare(`SELECT 1 FROM arc WHERE media_id = ? AND name = ? AND first_ep = ? AND last_ep = ?`).get(id, a.name, a.firstEp, a.lastEp))
+          db.prepare(`INSERT INTO arc (media_id, name, first_ep, last_ep, created_at) VALUES (?, ?, ?, ?, ?)`).run(id, a.name, a.firstEp, Math.max(a.firstEp, a.lastEp), a.createdAt);
+      for (const a of m.aliases ?? [])
+        insertAliasOnce(db, id, a.segmentIndex == null ? null : segIds[a.segmentIndex] ?? null, { imdb_id: a.imdbId, tmdb_id: a.tmdbId, title: a.title, year: a.year, created_at: a.createdAt });
+      if (links) relink(db, id, links);
     }
+    const idOf = (uid: string | null) => (uid ? ((db.prepare(`SELECT id FROM media WHERE uid = ?`).get(uid) as { id: number } | undefined)?.id ?? null) : null);
+    for (const l of b.lists ?? []) {
+      const found = db.prepare(`SELECT id FROM list WHERE name = ? AND created_at = ?`).get(l.name, l.createdAt) as { id: number } | undefined;
+      const listId =
+        found?.id ??
+        Number(
+          (db
+            .prepare(`INSERT INTO list (name, description, sort, sort_key, position, share_token, share_ratings, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`)
+            .get(l.name, l.description, l.sort, l.sortKey, l.position, l.shareToken, l.shareRatings ?? 0, l.createdAt, nowIso()) as { id: number }).id,
+        );
+      const ins = db.prepare(`INSERT OR IGNORE INTO list_item (list_id, media_id, position, added_at) VALUES (?, ?, ?, ?)`);
+      for (const it of l.items) {
+        const mid = idOf(it.uid);
+        if (mid) ins.run(listId, mid, it.position, it.addedAt);
+      }
+    }
+    for (const bd of b.boards ?? []) {
+      const found = db.prepare(`SELECT id FROM ranking_board WHERE name = ? AND created_at = ?`).get(bd.name, bd.createdAt) as { id: number } | undefined;
+      const boardId =
+        found?.id ??
+        Number(
+          (db
+            .prepare(`INSERT INTO ranking_board (name, source, source_ref, mode, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?) RETURNING id`)
+            .get(bd.name, bd.source, bd.sourceRef, bd.mode, bd.createdAt, nowIso()) as { id: number }).id,
+        );
+      for (const t of bd.top) {
+        const mid = idOf(t.uid);
+        if (mid) db.prepare(`INSERT OR IGNORE INTO board_top (board_id, media_id, position) VALUES (?, ?, ?)`).run(boardId, mid, t.position);
+      }
+      for (const t of bd.tiers) {
+        const mid = idOf(t.uid);
+        if (mid) db.prepare(`INSERT OR IGNORE INTO board_tier (board_id, media_id, tier, position) VALUES (?, ?, ?, ?)`).run(boardId, mid, t.tier, t.position);
+      }
+    }
+    for (const d of b.dismissed ?? []) db.prepare(`INSERT OR IGNORE INTO recommendation_dismissed (key, title, dismissed_at) VALUES (?, ?, ?)`).run(d.key, d.title, d.dismissedAt);
+    for (const r of b.imports ?? [])
+      db.prepare(`INSERT OR IGNORE INTO import_record (source, external_id, media_id, content_hash, decision, payload, imported_at) VALUES (?, ?, ?, ?, ?, ?, ?)`).run(
+        r.source, r.externalId, idOf(r.uid), r.contentHash, r.decision, r.payload, r.importedAt,
+      );
+    for (const j of b.jobSettings ?? [])
+      db.prepare(`INSERT ${mode === "replace" ? "OR REPLACE" : "OR IGNORE"} INTO job_setting (key, enabled, updated_at) VALUES (?, ?, ?)`).run(j.key, j.enabled ? 1 : 0, nowIso());
     if (b.genres?.length) applyGenres(db);
     if (b.rankings) restoreRankings(b.rankings, db);
     if (b.releaseOrder) restoreReleaseOrder(b.releaseOrder, db);

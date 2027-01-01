@@ -4,17 +4,21 @@ import { normalizeTitle } from "../domain/text";
 import { baseTitle } from "../domain/animeSeasons";
 import type { MediaType, ReviewSource } from "../domain/types";
 import { audit } from "./audit";
-import { fillEmptyMetadata, getMedia, metadataOf } from "./media";
-import { peopleFor, setMediaPeople } from "./people";
-import { setMediaTags, tagsFor } from "./tags";
+import { mergeEntries, type MergeReport } from "./safeMerge";
 
 /**
  * The same film or show imported twice (e.g. once from Letterboxd, once from IMDb).
  * Matched by IMDb or TMDB id, or by the same title and year. Merging keeps one entry,
- * preferring Letterboxd, then your own, then IMDb's, and folds the others into it.
+ * preferring Letterboxd, then your own, then IMDb's, and folds the others into it without
+ * losing anything (see safeMerge.ts).
+ *
+ * A group is `certain` only when every link in it is a shared identifier (IMDb id, TMDB id,
+ * Letterboxd URL). Groups joined by name and year are only suggestions: they are never merged
+ * automatically, because two different films can share a title and a year.
  */
 
 export interface DuplicateGroup {
+  certain: boolean;
   keep: { id: number; title: string; year: number | null; source: ReviewSource; rating: number | null };
   remove: { id: number; title: string; year: number | null; source: ReviewSource; rating: number | null }[];
 }
@@ -52,13 +56,18 @@ export function findDuplicates(db = getDb()): DuplicateGroup[] {
   const find = (x: number): number => (parent.get(x) === x ? x : (parent.set(x, find(parent.get(x)!)), parent.get(x)!));
   // IMDb ids each group already holds: two different IMDb ids are two different titles, whatever the name.
   const imdbOf = new Map(rows.map((r) => [r.id, new Set(r.imdb_id ? [r.imdb_id] : [])]));
+  const weak = new Set<number>(); // groups joined at least once by name rather than by id
   const join = (a: number, b: number, byId = false) => {
     const [ra, rb] = [find(a), find(b)];
-    if (ra === rb) return;
+    if (ra === rb) {
+      if (!byId) weak.add(ra);
+      return;
+    }
     const [ia, ib] = [imdbOf.get(ra)!, imdbOf.get(rb)!];
     if (!byId && ia.size && ib.size && ![...ia].some((x) => ib.has(x))) return;
     parent.set(ra, rb);
     imdbOf.set(rb, new Set([...ia, ...ib]));
+    if (!byId || weak.has(ra)) weak.add(rb);
   };
   const seen = new Map<string, number>();
   const link = (k: string | null, id: number, byId = false) => {
@@ -113,54 +122,41 @@ export function findDuplicates(db = getDb()): DuplicateGroup[] {
     .filter((g) => g.length > 1)
     .map((g) => {
       const sorted = [...g].sort((a, b) => RANK[(a.source ?? "manual") as ReviewSource] - RANK[(b.source ?? "manual") as ReviewSource] || a.id - b.id);
-      return { keep: view(sorted[0]), remove: sorted.slice(1).map(view) };
+      return { certain: !weak.has(find(g[0].id)), keep: view(sorted[0]), remove: sorted.slice(1).map(view) };
     });
 }
 
-function mergeInto(db: DB, keepId: number, removeId: number) {
-  const other = getMedia(removeId, db)!;
-  fillEmptyMetadata(keepId, metadataOf(other), db);
-  setMediaTags(db, keepId, [...tagsFor(db, keepId), ...tagsFor(db, removeId)]);
-  setMediaPeople(db, keepId, [...new Set([...peopleFor(db, keepId), ...peopleFor(db, removeId)].map((p) => p.id))]);
-  // The kept review stays; only gaps are filled from the other one.
-  db.prepare(
-    `UPDATE review SET rating = COALESCE(rating, ?), body = CASE WHEN body = '' THEN ? ELSE body END,
-       watched_on = COALESCE(watched_on, ?), last_watched_at = MAX(COALESCE(last_watched_at, ''), COALESCE(?, '')) WHERE media_id = ?`,
-  ).run(other.review.rating, other.review.body, other.review.watchedOn, other.review.lastWatchedAt, keepId);
-  // Episode ratings live on the other entry's seasons: move them over when the kept one has none.
-  const keepHasSeasons = db.prepare(`SELECT 1 FROM segment WHERE media_id = ?`).get(keepId);
-  if (!keepHasSeasons) db.prepare(`UPDATE segment SET media_id = ? WHERE media_id = ?`).run(keepId, removeId);
-  db.prepare(`UPDATE import_record SET media_id = ? WHERE media_id = ?`).run(keepId, removeId);
-  db.prepare(`UPDATE watch_log SET media_id = ? WHERE media_id = ?`).run(keepId, removeId);
-  db.prepare(`UPDATE OR IGNORE anticipation SET media_id = ? WHERE media_id = ?`).run(keepId, removeId);
-  db.prepare(`DELETE FROM media WHERE id = ?`).run(removeId);
-  db.prepare(`UPDATE media SET version = version + 1 WHERE id = ?`).run(keepId);
-}
-
-/** Merge every duplicate group (a backup is saved first). Returns how many entries were removed. */
-export function mergeDuplicates(db = getDb()): { groups: number; removed: number; backup: string | null } {
-  const groups = findDuplicates(db);
-  if (!groups.length) return { groups: 0, removed: 0, backup: null };
+/**
+ * Merge duplicate groups (a database snapshot is saved first). By default only `certain`
+ * groups; pass `groups` to merge specific ones you've reviewed.
+ */
+export function mergeDuplicates(
+  db = getDb(),
+  opts: { onlyCertain?: boolean; groups?: { keepId: number; removeIds: number[] }[] } = {},
+): { groups: number; removed: number; conflicts: number; backup: string | null; reports: MergeReport[] } {
+  const plan =
+    opts.groups ??
+    findDuplicates(db)
+      .filter((g) => !opts.onlyCertain || g.certain)
+      .map((g) => ({ keepId: g.keep.id, removeIds: g.remove.map((r) => r.id) }));
+  if (!plan.length) return { groups: 0, removed: 0, conflicts: 0, backup: null, reports: [] };
   const backup = snapshotSync(db, process.env.DATABASE_FILE || path.join(dataDir(), "watch.db"), "before-merging-duplicates");
-  let removed = 0;
+  const reports: MergeReport[] = [];
   db.transaction(() => {
-    for (const g of groups) for (const r of g.remove) {
-      mergeInto(db, g.keep.id, r.id);
-      removed++;
-    }
-    audit(db, "merge_duplicates", "library", null, { groups: groups.length, removed });
+    for (const g of plan) for (const id of g.removeIds) reports.push(mergeEntries(db, g.keepId, id, "duplicate"));
+    audit(db, "merge_duplicates", "library", null, { groups: plan.length, removed: reports.length });
   })();
-  return { groups: groups.length, removed, backup: backup && path.basename(backup) };
+  return { groups: plan.length, removed: reports.length, conflicts: reports.reduce((n, r) => n + r.conflicts.length, 0), backup: backup && path.basename(backup), reports };
 }
 
 /**
- * Runs after every import, on start-up and with the background checks, so the same film or
- * show never stays in the library twice. Letterboxd's review wins, then yours, then IMDb's.
+ * Background/after-import merging: only groups that share an identifier, never name-only
+ * matches, and only when the data freeze is lifted (callers check dataFreezeActive()).
  */
 export function autoMergeDuplicates(db = getDb()): number {
   try {
-    const r = mergeDuplicates(db);
-    if (r.removed) console.log(`[duplicates] merged ${r.removed} duplicate entr${r.removed === 1 ? "y" : "ies"} (backup: ${r.backup ?? "none"})`);
+    const r = mergeDuplicates(db, { onlyCertain: true });
+    if (r.removed) console.log(`[duplicates] merged ${r.removed} duplicate entr${r.removed === 1 ? "y" : "ies"} (${r.conflicts} conflicts kept for review; backup: ${r.backup ?? "none"})`);
     return r.removed;
   } catch (e) {
     console.error("[duplicates] automatic merge failed:", e);

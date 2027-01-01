@@ -48,3 +48,19 @@ describe("data freeze", () => {
     expect(getMediaDetail(m.id)!.segments.filter((s) => s.kind === "season")).toHaveLength(1);
   });
 });
+
+describe("job switches", () => {
+  it("destructive jobs never run while frozen, whatever their switch; others follow their switch", async () => {
+    const { jobAllowed, setJobSwitch } = await import("@/lib/jobs");
+    setJobSwitch("duplicates", true);
+    expect(jobAllowed("duplicates")).toBe(false);
+    process.env.DATA_FREEZE = "off";
+    expect(jobAllowed("duplicates")).toBe(true);
+    setJobSwitch("duplicates", false);
+    expect(jobAllowed("duplicates")).toBe(false);
+    delete process.env.DATA_FREEZE;
+    expect(jobAllowed("posters")).toBe(true);
+    setJobSwitch("posters", false);
+    expect(jobAllowed("posters")).toBe(false);
+  });
+});

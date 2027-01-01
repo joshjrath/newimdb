@@ -159,15 +159,26 @@ describe("between seasons isn't abandoned", () => {
   });
 });
 
-describe("100% is always Completed", () => {
-  it("even over a status you picked yourself", () => {
+describe("your own status pick", () => {
+  it("holds until you watch again; finishing afterwards makes it Completed", () => {
     const m = show("Picked", 2);
     bulkAssess(m.id, ids(m.id).slice(0, 1), "watched", undefined);
+    getDb().prepare(`UPDATE episode_assessment SET watched_at = ?, updated_at = ?`).run(new Date(Date.now() - 7_200_000).toISOString(), new Date(Date.now() - 7_200_000).toISOString());
     bulkUpdate([m.id], "set_status", { status: "on_hold" }); // your pick
-    getDb().prepare(`UPDATE review SET status_manual_at = ? WHERE media_id = ?`).run(new Date(Date.now() + 60_000).toISOString(), m.id); // clearly after your last watch
+    getDb().prepare(`UPDATE review SET status_manual_at = ? WHERE media_id = ?`).run(new Date(Date.now() - 3_600_000).toISOString(), m.id); // after your last watch
     applyAutoStatus();
     expect(getMedia(m.id)!.review.status).toBe("on_hold");
-    bulkAssess(m.id, ids(m.id).slice(1), "watched", undefined); // finishes it
+    bulkAssess(m.id, ids(m.id).slice(1), "watched", undefined); // finishes it, after the pick
     expect(getMedia(m.id)!.review.status).toBe("completed");
+  });
+
+  it("is not overwritten at 100% when you picked it after finishing", () => {
+    const m = show("Finished then dropped", 2);
+    bulkAssess(m.id, ids(m.id), "watched", undefined);
+    getDb().prepare(`UPDATE episode_assessment SET watched_at = ?, updated_at = ?`).run(new Date(Date.now() - 7_200_000).toISOString(), new Date(Date.now() - 7_200_000).toISOString());
+    bulkUpdate([m.id], "set_status", { status: "dropped" });
+    getDb().prepare(`UPDATE review SET status_manual_at = ? WHERE media_id = ?`).run(new Date(Date.now() - 3_600_000).toISOString(), m.id);
+    applyAutoStatus();
+    expect(getMedia(m.id)!.review.status).toBe("dropped");
   });
 });

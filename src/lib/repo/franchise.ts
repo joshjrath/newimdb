@@ -2,9 +2,7 @@ import path from "node:path";
 import { dataDir, getDb, nowIso, snapshotSync, type DB } from "../db";
 import { franchiseMerges, seasonNumberIn, subtitleOf, type FranchiseEntry } from "../domain/franchise";
 import { defaultSegmentLabel } from "../domain/types";
-import { audit } from "./audit";
-import { peopleFor, setMediaPeople } from "./people";
-import { setMediaTags, tagsFor } from "./tags";
+import { mergeEntries } from "./safeMerge";
 
 /**
  * Folds anime films, OVAs and extra-season entries into their series, so Demon Slayer
@@ -130,24 +128,10 @@ function foldInto(db: DB, hostId: number, e: FranchiseEntry & Row) {
       );
     }
   }
-  // Keep its review text, tags and people on the series.
-  if (review?.body.trim()) {
-    db.prepare(`UPDATE review SET body = CASE WHEN body = '' THEN ? ELSE body || char(10) || char(10) || ? END WHERE media_id = ?`).run(
-      `${e.title}: ${review.body.trim()}`,
-      `${e.title}: ${review.body.trim()}`,
-      hostId,
-    );
-  }
-  setMediaTags(db, hostId, [...tagsFor(db, hostId), ...tagsFor(db, e.id)]);
-  setMediaPeople(db, hostId, [...new Set([...peopleFor(db, hostId), ...peopleFor(db, e.id)].map((p) => p.id))]);
+  // Remember the folded title (imports find it inside the series), then move every other
+  // personal record across without losing anything (safeMerge.ts records any clashes).
   db.prepare(`INSERT INTO media_alias (media_id, segment_id, imdb_id, tmdb_id, title, year, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`).run(hostId, firstSegment, e.imdb_id, e.tmdb_id, e.title, e.year, now);
-  db.prepare(`UPDATE media_alias SET media_id = ? WHERE media_id = ?`).run(hostId, e.id);
-  db.prepare(`UPDATE import_record SET media_id = ? WHERE media_id = ?`).run(hostId, e.id);
-  db.prepare(`UPDATE watch_log SET media_id = ? WHERE media_id = ?`).run(hostId, e.id);
-  db.prepare(`UPDATE OR IGNORE anticipation SET media_id = ? WHERE media_id = ?`).run(hostId, e.id);
-  db.prepare(`DELETE FROM media WHERE id = ?`).run(e.id);
-  db.prepare(`UPDATE media SET version = version + 1, updated_at = ? WHERE id = ?`).run(now, hostId);
-  audit(db, "group_franchise", "media", hostId, { folded: e.title, id: e.id });
+  mergeEntries(db, hostId, e.id, "franchise", { segmentsMoved: true, keepMetadata: true, ratingPlaced: e.standalone && !own.length });
 }
 
 const g = globalThis as unknown as { __grouped?: GroupedTitle[] };

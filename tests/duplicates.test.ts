@@ -92,7 +92,13 @@ describe("movies never stay twice", () => {
     imdb("Perfect Days", 2024, { imdbId: "tt27503384" });
     const keep4 = lb("Aftersun", null);
     imdb("Aftersun", 2022, { imdbId: "tt19770238" });
-    expect(autoMergeDuplicates()).toBe(4);
+    // Name matches are suggestions, never merged automatically (two films can share a name).
+    expect(autoMergeDuplicates()).toBe(0);
+    const groups = findDuplicates();
+    expect(groups).toHaveLength(4);
+    expect(groups.every((g) => !g.certain)).toBe(true);
+    // Merging the reviewed groups explicitly works as before.
+    mergeDuplicates(undefined, { groups: groups.map((g) => ({ keepId: g.keep.id, removeIds: g.remove.map((r) => r.id) })) });
     expect(countMedia().movie).toBe(4);
     expect(getMedia(keep.id)).toMatchObject({ imdbId: "tt23289160", review: { rating: 4.5 } });
     for (const k of [keep2, keep3, keep4]) expect(getMedia(k.id)).not.toBeNull();
@@ -112,7 +118,10 @@ describe("movies never stay twice", () => {
   it("folds an anime film from Letterboxd into the IMDb one filed under Anime", () => {
     createMedia({ type: "anime", metadata: { title: "The Boy and the Heron", year: 2023, imdbId: "tt6587046" } }, { source: "imdb" });
     lb("The Boy and the Heron", 2023);
-    expect(autoMergeDuplicates()).toBe(1);
+    expect(autoMergeDuplicates()).toBe(0);
+    const [g] = findDuplicates();
+    expect(g.certain).toBe(false);
+    mergeDuplicates(undefined, { groups: [{ keepId: g.keep.id, removeIds: g.remove.map((r) => r.id) }] });
     expect(countMedia().total).toBe(1);
   });
 });

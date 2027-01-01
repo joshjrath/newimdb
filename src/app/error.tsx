@@ -27,7 +27,7 @@ export default function ErrorPage({ error, reset }: { error: Error & { digest?: 
           const hit = health?.errors?.find((x) => x.digest === error.digest) ?? health?.errors?.[0];
           return hit ? (
             <p className="notice">
-              What broke (send this to Claude): <code>{hit.message}</code> on <code>{hit.path}</code>
+              What broke: <code>{hit.message}</code> on <code>{hit.path}</code>
             </p>
           ) : null;
         })()}

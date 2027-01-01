@@ -1,11 +1,12 @@
 import { authConfigured, authProblem, MIN_PRODUCTION_PASSWORD } from "@/lib/auth";
 import { LoginForm } from "./LoginForm";
+import { safeNextPath } from "@/lib/safeRedirect";
 
 export const metadata = { title: "Sign in" };
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
   const { next } = await searchParams;
-  const safeNext = next && next.startsWith("/") && !next.startsWith("//") ? next : "/watch/movies";
+  const safeNext = safeNextPath(next);
   return (
     <main className="login" id="main">
       <div className="stack login-box">

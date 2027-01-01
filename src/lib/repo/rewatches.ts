@@ -124,21 +124,24 @@ export function countRewatches(type: "movie" | "tv" | "anime" = "movie", db = ge
 
 /* backups: by title uid */
 export function exportRewatches(db = getDb()) {
-  return db.prepare(`SELECT m.uid, w.watched_on AS watchedOn, w.rating, w.note, w.watched_in AS watchedIn, w.source_ref AS sourceRef FROM watch_log w JOIN media m ON m.id = w.media_id ORDER BY w.id`).all() as {
+  return db.prepare(`SELECT m.uid, w.watched_on AS watchedOn, w.rating, w.note, w.watched_in AS watchedIn, w.source_ref AS sourceRef, w.created_at AS createdAt FROM watch_log w JOIN media m ON m.id = w.media_id ORDER BY w.id`).all() as {
     uid: string;
     watchedOn: string;
     rating: number | null;
     note: string;
     watchedIn: Rewatch["watchedIn"];
     sourceRef: string | null;
+    createdAt?: string;
   }[];
 }
 
 export function restoreRewatches(rows: ReturnType<typeof exportRewatches>, db = getDb()) {
   const idOf = db.prepare(`SELECT id FROM media WHERE uid = ?`);
   const ins = db.prepare(`INSERT OR IGNORE INTO watch_log (media_id, watched_on, rating, note, watched_in, source_ref, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`);
+  // Skip a rewatch that's already there (restoring twice, or carried over from the library).
+  const has = db.prepare(`SELECT 1 FROM watch_log WHERE media_id = ? AND watched_on = ? AND rating IS ? AND note = ? AND watched_in IS ?`);
   for (const r of rows) {
     const m = idOf.get(r.uid) as { id: number } | undefined;
-    if (m) ins.run(m.id, r.watchedOn, r.rating, r.note, r.watchedIn, r.sourceRef, nowIso());
+    if (m && !has.get(m.id, r.watchedOn, r.rating, r.note, r.watchedIn)) ins.run(m.id, r.watchedOn, r.rating, r.note, r.watchedIn, r.sourceRef, r.createdAt ?? nowIso());
   }
 }

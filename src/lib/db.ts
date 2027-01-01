@@ -460,6 +460,54 @@ const MIGRATIONS: string[] = [
   CREATE INDEX IF NOT EXISTS anime_catalog_mal ON anime_catalog(mal_id);
   CREATE INDEX IF NOT EXISTS anime_catalog_pop ON anime_catalog(popularity DESC);
   `,
+  // 25 — Sprint 01 foundation. Additive only: new tables, nothing existing is changed.
+  //   merge_log:         every merge/fold keeps a full snapshot of the removed entry and any
+  //                      values that couldn't be combined, so nothing is silently discarded
+  //   media_external_id: provider ids for any kind of media (TMDB, IMDb, IGDB, ISBN, ...);
+  //                      backfilled from the existing id columns, which stay authoritative
+  //   job_setting:       on/off per background job, chosen in Settings
+  //   artwork_palette:   colours taken from a poster/backdrop, cached for page theming
+  `
+  CREATE TABLE IF NOT EXISTS merge_log (
+    id            INTEGER PRIMARY KEY,
+    at            TEXT NOT NULL,
+    kind          TEXT NOT NULL,
+    kept_media_id INTEGER REFERENCES media(id) ON DELETE SET NULL,
+    kept_uid      TEXT NOT NULL,
+    kept_title    TEXT NOT NULL,
+    removed_uid   TEXT NOT NULL,
+    removed_title TEXT NOT NULL,
+    snapshot      TEXT NOT NULL,
+    conflicts     TEXT NOT NULL DEFAULT '[]',
+    resolved_at   TEXT
+  );
+  CREATE INDEX IF NOT EXISTS merge_log_kept ON merge_log(kept_media_id);
+  CREATE TABLE IF NOT EXISTS media_external_id (
+    media_id    INTEGER NOT NULL REFERENCES media(id) ON DELETE CASCADE,
+    provider    TEXT NOT NULL,
+    external_id TEXT NOT NULL,
+    created_at  TEXT NOT NULL,
+    PRIMARY KEY (media_id, provider, external_id)
+  );
+  CREATE INDEX IF NOT EXISTS media_external_id_lookup ON media_external_id(provider, external_id);
+  INSERT OR IGNORE INTO media_external_id (media_id, provider, external_id, created_at)
+    SELECT id, 'tmdb:' || CASE type WHEN 'movie' THEN 'movie' ELSE 'tv' END, CAST(tmdb_id AS TEXT), created_at FROM media WHERE tmdb_id IS NOT NULL
+    UNION ALL SELECT id, 'imdb', imdb_id, created_at FROM media WHERE imdb_id IS NOT NULL AND imdb_id <> ''
+    UNION ALL SELECT id, 'mal', CAST(mal_id AS TEXT), created_at FROM media WHERE mal_id IS NOT NULL
+    UNION ALL SELECT id, 'anilist', CAST(anilist_id AS TEXT), created_at FROM media WHERE anilist_id IS NOT NULL
+    UNION ALL SELECT id, 'tvmaze', CAST(tvmaze_id AS TEXT), created_at FROM media WHERE tvmaze_id IS NOT NULL
+    UNION ALL SELECT id, 'letterboxd', letterboxd_url, created_at FROM media WHERE letterboxd_url IS NOT NULL AND letterboxd_url <> '';
+  CREATE TABLE IF NOT EXISTS job_setting (
+    key        TEXT PRIMARY KEY,
+    enabled    INTEGER NOT NULL CHECK (enabled IN (0, 1)),
+    updated_at TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS artwork_palette (
+    src         TEXT PRIMARY KEY,
+    palette     TEXT NOT NULL,
+    computed_at TEXT NOT NULL
+  );
+  `,
 ];
 
 /** Whether the database was created just now (no earlier data), per connection. */

@@ -14,7 +14,7 @@ import { getSegments } from "./media";
  * has aired) never count against you, and specials/OVAs/films are extras. When a show you
  * finished gets a new episode or season, it goes back to Currently watching (the new
  * episode's air date counts as activity, so the 30/90-day clock starts then). If you pick a status
- * yourself, it holds until you next watch an episode of that show. The inactivity clock
+ * yourself, it holds (even at 100%) until you next watch an episode of that show. The inactivity clock
  * counts from when automatic status started, not from old import dates.
  */
 
@@ -123,15 +123,15 @@ export function applyAutoStatus(db = getDb(), opts: { mediaIds?: number[]; segme
       const segs = segmentsOf(r.id);
       markUndatedUpcoming(db, segs);
       const caughtUp = !hasUnwatchedAired(segs, { ignoreFiller: r.type === "anime" });
-      // 100% is always Completed, whatever was picked before.
+      // A status you picked yourself always holds until you watch something after picking it,
+      // even at 100% (you may have chosen Dropped or On hold on purpose).
+      if (r.status_manual_at && (!r.last_activity || r.status_manual_at > r.last_activity)) continue;
       if (caughtUp && r.status !== "completed") {
         set.run(r.id, "completed", nowIso(), nowIso());
         moves.push({ id: r.id, from: r.status, to: "completed" });
         changed++;
         continue;
       }
-      // Otherwise your own pick holds until you watch something newer.
-      if (r.status_manual_at && (!r.last_activity || r.status_manual_at > r.last_activity)) continue;
       // A new episode coming out counts as activity: a finished show with something new is
       // back to Currently watching (not straight to On hold because you finished it long ago).
       const newest = caughtUp ? null : newestUnwatchedAired(segs, r.type === "anime");

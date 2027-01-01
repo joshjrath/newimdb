@@ -11,11 +11,14 @@ export const dynamic = "force-dynamic";
  */
 export async function GET() {
   const out: Record<string, unknown> = { ok: true };
-  try {
-    const st = fs.statfsSync(dataDir());
-    out.diskFreeMb = Math.round((st.bavail * st.bsize) / 1048576);
-    out.diskTotalMb = Math.round((st.blocks * st.bsize) / 1048576);
-  } catch {}
+  const owner = await isOwner().catch(() => false);
+  // Disk figures only for you: they say nothing to a stranger but the size of your library.
+  if (owner)
+    try {
+      const st = fs.statfsSync(dataDir());
+      out.diskFreeMb = Math.round((st.bavail * st.bsize) / 1048576);
+      out.diskTotalMb = Math.round((st.blocks * st.bsize) / 1048576);
+    } catch {}
   try {
     getDb().prepare(`SELECT 1`).get();
   } catch (e) {
@@ -24,7 +27,7 @@ export async function GET() {
   }
   // Signed in: also the last server errors, so the error page can say what broke.
   try {
-    if (out.ok && (await isOwner())) out.errors = recentErrors().slice(0, 5);
+    if (out.ok && owner) out.errors = recentErrors().slice(0, 5);
   } catch {}
   return Response.json(out, { status: out.ok ? 200 : 503, headers: { "Cache-Control": "no-store" } });
 }

@@ -89,15 +89,48 @@ function sweepAttempts(now: number) {
   for (const [k, a] of attempts) if (now - a.first > WINDOW) attempts.delete(k);
 }
 
+/** Failures from every address together: a backstop when addresses are spoofed or rotated. */
+const GLOBAL = "*all*";
+const MAX_GLOBAL = 40;
+
 export function loginThrottled(key: string): boolean {
   sweepAttempts(Date.now());
-  return (attempts.get(key)?.count ?? 0) >= MAX;
+  return (attempts.get(key)?.count ?? 0) >= MAX || (attempts.get(GLOBAL)?.count ?? 0) >= MAX_GLOBAL;
 }
 
 export function recordFailedLogin(key: string) {
-  const a = attempts.get(key);
-  if (a) a.count++;
-  else attempts.set(key, { count: 1, first: Date.now() });
+  for (const k of [key, GLOBAL]) {
+    const a = attempts.get(k);
+    if (a) a.count++;
+    else attempts.set(k, { count: 1, first: Date.now() });
+  }
+}
+
+/**
+ * The caller's address for throttling. Proxies (Railway's included) append the address they
+ * saw to X-Forwarded-For, so the last entry is the one a client can't choose; the first can be
+ * anything the client sends.
+ */
+export function clientAddress(h: Headers): string {
+  const parts = (h.get("x-forwarded-for") ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+  return parts.at(-1) ?? h.get("x-real-ip") ?? "local";
+}
+
+/** Signed-in devices (newest first), without tokens. */
+export function listSessions(currentToken?: string | null): { createdAt: string; expiresAt: string; userAgent: string | null; current: boolean }[] {
+  const cur = currentToken ? tokenHash(currentToken) : null;
+  return (getDb().prepare(`SELECT token_hash, created_at, expires_at, user_agent FROM session WHERE expires_at > ? ORDER BY created_at DESC`).all(nowIso()) as {
+    token_hash: string;
+    created_at: string;
+    expires_at: string;
+    user_agent: string | null;
+  }[]).map((r) => ({ createdAt: r.created_at, expiresAt: r.expires_at, userAgent: r.user_agent, current: r.token_hash === cur }));
+}
+
+/** Sign out every other device (keeps the current one). Returns how many were ended. */
+export function destroyOtherSessions(currentToken: string | null | undefined): number {
+  const cur = currentToken ? tokenHash(currentToken) : "";
+  return getDb().prepare(`DELETE FROM session WHERE token_hash != ?`).run(cur).changes;
 }
 
 export function clearFailedLogins(key: string) {

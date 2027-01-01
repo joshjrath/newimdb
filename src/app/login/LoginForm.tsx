@@ -2,6 +2,8 @@
 import { useState } from "react";
 import { api } from "@/lib/client/api";
 
+import { safeNextPath } from "@/lib/safeRedirect";
+
 export function LoginForm({ next }: { next: string }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -21,7 +23,7 @@ export function LoginForm({ next }: { next: string }) {
               "Your password is right, but the browser didn't keep the sign-in. This happens when the site is opened over http:// while the server expects https://. Open it with https://, or set COOKIE_SECURE=false and restart.",
             );
           }
-          window.location.href = next;
+          window.location.href = safeNextPath(next); // checked again here, in case the prop is ever wired differently
         } catch (err) {
           setError((err as Error).message);
           setBusy(false);

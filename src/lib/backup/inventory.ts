@@ -22,7 +22,7 @@ export const INVENTORY_FORMAT = "specular-watch-inventory";
 export const INVENTORY_VERSION = 1;
 
 /** Tables whose contents are caches, logs or derived data: listed, but not personal. */
-export const VOLATILE_TABLES = new Set(["session", "audit_event", "release_cache", "recommendation", "anime_catalog", "app_flag", "release"]);
+export const VOLATILE_TABLES = new Set(["session", "audit_event", "release_cache", "recommendation", "anime_catalog", "app_flag", "release", "artwork_palette", "media_external_id"]);
 
 const sha = (s: string) => crypto.createHash("sha256").update(s).digest("hex");
 const canon = (v: unknown): string =>
@@ -140,6 +140,8 @@ export function buildInventory(db: DB, opts: { bytes?: number } = {}): Inventory
     (r) => `${r.source}|${r.external_id}`, (r) => (r.uid ? String(r.uid) : null));
   domain("anticipation", q(db, `SELECT m.uid, a.added_at, a.release_date, a.digital_date, a.planned_in, a.priority, a.note, a.skipped_at FROM anticipation a JOIN media m ON m.id = a.media_id`),
     (r) => String(r.uid), (r) => String(r.uid));
+  if (has("merge_log")) domain("mergeHistory", q(db, `SELECT at, kind, kept_uid, removed_uid, removed_title, snapshot, conflicts FROM merge_log`), (r) => `${r.at}|${r.removed_uid}`);
+  if (has("job_setting")) domain("jobSettings", q(db, `SELECT key, enabled FROM job_setting`), (r) => String(r.key));
   domain("dismissedRecommendations", q(db, `SELECT key, title, dismissed_at FROM recommendation_dismissed`), (r) => String(r.key));
 
   const perTitle: Record<string, string> = {};
@@ -164,7 +166,7 @@ export function buildInventory(db: DB, opts: { bytes?: number } = {}): Inventory
     episodesRated: n(db, `SELECT COUNT(*) n FROM episode_assessment WHERE rating IS NOT NULL`),
     episodesFavorite: n(db, `SELECT COUNT(*) n FROM episode_assessment WHERE favorite = 1`),
     episodesFiller: n(db, `SELECT COUNT(*) n FROM episode_assessment WHERE filler = 1`),
-    episodesSoloOrTogether: n(db, `SELECT COUNT(*) n FROM episode_assessment WHERE solo IS NOT NULL`),
+    episodesSoloOrTogether: n(db, `SELECT COUNT(*) n FROM episode_assessment WHERE solo IS NOT NULL AND solo != 0`),
     episodesWithWatchDate: n(db, `SELECT COUNT(*) n FROM episode_assessment WHERE watched_at IS NOT NULL`),
     watchHistoryEntries: n(db, `SELECT COUNT(*) n FROM watch_log`),
     titlesRewatched: n(db, `SELECT COUNT(DISTINCT media_id) n FROM watch_log`),
@@ -234,11 +236,14 @@ export function compareInventories(before: Inventory, after: Inventory): Invento
   const personal: InventoryDiff["personal"] = [];
   for (const d of new Set([...Object.keys(before.personal), ...Object.keys(after.personal)])) {
     const a = before.personal[d], b = after.personal[d];
+    // A kind of record added by a newer schema, still empty, is not a difference.
+    if ((!a && b?.count === 0) || (!b && a?.count === 0)) continue;
     if (a?.sha256 !== b?.sha256) personal.push({ domain: d, before: a?.count ?? null, after: b?.count ?? null });
   }
   const tables: InventoryDiff["tables"] = [];
   for (const t of new Set([...Object.keys(before.tables), ...Object.keys(after.tables)])) {
     const a = before.tables[t], b = after.tables[t];
+    if ((!a && b?.rows === 0) || (!b && a?.rows === 0)) continue;
     if (a?.sha256 !== b?.sha256) tables.push({ table: t, before: a?.rows ?? null, after: b?.rows ?? null, volatile: Boolean(a?.volatile ?? b?.volatile) });
   }
   const bt = before.perTitle, at = after.perTitle;

@@ -2,6 +2,7 @@ import path from "node:path";
 import { dataDir, getDb, nowIso, snapshotSync, type DB } from "../db";
 import { lookupEpisodes, type LookupOptions } from "../imdb/datasets";
 import { audit } from "../repo/audit";
+import { PERSONAL_ASSESSMENT } from "../repo/episodeSync";
 
 /**
  * One-off repair for shows the old episode sync inflated (Bleach showed ~700 episodes:
@@ -29,7 +30,9 @@ function touchedShows(db: DB): { id: number; imdbId: string | null; title: strin
     .all() as { id: number; imdbId: string | null; title: string }[];
 }
 
-const KEEP = `EXISTS (SELECT 1 FROM episode_assessment a WHERE a.episode_id = episode.id AND (a.state != 'unwatched' OR a.rating IS NOT NULL))`;
+// Any personal mark on an episode (watched, skipped, rated, filler, favourite, solo/together,
+// a watch date) keeps it; see PERSONAL_ASSESSMENT.
+const KEEP = `EXISTS (SELECT 1 FROM episode_assessment a WHERE a.episode_id = episode.id AND ${PERSONAL_ASSESSMENT})`;
 
 export async function repairInflatedShows(db = getDb(), opts: LookupOptions = {}): Promise<{ shows: number; removedEpisodes: number; removedSeasons: number } | null> {
   if (repairDone(db) || g.__repairRunning) return null;
@@ -59,7 +62,8 @@ export async function repairInflatedShows(db = getDb(), opts: LookupOptions = {}
             const imdb = bySeason.get(seg.season_number);
             if (!imdb) {
               if (seg.provider === "tvmaze" || seg.provider === "tmdb") {
-                const hasProgress = db.prepare(`SELECT 1 FROM episode WHERE segment_id = ? AND ${KEEP}`).get(seg.id);
+                const hasProgress =
+                  db.prepare(`SELECT 1 FROM episode WHERE segment_id = ? AND ${KEEP}`).get(seg.id) ?? db.prepare(`SELECT 1 FROM media_alias WHERE segment_id = ?`).get(seg.id);
                 if (!hasProgress) {
                   db.prepare(`DELETE FROM segment WHERE id = ?`).run(seg.id);
                   result.removedSeasons++;
@@ -71,7 +75,7 @@ export async function repairInflatedShows(db = getDb(), opts: LookupOptions = {}
             // Keep numbering contiguous: never cut below an episode you've watched or rated.
             const kept = (db.prepare(`SELECT COALESCE(MAX(number), 0) n FROM episode WHERE segment_id = ? AND ${KEEP}`).get(seg.id) as { n: number }).n;
             const max = Math.max(kept, ...imdb.map((e) => e.episode!));
-            result.removedEpisodes += db.prepare(`DELETE FROM episode WHERE segment_id = ? AND number > ?`).run(seg.id, max).changes;
+            result.removedEpisodes += db.prepare(`DELETE FROM episode WHERE segment_id = ? AND number > ? AND NOT ${KEEP}`).run(seg.id, max).changes;
             const upd = db.prepare(`UPDATE episode SET air_date = ?, title = COALESCE(?, title), provider_ref = ? WHERE segment_id = ? AND number = ?`);
             for (const e of imdb) {
               const b = lookup.basics.get(e.imdbId);
