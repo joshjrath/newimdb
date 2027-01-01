@@ -262,6 +262,13 @@ main { padding: 28px 28px 96px 8px; }
   position: absolute; inset: 0; display: flex; align-items: flex-end; padding: 14px; text-align: left;
   font-family: var(--display); font-weight: 700; letter-spacing: -0.03em; font-size: 15px; line-height: 1.15; color: var(--ink2);
   background: radial-gradient(120% 80% at 0% 0%, color-mix(in srgb, var(--cat) 22%, transparent), transparent 60%), var(--raised);
+  container-type: inline-size; overflow: hidden;
+}
+/* Small posters (thumbnails in lists and sheets) show initials instead of a clipped title. */
+.pf-mono { display: none; }
+@container (max-width: 90px) {
+  .pf-full { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } /* still read out */
+  .pf-mono { display: grid; place-items: center; position: absolute; inset: 0; font-size: clamp(11px, 30cqi, 20px); letter-spacing: 0; line-height: 1; }
 }
 
 /* ── library ───────────────────────────────────────────────────────────── */
