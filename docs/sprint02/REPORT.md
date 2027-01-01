@@ -98,7 +98,7 @@ waits for your explicit approval. The pre-deploy checklist is in §9.
 | Check | Result |
 |---|---|
 | Type check (`tsc`) | clean |
-| Unit/integration tests (vitest) | **48 files, 285 tests, all pass** |
+| Unit/integration tests (vitest) | **48 files, 286 tests, all pass** |
 | Production build (`next build`) | passes, no warnings |
 | e2e, Sprint 01 suite (`e2e/app.test.mjs`) | 12/12 pass |
 | e2e, per-format acceptance (`e2e/ecosystem.test.mjs`) | 13/13 pass: for each of the 7 formats: add (catalogue or manual) → hub → progress → session → status → rate & review → collection → queue → schedule → ranking; plus diary history, all department pages, backup v3 → restore into a new library with identical counts and ratings, phone layout |
@@ -108,6 +108,15 @@ waits for your explicit approval. The pre-deploy checklist is in §9.
 | Full `.tar` backup + verify (migrated copy; ecosystem demo with all 7 formats) | ALL CHECKS PASSED: manifest, integrity, 0 FK violations, 72 tables byte-identical, fingerprints identical, images present |
 
 All of the above used fictional data.
+
+## 2b. Found and fixed during screenshot review
+
+- Home "Recently watched" listed titles you only planned (every new entry gets an activity time when
+  created, a Sprint 00 behaviour). Now "Recent activity" shows only real activity (watched episodes,
+  sessions, read units, watch dates, ratings, finished/dropped), in each kind's words. No stored value changed.
+- "Next issue" jumped to a relaunch's #1 after #3 of the original run; it now stays in the continuity you're reading.
+- The catalogue labelled sample-mode providers "Live" and said "no matches from the providers that
+  answered" when none could answer. Both corrected; linked searches (`?q=`) now run on arrival.
 
 ## 3. Screenshots
 
