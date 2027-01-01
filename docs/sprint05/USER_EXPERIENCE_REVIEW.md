@@ -217,7 +217,7 @@ until it has content, rather than showing a placeholder.
 
 ## Evidence (scratch folder, not committed)
 
-All under `/tmp/claude-0/s/098507740785/scratchpad/s05/ux/`:
+All under the integrator's scratch folder (`s05/ux/`), not shipped; the committed screenshots are in the package's `screenshots/`:
 
 - `final/m/`, `final/d/`, `final/t/`: Sprint 05 demo library at 390×844, 1440×900 and 820×1180.
   Covers Home, title, Anime HQ, Universe Explorer, Journal, Time Machine, Rating intelligence,
