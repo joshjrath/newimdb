@@ -14,6 +14,12 @@ import { getBriefing } from "@/lib/intel/notify";
 import { recommend } from "@/lib/intel/recs";
 import { plan } from "@/lib/intel/planner";
 import type { DataState } from "@/lib/intel/contracts";
+import { Fragment } from "react";
+import { DEFAULT_ORDER, HOME_SECTIONS, getHomeLayout, type HomeSection } from "@/lib/s4/track/homeLayout";
+import { captureContext } from "@/lib/s4/track/capture";
+import { listChallenges } from "@/lib/s4/track/challenges";
+import { CaptureStrip, QuickCapture } from "@/components/s4/capture/QuickCapture";
+import { HomeCustomizer } from "@/components/s4/home/HomeCustomizer";
 
 export const metadata = { title: "Home" };
 
@@ -77,57 +83,26 @@ export default async function HomePage() {
   const activeDays = cmd.pulse.filter((p) => p.entries > 0).length;
   const recs = forYou.state === "ok" ? forYou.items.filter((r) => r.origin !== "sample") : [];
 
-  if (h.empty)
-    return (
-      <Shell active="home">
-        <div className="cmd cmd-welcome">
-          <p className="eyebrow">{greeting()}</p>
-          <h1>Everything you watch, play and read, in one place.</h1>
-          <p className="sub">Add a film, show, game, book or comic, or import your Letterboxd or IMDb history to begin.</p>
-          <div className="toolbar">
-            <Link className="btn primary" href="/studio/new">Add a title</Link>
-            <Link className="btn glass" href="/studio/import">Import history</Link>
-          </div>
-        </div>
-      </Shell>
-    );
 
-  return (
-    <Shell active="home">
-      <div className="cmd" data-art>
-        {hero && <ArtworkTheme url={hero.backdropUrl ?? hero.posterUrl} />}
-        <header className="cmd-top">
-          <div className="cmd-hello">
-            <p className="eyebrow">{greeting()} · {longDay(cmd.today)}</p>
-            <h1>
-              {hero?.verb ? (
-                <>Pick up <Link href={hero.href}>{hero.title}</Link></>
-              ) : cmd.todayPlans.length ? (
-                <>{cmd.todayPlans.length} plan{cmd.todayPlans.length === 1 ? "" : "s"} today</>
-              ) : (
-                <>What&apos;s next?</>
-              )}
-            </h1>
-          </div>
-          <div className="cmd-tools">
-            <AskBox context={{ kind: "home" }} />
-            <Link className="btn small ghost" href="/calendar?view=week">This week</Link>
-          </div>
-          <dl className="cmd-year" aria-label={`${h.year.year} so far`}>
-            <div className="cmd-year-k" aria-hidden="true">{h.year.year} so far</div>
-            <div><dt>Films</dt><dd>{h.year.movies}</dd></div>
-            <div><dt>Episodes</dt><dd>{h.year.episodes.toLocaleString()}</dd></div>
-            {h.year.chapters > 0 && <div><dt>Chapters &amp; issues</dt><dd>{h.year.chapters.toLocaleString()}</dd></div>}
-            {h.year.games > 0 && <div><dt>Games finished</dt><dd>{h.year.games}</dd></div>}
-            {h.year.books > 0 && <div><dt>Books finished</dt><dd>{h.year.books}</dd></div>}
-            <div><dt>Screen hours (est.)</dt><dd>{h.year.hours.toLocaleString()}</dd></div>
-            {h.year.recordedHours > 0 && <div><dt>Hours logged</dt><dd>{h.year.recordedHours.toLocaleString()}</dd></div>}
-            <div className="cmd-year-link"><Link href="/stats">{h.year.year} in Insights →</Link></div>
-          </dl>
-        </header>
-
-        {h.timers.length > 0 && <TimerStrip timers={h.timers} />}
-
+  const layout = safe(() => getHomeLayout(), { order: [...DEFAULT_ORDER], hidden: [] as HomeSection[], customised: false });
+  const hiddenSet = new Set(layout.hidden);
+  const order = layout.order.filter((k) => !hiddenSet.has(k));
+  const capture = hiddenSet.has("capture") ? { targets: [] } : safe(() => captureContext(), { today: cmd.today, targets: [], timers: [] });
+  const challenges = safe(() => listChallenges().active.filter((c) => c.kind !== "metric").slice(0, 4), []);
+  const sections: Record<HomeSection, React.ReactNode> = {
+    capture: (
+      <>
+            <section className="cmd-panel cap-panel" aria-labelledby="h-capture">
+              <header className="cmd-h">
+                <h2 id="h-capture">Quick capture</h2>
+                <QuickCapture fab={false} label="Log something" />
+              </header>
+              <CaptureStrip targets={capture.targets} />
+            </section>
+      </>
+    ),
+    continue: (
+      <>
         {cont.length > 0 && (
           <section className="home-row cmd-continue" aria-labelledby="h-continue">
             <Head id="h-continue" title="Continue" count={cont.length} href="/watch/all?status=watching" link="Everything in progress" />
@@ -136,9 +111,10 @@ export default async function HomePage() {
             </div>
           </section>
         )}
-
-        <div className="cmd-grid">
-          <div className="cmd-main">
+      </>
+    ),
+    tonight: (
+      <>
             <section className="cmd-panel" aria-labelledby="h-tonight">
               <Head id="h-tonight" title="Tonight" href="/calendar?view=week" link="Plan the week" />
               {cmd.todayPlans.length > 0 && (
@@ -180,7 +156,10 @@ export default async function HomePage() {
                 </>
               )}
             </section>
-
+      </>
+    ),
+    releases: (
+      <>
             <section className="cmd-panel" aria-labelledby="h-releases">
               <Head id="h-releases" title="Releases" href="/calendar" link="Calendar" />
               {releases.length ? (
@@ -196,7 +175,10 @@ export default async function HomePage() {
                 <p className="cmd-pending">Nothing announced for what you follow. Add release dates on a title, or follow films on the release calendar.</p>
               )}
             </section>
-
+      </>
+    ),
+    foryou: (
+      <>
             <section className="home-row" aria-labelledby="h-foryou">
               <Head id="h-foryou" title="For you" href="/recommended" link="Discover" />
               {recs.length > 0 ? (
@@ -232,7 +214,10 @@ export default async function HomePage() {
                 <Pending state={forYou.state} what="Recommendations" />
               )}
             </section>
-
+      </>
+    ),
+    recent: (
+      <>
             {h.recent.length > 0 && (
               <section className="cmd-panel" aria-labelledby="h-recent">
                 <Head id="h-recent" title="Recently" href="/diary" link="Diary" />
@@ -257,9 +242,10 @@ export default async function HomePage() {
                 )}
               </section>
             )}
-          </div>
-
-          <aside className="cmd-side" aria-label="Briefing and progress">
+      </>
+    ),
+    briefing: (
+      <>
             <section className="cmd-panel" aria-labelledby="h-brief">
               <Head id="h-brief" title="Briefing" href="/notifications" link="Notifications" />
               {briefing && briefing.lines.length ? (
@@ -270,7 +256,10 @@ export default async function HomePage() {
                 <p className="cmd-pending">Your daily briefing appears here once it&apos;s switched on in Notifications: new episodes, releases you follow, plans for today.</p>
               )}
             </section>
-
+      </>
+    ),
+    pulse: (
+      <>
             <section className="cmd-panel" aria-labelledby="h-pulse">
               <Head id="h-pulse" title="Last 14 days" href="/stats" link="Insights" />
               <p className="cmd-pulse-sum"><b>{pulseTotal}</b> record{pulseTotal === 1 ? "" : "s"} on <b>{activeDays}</b> day{activeDays === 1 ? "" : "s"}</p>
@@ -284,9 +273,12 @@ export default async function HomePage() {
               </ol>
               <Link className="cmd-wrapped" href="/wrapped">Your Wrapped →</Link>
             </section>
-
+      </>
+    ),
+    goals: (
+      <>
             <section className="cmd-panel" aria-labelledby="h-goals">
-              <Head id="h-goals" title="Progress" href="/stats#goals" link="Goals" />
+              <Head id="h-goals" title="Goals & challenges" href="/challenges" link="Challenges" />
               {cmd.goals.length ? (
                 <ul className="cmd-goals">
                   {cmd.goals.map((g) => {
@@ -300,11 +292,28 @@ export default async function HomePage() {
                     );
                   })}
                 </ul>
-              ) : (
-                <p className="cmd-pending">No goals for this period. <Link href="/stats#goals">Set one</Link>: books, games, episodes, chapters or recorded time.</p>
+              ) : challenges.length === 0 ? (
+                <p className="cmd-pending">No goals for this period. <Link href="/stats#goals">Set one</Link>, or start a <Link href="/challenges">challenge</Link>. Entirely optional.</p>
+              ) : null}
+              {challenges.length > 0 && (
+                <ul className="cmd-goals">
+                  {challenges.map((c) => {
+                    const pct = Math.min(100, Math.round((c.current / Math.max(c.target, 1)) * 100));
+                    return (
+                      <li key={`c${c.id}`}>
+                        <span className="cmd-goal-l"><Link href="/challenges">{c.title}</Link><small>{c.window.label}</small></span>
+                        <span className="cmd-goal-n">{c.current.toLocaleString()} / {c.target.toLocaleString()}</span>
+                        <span className="cmd-track" role="progressbar" aria-label={`${c.title}: ${c.current} of ${c.target}`} aria-valuemin={0} aria-valuemax={c.target} aria-valuenow={c.current}><span style={{ width: `${pct}%` }} /></span>
+                      </li>
+                    );
+                  })}
+                </ul>
               )}
             </section>
-
+      </>
+    ),
+    together: (
+      <>
             <section className="cmd-panel" aria-labelledby="h-shared">
               <Head id="h-shared" title="Together" href="/together" link="Spaces" />
               {cmd.shared.length ? (
@@ -319,6 +328,77 @@ export default async function HomePage() {
                 <p className="cmd-pending">Make a space to keep shared progress apart from your own.</p>
               )}
             </section>
+      </>
+    ),
+  };
+
+  if (h.empty)
+    return (
+      <Shell active="home">
+        <div className="cmd cmd-welcome">
+          <p className="eyebrow">{greeting()}</p>
+          <h1>Everything you watch, play and read, in one place.</h1>
+          <p className="sub">Add a film, show, game, book or comic, or import your Letterboxd or IMDb history to begin.</p>
+          <div className="toolbar">
+            <Link className="btn primary" href="/studio/new">Add a title</Link>
+            <Link className="btn glass" href="/studio/import">Import history</Link>
+          </div>
+        </div>
+      </Shell>
+    );
+
+  return (
+    <Shell active="home">
+      <div className={`cmd${hero?.backdropUrl ? " cmd-cinematic" : ""}`} data-art>
+        {hero && <ArtworkTheme url={hero.backdropUrl ?? hero.posterUrl} />}
+        {hero?.backdropUrl && (
+          <div className="cmd-hero-art" aria-hidden="true">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={hero.backdropUrl} alt="" decoding="async" fetchPriority="high" />
+          </div>
+        )}
+        <header className="cmd-top">
+          <div className="cmd-hello">
+            <p className="eyebrow">{greeting()} · {longDay(cmd.today)}</p>
+            <h1>
+              {hero?.verb ? (
+                <>Pick up <Link href={hero.href}>{hero.title}</Link></>
+              ) : cmd.todayPlans.length ? (
+                <>{cmd.todayPlans.length} plan{cmd.todayPlans.length === 1 ? "" : "s"} today</>
+              ) : (
+                <>What&apos;s next?</>
+              )}
+            </h1>
+          </div>
+          <div className="cmd-tools">
+            <AskBox context={{ kind: "home" }} />
+            <Link className="btn small ghost" href="/calendar?view=week">This week</Link>
+            <HomeCustomizer sections={Object.entries(HOME_SECTIONS).map(([key, v]) => ({ key, label: v.label, blurb: v.blurb }))} order={layout.order} hidden={layout.hidden} />
+          </div>
+          <dl className="cmd-year" aria-label={`${h.year.year} so far`}>
+            <div className="cmd-year-k" aria-hidden="true">{h.year.year} so far</div>
+            <div><dt>Films</dt><dd>{h.year.movies}</dd></div>
+            <div><dt>Episodes</dt><dd>{h.year.episodes.toLocaleString()}</dd></div>
+            {h.year.chapters > 0 && <div><dt>Chapters &amp; issues</dt><dd>{h.year.chapters.toLocaleString()}</dd></div>}
+            {h.year.games > 0 && <div><dt>Games finished</dt><dd>{h.year.games}</dd></div>}
+            {h.year.books > 0 && <div><dt>Books finished</dt><dd>{h.year.books}</dd></div>}
+            <div><dt>Screen hours (est.)</dt><dd>{h.year.hours.toLocaleString()}</dd></div>
+            {h.year.recordedHours > 0 && <div><dt>Hours logged</dt><dd>{h.year.recordedHours.toLocaleString()}</dd></div>}
+            <div className="cmd-year-link"><Link href="/stats">{h.year.year} in Insights →</Link></div>
+          </dl>
+        </header>
+
+        {h.timers.length > 0 && <TimerStrip timers={h.timers} />}
+
+        {order.filter((k) => HOME_SECTIONS[k].column === "full").map((k) => <Fragment key={k}>{sections[k]}</Fragment>)}
+
+        <div className="cmd-grid">
+          <div className="cmd-main">
+            {order.filter((k) => HOME_SECTIONS[k].column === "main").map((k) => <Fragment key={k}>{sections[k]}</Fragment>)}
+          </div>
+
+          <aside className="cmd-side" aria-label="Briefing and progress">
+            {order.filter((k) => HOME_SECTIONS[k].column === "side").map((k) => <Fragment key={k}>{sections[k]}</Fragment>)}
           </aside>
         </div>
       </div>
