@@ -15,7 +15,7 @@ const cur = z.string().regex(/^[A-Za-z]{3}$/);
 const estimateSnap = z.object({ mediaId: id, minutes: z.number().positive(), scope: z.enum(["main", "full", "per_unit"]), note: z.string().max(500), updatedAt: z.string().max(40) }).nullable();
 const rateSnap = z.object({ currency: cur, base: cur, rate: z.number().positive(), updatedAt: z.string().max(40) }).nullable();
 const notifSnap = z.object({ id, readAt: z.string().max(40).nullable(), dismissedAt: z.string().max(40).nullable(), snoozedUntil: z.string().max(40).nullable() });
-const step = z.object({ mediaId: id, on: day, what: txt(200).min(1), minutes: z.number().min(0).max(100_000).nullable(), kind: z.enum(["watch", "play", "read", "together"]), startTime: hhmm.nullable().optional(), spaceId: id.nullable().optional() }).strict();
+const step = z.object({ mediaId: id, on: day, what: txt(200).min(1), minutes: z.number().min(0).max(100_000).nullable(), kind: z.enum(["watch", "play", "read", "together"]), startTime: hhmm.nullable().optional(), spaceId: id.nullable().optional(), force: z.boolean().optional() }).strict();
 
 /** Actions for the life area (Sprint 03): planner, services, together, notifications. */
 export const ACTIONS_LIFE: Record<string, Def<z.ZodTypeAny>> = {

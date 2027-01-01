@@ -5,6 +5,7 @@ import { useToast } from "@/components/Toasts";
 import type { PlanMode } from "@/lib/intel/contracts";
 import type { LifePlan } from "@/lib/intel/planner";
 import { PlanResult } from "./PlanResult";
+import { AvailabilityForm } from "./AvailabilityForm";
 
 const MODES: { key: PlanMode; label: string; hint: string; budget: number | null; unit: "min" | "h" }[] = [
   { key: "tonight", label: "Tonight", hint: "One evening", budget: 180, unit: "min" },
@@ -88,6 +89,7 @@ export function PlannerPanel({ spaces, franchises, releases, today }: PlannerCho
           <p className="hint">Realistic plans from your queue and what you&apos;re in the middle of. Lengths are labelled; games and reading are never given a made-up length.</p>
         </div>
       </header>
+      <AvailabilityForm />
       <div className="lp-modes" role="radiogroup" aria-label="What to plan">
         {MODES.map((x) => (
           <button key={x.key} type="button" role="radio" aria-checked={mode === x.key} className={`chip lp-mode${mode === x.key ? " on" : ""}`} onClick={() => pick(x.key)}>

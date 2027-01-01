@@ -17,3 +17,9 @@
 .job-class.maintenance { color: var(--warn, #f2c94c); }
 .blocked-note { color: var(--warn, #f2c94c); }
 .studio-head-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.lp-avail { margin: 0 0 12px; }
+.lp-avail summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; }
+.lp-leisure { display: inline-flex; gap: 6px; align-items: center; margin-right: 12px; }
+.lp-leisure b { width: 3ch; }
+.lp-conflicts { border: 1px solid var(--warn); border-radius: 10px; padding: 10px 12px; margin: 12px 0; }
+.lp-conflicts ul { margin: 0; padding-left: 18px; display: grid; gap: 8px; }

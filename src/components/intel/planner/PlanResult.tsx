@@ -73,6 +73,8 @@ export function PlanResult({ plan, mode, onChanged }: { plan: LifePlan; mode: st
   const schedulable = useMemo(() => plan.steps.map((s, i) => ({ s, i })).filter(({ s }) => s.on), [plan]);
   const [picked, setPicked] = useState<Set<number>>(() => new Set(schedulable.map(({ i }) => i)));
   const [busy, setBusy] = useState(false);
+  type Step = { mediaId: number; on: string; what: string; minutes: number | null; kind: LifePlanStep["kind"]; startTime: string | null; spaceId: number | null; force?: boolean };
+  const [conflicts, setConflicts] = useState<{ step: Step; title: string; reason: string }[]>([]);
   useEffect(() => setPicked(new Set(schedulable.map(({ i }) => i))), [schedulable]);
 
   const groups = useMemo(() => {
@@ -82,14 +84,25 @@ export function PlanResult({ plan, mode, onChanged }: { plan: LifePlan; mode: st
   }, [plan]);
 
   const approve = async () => {
-    const steps = [...picked].sort((a, b) => a - b).map((i) => plan.steps[i]).map((s) => ({ mediaId: s.card.mediaId!, on: s.on!, what: s.what, minutes: s.duration.minutes, kind: s.kind, startTime: s.startTime, spaceId: s.spaceId }));
+    const steps: Step[] = [...picked].sort((a, b) => a - b).map((i) => plan.steps[i]).map((s) => ({ mediaId: s.card.mediaId!, on: s.on!, what: s.what, minutes: s.duration.minutes, kind: s.kind, startTime: s.startTime, spaceId: s.spaceId }));
     if (!steps.length) return;
+    await send(steps);
+  };
+  const send = async (steps: Step[]) => {
     setBusy(true);
     try {
       const r = await eco<ApproveResult>("planner.approve", { mode, steps });
+      const clashes = r.skipped.filter((x) => x.conflict).map((x) => {
+        const step = steps.find((st) => st.mediaId === x.mediaId && st.on === x.on)!;
+        return { step, title: plan.steps.find((p) => p.card.mediaId === x.mediaId)?.card.title ?? "A step", reason: x.reason };
+      });
+      setConflicts(clashes);
+      const already = r.skipped.filter((x) => !x.conflict).length;
       const text = r.created.length
-        ? `Added ${r.created.length} plan${r.created.length === 1 ? "" : "s"} to your calendar${r.skipped.length ? ` (${r.skipped.length} already there)` : ""}.`
-        : "All of these are already on your calendar; nothing was added.";
+        ? `Added ${r.created.length} plan${r.created.length === 1 ? "" : "s"} to your calendar${already ? ` (${already} skipped: already there or in the past)` : ""}${clashes.length ? `; ${clashes.length} clash${clashes.length === 1 ? "es" : ""} need your decision` : ""}.`
+        : clashes.length
+          ? `Nothing added yet: ${clashes.length} step${clashes.length === 1 ? "" : "s"} clash with your calendar or working hours.`
+          : "All of these are already on your calendar (or in the past); nothing was added.";
       toast.push(
         "ok",
         text,
@@ -152,6 +165,7 @@ export function PlanResult({ plan, mode, onChanged }: { plan: LifePlan; mode: st
                   <div className="lp-meta">
                     <span className={`dur dur-${s.duration.basis}`} title={BASIS[s.duration.basis]}>{s.duration.minutes != null ? fmtMin(s.duration.minutes) : "Length unknown"}</span>
                     <span className="hint">{BASIS[s.duration.basis]}</span>
+                    {s.startTime && <span className="hint">· from {s.startTime}</span>}
                     {s.card.line && <span className="hint">· {s.card.line}</span>}
                   </div>
                   {s.why.length > 0 && <ul className="lp-why">{s.why.map((w, k) => <li key={k}>{w.href ? <Link href={w.href}>{w.text}</Link> : w.text}</li>)}</ul>}
@@ -162,6 +176,21 @@ export function PlanResult({ plan, mode, onChanged }: { plan: LifePlan; mode: st
           </ol>
         </section>
       ))}
+      {conflicts.length > 0 && (
+        <div className="lp-conflicts" role="alert">
+          <h3 className="label">Needs your decision</h3>
+          <ul>
+            {conflicts.map((c) => (
+              <li key={`${c.step.mediaId}-${c.step.on}`}>
+                <b>{c.title}</b> on {dayLabel(c.step.on)}{c.step.startTime ? ` at ${c.step.startTime}` : ""}: {c.reason}.{" "}
+                <button type="button" className="btn small" disabled={busy} onClick={() => send([{ ...c.step, force: true }])}>Add anyway</button>{" "}
+                <button type="button" className="btn small ghost" disabled={busy} onClick={() => send([{ ...c.step, startTime: null }])}>Add without a time</button>{" "}
+                <button type="button" className="btn small ghost" onClick={() => setConflicts((l) => l.filter((x) => x !== c))}>Skip</button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {schedulable.length > 0 ? (
         <div className="lp-actions">
           <button type="button" className="btn primary" disabled={busy || !picked.size} onClick={approve}>
