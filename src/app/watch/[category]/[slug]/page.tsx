@@ -1,5 +1,6 @@
 import { Fragment } from "react";
 import { AskBox } from "@/components/intel/assistant/AskBox";
+import { TitleExtensions } from "@/components/s4/TitleExtensions";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { loadOwnerMedia, requireOwnerPage } from "@/lib/guard";
@@ -179,6 +180,8 @@ export default async function DetailPage({ params, searchParams }: { params: Par
         )}
 
         <EcoSections m={m} />
+
+        <TitleExtensions mediaId={m.id} type={m.type} />
 
         {(m.overview || about.length > 0) && (
           <section className="panel meta-panel" aria-labelledby="meta-h">

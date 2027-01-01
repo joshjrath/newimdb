@@ -14,6 +14,14 @@ import "./intel-assistant.css";
 import "./intel-taste.css";
 import "./intel-life.css";
 import "./intel-visual.css";
+import "./area-recovery.css";
+import "./area-anime.css";
+import "./area-depth.css";
+import "./area-memory.css";
+import "./area-device.css";
+import "./area-bridge.css";
+import "./area-home.css";
+import "./area-track.css";
 import { ToastProvider } from "@/components/Toasts";
 
 // Everything is private and per-request; nothing is ever statically generated.

@@ -1,0 +1,24 @@
+import type { MediaType } from "@/lib/domain/types";
+import { AnimeTitlePanel } from "./anime/AnimeTitlePanel";
+import { DepthTitlePanels } from "./depth/DepthTitlePanels";
+import { TrackTitlePanels } from "./track/TrackTitlePanels";
+import { MemoryTitlePanels } from "./memory/MemoryTitlePanels";
+
+/**
+ * Sprint 04 sections on a title page (server component). Each area owns its own panel file;
+ * panels must apply the server-side spoiler guard before sending anything to the browser.
+ */
+export async function TitleExtensions({ mediaId, type }: { mediaId: number; type: MediaType }) {
+  return (
+    <>
+      {/* Anime & franchise area: structure (sagas/arcs/orders), adaptation mapping, themes, credits */}
+      <AnimeTitlePanel mediaId={mediaId} type={type} />
+      {/* Depth area: characters, factions/lore, Rating Lab, comparisons, hall of fame */}
+      <DepthTitlePanels mediaId={mediaId} type={type} />
+      {/* Tracking area: games (quests, bosses, endings), reading detail, collection/ownership */}
+      <TrackTitlePanels mediaId={mediaId} type={type} />
+      {/* Memory area: moments, wiki notes, memories */}
+      <MemoryTitlePanels mediaId={mediaId} type={type} />
+    </>
+  );
+}
