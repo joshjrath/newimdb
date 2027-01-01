@@ -1,9 +1,10 @@
 import Link from "next/link";
 import type { HqCard } from "@/lib/s4/anime/hq";
 import { posterSrc } from "@/lib/posterSrc";
+import { NextUp, type NextUpTarget } from "@/components/s5/ux/NextUp";
 
 /** A horizontal shelf of artwork cards (server component; scrolls sideways on phones, wraps on wide screens). */
-export function Shelf({ id, title, items, empty, more }: { id: string; title: string; items: HqCard[]; empty: string; more?: { href: string; label: string } }) {
+export function Shelf({ id, title, items, empty, more, next }: { id: string; title: string; items: HqCard[]; empty: string; more?: { href: string; label: string }; next?: Record<number, NextUpTarget> }) {
   return (
     <section className="an-shelf" aria-labelledby={id}>
       <div className="an-shelf-head">
@@ -32,6 +33,7 @@ export function Shelf({ id, title, items, empty, more }: { id: string; title: st
                   </span>
                 )}
               </Link>
+              {next?.[c.id] && <NextUp target={next[c.id]} title={c.title} compact />}
             </li>
           ))}
         </ul>

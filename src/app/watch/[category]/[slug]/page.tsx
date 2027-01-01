@@ -1,6 +1,6 @@
 import { Fragment } from "react";
 import { NextUp, type NextUpTarget } from "@/components/s5/ux/NextUp";
-import { captureTitle } from "@/lib/s4/track/capture";
+import { nextUpTarget } from "@/lib/s5/ux/nextUp";
 import { AskBox } from "@/components/intel/assistant/AskBox";
 import { TitleExtensions } from "@/components/s4/TitleExtensions";
 import { redactSegmentsCounted } from "@/lib/spoiler/titlePanels";
@@ -68,16 +68,7 @@ export default async function DetailPage({ params, searchParams }: { params: Par
   const cat = TYPE_TO_CATEGORY[m.type];
   const about = aboutRows(m);
   // One tap from the title page: the next episode/chapter (in progress or planned titles only).
-  let nextUp: NextUpTarget | null = null;
-  if (r.status !== "completed" && r.status !== "dropped" && m.type !== "movie" && m.type !== "game") {
-    try {
-      const n = captureTitle(m.id).next;
-      if (n?.action === "capture.nextEpisode" && n.args.episodeId) nextUp = { kind: "episode", mediaId: m.id, episodeId: Number(n.args.episodeId), label: n.label };
-      else if (n?.action === "capture.nextUnit" && n.args.unitId) nextUp = { kind: "unit", mediaId: m.id, unitId: Number(n.args.unitId), label: n.label };
-    } catch {
-      nextUp = null;
-    }
-  }
+  const nextUp: NextUpTarget | null = r.status !== "completed" && r.status !== "dropped" && m.type !== "movie" && m.type !== "game" ? nextUpTarget(m.id) : null;
 
   const body = r.body.trim() ? (
     <div className="review-body">

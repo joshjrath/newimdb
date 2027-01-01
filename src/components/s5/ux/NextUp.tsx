@@ -12,7 +12,7 @@ export type NextUpTarget = { kind: "episode"; mediaId: number; episodeId: number
  * Title page primary action: one tap marks the next episode watched (or next chapter/issue read),
  * with Undo on the toast. Uses the same endpoints as Home's Continue cards.
  */
-export function NextUp({ target, title }: { target: NextUpTarget; title: string }) {
+export function NextUp({ target, title, compact = false }: { target: NextUpTarget; title: string; compact?: boolean }) {
   const toast = useToast();
   const router = useRouter();
   const [busy, setBusy] = useState(false);
@@ -53,7 +53,7 @@ export function NextUp({ target, title }: { target: NextUpTarget; title: string 
     }
   };
   return (
-    <div className="ux-nextup">
+    <div className={compact ? "ux-nextup compact" : "ux-nextup"}>
       {done ? (
         <span className="ux-nextup-done" role="status">✓ {done} {target.kind === "episode" ? "watched" : "read"}</span>
       ) : (
@@ -61,7 +61,7 @@ export function NextUp({ target, title }: { target: NextUpTarget; title: string 
           ✓ {verb} {target.label}
         </button>
       )}
-      <Link className="btn ghost small" href={target.kind === "episode" ? "#episodes" : "#chapters"}>{target.kind === "episode" ? "All episodes" : "All chapters"}</Link>
+      {!compact && <Link className="btn ghost small" href={target.kind === "episode" ? "#episodes" : "#chapters"}>{target.kind === "episode" ? "All episodes" : "All chapters"}</Link>}
     </div>
   );
 }

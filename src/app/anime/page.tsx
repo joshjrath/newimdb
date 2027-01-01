@@ -5,6 +5,7 @@ import { AnimeNav } from "@/components/s4/anime/AnimeNav";
 import { Shelf } from "@/components/s4/anime/Shelf";
 import { animeHq, DATE_LABEL_TEXT } from "@/lib/s4/anime/hq";
 import { posterSrc } from "@/lib/posterSrc";
+import { nextFor } from "@/lib/s5/ux/nextUp";
 
 export const metadata = { title: "Anime HQ" };
 export const dynamic = "force-dynamic";
@@ -27,8 +28,10 @@ export default async function AnimeHqPage() {
       </header>
 
       <div className="an-hq">
-        <Shelf id="an-watching" title="Continue watching" items={hq.watching} empty="Nothing in progress. Start something from your plan list below." more={{ href: "/watch/anime?status=watching", label: "All watching" }} />
+        <Shelf id="an-watching" title="Continue watching" items={hq.watching} next={nextFor(hq.watching.map((c) => c.id))} empty="Nothing in progress. Start something from your plan list below." more={{ href: "/watch/anime?status=watching", label: "All watching" }} />
         <Shelf id="an-airing" title="Airing now" items={hq.airing} empty="None of your series has a season on air." />
+
+        <Shelf id="an-sequels" title="Sequels waiting for you" items={hq.sequels} empty="No recorded sequels to titles you've finished." />
 
         <section className="panel an-upcoming" aria-labelledby="an-up">
           <h2 id="an-up" className="panel-title">Upcoming</h2>
@@ -49,7 +52,6 @@ export default async function AnimeHqPage() {
           )}
         </section>
 
-        <Shelf id="an-sequels" title="Sequels waiting for you" items={hq.sequels} empty="No recorded sequels to titles you've finished." />
 
         <section className="panel an-recent" aria-labelledby="an-recent">
           <h2 id="an-recent" className="panel-title">Recently watched episodes</h2>

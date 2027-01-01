@@ -224,3 +224,6 @@ main.ux-bare .ux-error { min-height: 0; width: 100%; }
 .ux-nextup .btn.small { min-height: var(--tap); }
 .ux-nextup-done { display: inline-flex; align-items: center; min-height: var(--tap); padding: 0 14px; border-radius: 999px; background: color-mix(in srgb, var(--ok, #58d68d) 16%, transparent); color: var(--ok, #58d68d); font-weight: 700; }
 #episodes, #chapters { scroll-margin-top: 72px; }
+.ux-nextup.compact { margin: 6px 0 0; }
+.ux-nextup.compact .ux-nextup-btn { width: 100%; padding: 0 10px; font-size: 13px; justify-content: center; }
+.ux-nextup.compact .ux-nextup-done { width: 100%; justify-content: center; font-size: 13px; }
