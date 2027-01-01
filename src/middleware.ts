@@ -37,7 +37,8 @@ async function publicProfile(req: NextRequest): Promise<NextResponse> {
   if (req.nextUrl.pathname !== "/u") return res;
   let index = false;
   try {
-    const r = await fetch(new URL("/u/robots", req.nextUrl.origin), { cache: "no-store", signal: AbortSignal.timeout(1500) });
+    // Ask this server itself over loopback: never the request's Host header, which a client controls.
+    const r = await fetch(`http://127.0.0.1:${process.env.PORT || 3000}/u/robots`, { cache: "no-store", signal: AbortSignal.timeout(1500) });
     index = r.ok && (await r.json()).index === true;
   } catch {
     index = false;
