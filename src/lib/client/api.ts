@@ -31,7 +31,11 @@ export async function api<T = unknown>(url: string, init: { method?: string; bod
   let body: Record<string, unknown> = {};
   try {
     body = await res.json();
-  } catch {}
+  } catch (e) {
+    // Cancelled while the body was still arriving (e.g. a newer search replaced this one): never resolve
+    // with an empty object, or callers read `undefined` where they expect their data.
+    if ((e as Error).name === "AbortError" || init.signal?.aborted) throw e;
+  }
   if (res.status === 401 && !url.startsWith("/api/auth/")) {
     throw new ApiError(401, "Your session has ended. Sign in again in another tab, then retry — your edits are still here.", body);
   }
