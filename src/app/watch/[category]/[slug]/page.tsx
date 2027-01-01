@@ -25,6 +25,8 @@ import { mediaHref } from "@/lib/domain/links";
 import { idFromSlug, paragraphs } from "@/lib/domain/text";
 import { CATEGORY_LABEL, TYPE_TO_CATEGORY, type MediaDetail } from "@/lib/domain/types";
 import { formatDate } from "@/lib/format";
+import { EcoSections } from "@/components/eco/EcoSections";
+import { isScreen, statusLabel } from "@/lib/domain/types";
 
 type Params = Promise<{ category: string; slug: string }>;
 
@@ -88,8 +90,8 @@ export default async function DetailPage({ params, searchParams }: { params: Par
               <div className="detail-sub">
                 {m.year && <span>{m.year}</span>}
                 {m.originalTitle && <span lang="">{m.originalTitle}</span>}
-                {m.runtimeMin ? <span>{m.runtimeMin} min{m.type !== "movie" ? " per episode" : ""}</span> : null}
-                <StatusPill status={r.status} />
+                {m.runtimeMin && isScreen(m.type) ? <span>{m.runtimeMin} min{m.type !== "movie" ? " per episode" : ""}</span> : null}
+                <StatusPill status={r.status} type={m.type} />
                 {r.featured && <span>Featured</span>}
               </div>
               {r.ratingLabel && <span className="label-text">{r.ratingLabel}</span>}
@@ -112,7 +114,7 @@ export default async function DetailPage({ params, searchParams }: { params: Par
               )}
               {m.people.length > 0 && (
                 <div className="watched-with">
-                  <span className="label">Watched with</span>
+                  <span className="label">{m.type === "game" ? "Played with" : isScreen(m.type) ? "Watched with" : "Shared with"}</span>
                   {m.people.map((p) => (
                     <Link key={p.id} className="chip" href={`/watch/${cat}?with=${p.id}`}>{p.name}</Link>
                   ))}
@@ -120,7 +122,7 @@ export default async function DetailPage({ params, searchParams }: { params: Par
               )}
               {(r.watchedOn || r.watchedIn || m.tags.length > 0) && (
                 <div className="detail-sub">
-                  {r.watchedOn && <span>Watched {formatDate(r.watchedOn)}</span>}
+                  {r.watchedOn && <span>{isScreen(m.type) ? "Watched" : "Finished"} {formatDate(r.watchedOn)}</span>}
                   {r.watchedIn && <span className={`where-badge ${r.watchedIn}`}>{r.watchedIn === "theater" ? "🎬 In a theater" : "📺 Streaming"}</span>}
                   {m.tags.length > 0 && (
                     <span className="chips">
@@ -165,18 +167,20 @@ export default async function DetailPage({ params, searchParams }: { params: Par
 
         {m.type === "movie" && <RewatchLog mediaId={m.id} initial={listRewatches(m.id)} firstWatch={r.watchedOn} title={m.title} />}
 
-        {m.type !== "movie" && (() => {
+        {(m.type === "tv" || m.type === "anime") && (() => {
           const line = recapLine(m.segments);
           return line.last && line.lastSeg ? <CatchUp mediaId={m.id} lastWatchedAt={line.last.watchedAt} lastCode={episodeCode(line.lastSeg, line.last)} /> : null;
         })()}
 
-        {m.type !== "movie" && (
+        {(m.type === "tv" || m.type === "anime") && (
           <EpisodesSection mediaId={m.id} type={m.type} title={m.title} version={m.version} initial={m.segments} initialSegment={Number((await searchParams).segment) || null} initialView={episodeViewOf(m.id)} initialArcs={listArcs(m.id)} fillerNote={m.type === "anime" ? readNote(getDb(), m.id) : null} withName={m.people.length ? m.people.map((p) => p.name).join(" & ") : null} watchDefault={m.watchDefault} />
         )}
 
+        <EcoSections m={m} />
+
         {(m.overview || about.length > 0) && (
           <section className="panel meta-panel" aria-labelledby="meta-h">
-            <h2 id="meta-h">About this {m.type === "movie" ? "film" : "series"}</h2>
+            <h2 id="meta-h">About this {({ movie: "film", tv: "series", anime: "series", game: "game", book: "book", manga: "manga", comic: "series" } as const)[m.type]}</h2>
             {m.overview && <p>{m.overview}</p>}
             <dl>
               {about.map(([k, v]) => (

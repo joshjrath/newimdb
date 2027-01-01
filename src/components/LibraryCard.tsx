@@ -7,6 +7,7 @@ import { StatusPill } from "./StatusPill";
 import { Poster } from "./Poster";
 import { ProgressBar } from "./ProgressBar";
 import { formatDate } from "@/lib/format";
+import { TYPE_LABEL } from "@/lib/domain/types";
 import { segmentCode, type Returning } from "@/lib/domain/progress";
 import { CardActions } from "./hub/CardActions";
 
@@ -30,10 +31,10 @@ export function LibraryCard({ m, returning, showType }: { m: ListItem; returning
           <Link href={mediaHref(m)}>{m.title}</Link>
         </h3>
         <div className="card-meta">
-          {showType && <span className={`kind-tag t-${m.type}`}>{m.type === "movie" ? "Movie" : m.type === "tv" ? "TV" : "Anime"}</span>}
+          {showType && <span className={`kind-tag t-${m.type}`}>{TYPE_LABEL[m.type]}</span>}
           {m.year && <span>{m.year}</span>}
           <Stars value={r.rating} />
-          <StatusPill status={r.status} />
+          <StatusPill status={r.status} type={m.type} />
         </div>
         {m.imdb && (
           <div className="card-imdb">

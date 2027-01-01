@@ -29,6 +29,8 @@ const privateHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  // Separate build folders let several local previews run at once (never used in production).
+  distDir: process.env.NEXT_DIST_DIR || ".next",
   poweredByHeader: false,
   serverExternalPackages: ["better-sqlite3"],
   async headers() {

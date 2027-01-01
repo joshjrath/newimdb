@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { api } from "@/lib/client/api";
-import { STATUS_LABEL, WATCH_STATUSES, type MediaType, type WatchStatus } from "@/lib/domain/types";
+import { statusLabel, WATCH_STATUSES, type MediaType, type WatchStatus } from "@/lib/domain/types";
 import { formatRating } from "@/lib/domain/rating";
 import { StarInput } from "../StarInput";
 import { useToast } from "../Toasts";
@@ -65,14 +65,14 @@ export function QuickEdit({ id, type, version, initial }: { id: number; type: Me
       </div>
       <label className="qe-field">
         <span className="qe-label">Status</span>
-        <select value={f.status ?? ""} onChange={(e) => save({ status: (e.target.value || null) as WatchStatus | null }, `Status: ${e.target.value ? STATUS_LABEL[e.target.value as WatchStatus] : "none"}.`)}>
+        <select value={f.status ?? ""} onChange={(e) => save({ status: (e.target.value || null) as WatchStatus | null }, `Status: ${e.target.value ? statusLabel(type, e.target.value as WatchStatus) : "none"}.`)}>
           <option value="">—</option>
           {statuses.map((s) => (
             <option key={s} value={s}>
-              {STATUS_LABEL[s]}
+              {statusLabel(type, s)}
             </option>
           ))}
-          {f.status && !statuses.includes(f.status) && <option value={f.status}>{STATUS_LABEL[f.status]}</option>}
+          {f.status && !statuses.includes(f.status) && <option value={f.status}>{statusLabel(type, f.status)}</option>}
         </select>
       </label>
       {type === "movie" && (

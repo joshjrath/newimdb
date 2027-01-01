@@ -7,6 +7,9 @@ import "@fontsource/archivo/700.css";
 import "@fontsource-variable/fraunces/full.css";
 import "./globals.css";
 import "./system.css";
+import "./eco-hub.css";
+import "./eco-plan.css";
+import "./eco-social.css";
 import { ToastProvider } from "@/components/Toasts";
 
 // Everything is private and per-request; nothing is ever statically generated.

@@ -212,7 +212,7 @@ export function ManageTable({ items, total, page, pageSize, filters, people, gen
                 </td>
                 <td>{TYPE_LABEL[m.type]}{m.source === "letterboxd" ? <div className="hint">Letterboxd</div> : null}</td>
                 <td>{m.rating != null ? <Stars value={m.rating} size={14} /> : <span className="hint">–</span>}</td>
-                <td><StatusPill status={m.status} /></td>
+                <td><StatusPill status={m.status} type={m.type} /></td>
                 <td className="hint">{m.progress ?? ""}</td>
                 <td className="hint">{formatDate(m.updatedAt)}</td>
                 <td style={{ whiteSpace: "nowrap" }}>

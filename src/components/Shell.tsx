@@ -10,7 +10,7 @@ import { CommandPalette, SearchTrigger } from "./ui/CommandPalette";
 import { updatesSummary } from "@/lib/repo/releases";
 import { Icon } from "./ui/Icon";
 
-export type ShellActive = Category | "all" | "home" | "studio" | "new" | "import" | "settings" | "stats" | "recommended" | "discover" | "lists" | "rankings" | "calendar" | "health";
+export type ShellActive = Category | "all" | "home" | "studio" | "new" | "import" | "settings" | "stats" | "recommended" | "discover" | "lists" | "rankings" | "calendar" | "health" | "queue" | "together" | "diary" | "services" | "ratings";
 
 const CATEGORIES = Object.keys(CATEGORY_TO_TYPE) as Category[];
 const STUDIO: { key: ShellActive; href: string; label: string }[] = [
@@ -18,6 +18,7 @@ const STUDIO: { key: ShellActive; href: string; label: string }[] = [
   { key: "new", href: "/studio/new", label: "Add a title" },
   { key: "import", href: "/studio/import", label: "Import & backup" },
   { key: "health", href: "/studio/health", label: "Data health" },
+  { key: "ratings", href: "/studio/ratings", label: "Rating Studio" },
   { key: "settings", href: "/studio/settings", label: "Settings" },
 ];
 
@@ -25,7 +26,11 @@ const STUDIO: { key: ShellActive; href: string; label: string }[] = [
 function deptOf(active?: ShellActive): DeptKey {
   switch (active) {
     case "home": return "home";
-    case "movies": case "tv": case "anime": case "all": return "library";
+    case "movies": case "tv": case "anime": case "games": case "books": case "manga": case "comics": case "all": return "library";
+    case "queue": return "queue";
+    case "together": return "together";
+    case "diary": return "diary";
+    case "services": return "services";
     case "recommended": case "discover": return "discover";
     case "calendar": return "calendar";
     case "lists": return "collections";

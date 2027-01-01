@@ -11,3 +11,4 @@ coverage/
 test-results/
 *.tsbuildinfo
 next-env.d.ts
+.next-*/

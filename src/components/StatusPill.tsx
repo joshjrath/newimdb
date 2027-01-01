@@ -1,6 +1,7 @@
-import { STATUS_LABEL, type WatchStatus } from "@/lib/domain/types";
+import { statusLabel, type WatchStatus } from "@/lib/domain/types";
 
-export function StatusPill({ status }: { status: WatchStatus | null }) {
+/** The stored status in the kind's own words ("Playing", "Read"); the stored value never changes. */
+export function StatusPill({ status, type }: { status: WatchStatus | null; type?: string }) {
   if (!status) return null;
-  return <span className={`pill ${status}`}>{STATUS_LABEL[status]}</span>;
+  return <span className={`pill ${status}`}>{statusLabel(type ?? "movie", status)}</span>;
 }
