@@ -50,7 +50,29 @@ export function localDay(value: unknown, tz: string): string | null {
   const hasZone = /(Z|[+-]\d{2}:?\d{2})$/.test(s);
   const t = Date.parse(hasZone ? s : `${s.replace(" ", "T")}Z`); // stored timestamps without a zone are UTC
   if (Number.isNaN(t)) return null;
-  return fmt(tz).format(new Date(t));
+  if (tz === "UTC" || tz === "Etc/UTC") return new Date(t).toISOString().slice(0, 10);
+  // The zone's offset is constant within a UTC hour (transitions happen on the hour), so it's
+  // computed once per hour and reused: exact, and fast for tens of thousands of records.
+  const hour = Math.floor(t / 3_600_000);
+  const key = `${tz}|${hour}`;
+  let off = offsetCache.get(key);
+  if (off === undefined) {
+    const probe = new Date(hour * 3_600_000);
+    const local = fmtFull(tz).formatToParts(probe);
+    const v = (k: string) => Number(local.find((p) => p.type === k)?.value);
+    const asUtc = Date.UTC(v("year"), v("month") - 1, v("day"), v("hour") % 24, v("minute"), v("second"));
+    off = asUtc - probe.getTime();
+    if (offsetCache.size > 200_000) offsetCache.clear();
+    offsetCache.set(key, off);
+  }
+  return new Date(t + off).toISOString().slice(0, 10);
+}
+const offsetCache = new Map<string, number>();
+const fullCache = new Map<string, Intl.DateTimeFormat>();
+function fmtFull(tz: string) {
+  let f = fullCache.get(tz);
+  if (!f) fullCache.set(tz, (f = new Intl.DateTimeFormat("en-US", { timeZone: tz, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" })));
+  return f;
 }
 
 /** Today in the given zone. */

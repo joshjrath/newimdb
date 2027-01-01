@@ -113,8 +113,23 @@ const SQL = `
     FROM run r JOIN media m ON m.id = r.media_id
    WHERE r.outcome NOT IN ('active', 'paused') AND r.finished_on IS NOT NULL`;
 
-/** Every personal activity record, normalised. Cheap enough to build per request (one query). */
+/**
+ * Every personal activity record, normalised. Memoised per connection: the cache key is SQLite's
+ * own change counters (this connection's total_changes and the file's data_version), so any write
+ * — here or from another connection — rebuilds it. Callers must not mutate the returned entries.
+ */
+const memo = new WeakMap<DB, { key: string; entries: LedgerEntry[] }>();
 export function ledger(db: DB = getDb(), tz = timeZoneOf(db)): LedgerEntry[] {
+  const v = db.prepare(`SELECT total_changes() AS c`).get() as { c: number };
+  const key = `${tz}|${v.c}|${db.pragma("data_version", { simple: true })}`;
+  const hit = memo.get(db);
+  if (hit && hit.key === key) return hit.entries;
+  const entries = buildLedger(db, tz);
+  memo.set(db, { key, entries });
+  return entries;
+}
+
+function buildLedger(db: DB, tz: string): LedgerEntry[] {
   const rows = db.prepare(SQL).all() as Row[];
   const corrected = new Set((db.prepare(`SELECT DISTINCT source || ':' || source_id AS k FROM activity_edit WHERE reverted_at IS NULL`).all() as { k: string }[]).map((r) => r.k));
   const out: LedgerEntry[] = rows.map((r) => {

@@ -50,6 +50,19 @@ describe("dates and time zones", () => {
     expect(localDay("2026-03-10T03:30:00.000Z", "America/Los_Angeles")).toBe("2026-03-09");
     expect(localDay("2026-02-30T10:00:00Z", "UTC")).toBeNull();
   });
+  it("matches Intl exactly across DST changes and half-/quarter-hour zones", () => {
+    const zones = ["Europe/London", "America/New_York", "Asia/Kolkata", "Asia/Kathmandu", "Australia/Lord_Howe", "Pacific/Chatham", "America/St_Johns"];
+    let seed = 7;
+    const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31);
+    for (const tz of zones) {
+      const ref = new Intl.DateTimeFormat("en-CA", { timeZone: tz });
+      for (let i = 0; i < 3000; i++) {
+        const t = Date.UTC(2024, 0, 1) + Math.floor(rnd() * 3 * 365 * 86_400_000);
+        const iso = new Date(t).toISOString();
+        expect([tz, iso, localDay(iso, tz)]).toEqual([tz, iso, ref.format(new Date(t))]);
+      }
+    }
+  });
   it("the configured zone decides which day (and period) a late-night episode falls in", () => {
     const s = show("tv", "Late", 1, 45);
     watch(s.eps[0], "2025-12-31T23:30:00.000Z");
