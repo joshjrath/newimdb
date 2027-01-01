@@ -33,7 +33,10 @@ export default async function StudioPage({ searchParams }: { searchParams: Promi
               : `${plural(counts.total, "entry", "entries")}: ${counts.movie} movies, ${counts.tv} TV shows, ${counts.anime} anime.`}
           </p>
         </div>
-        <Link className="btn primary" href={`/studio/new${query.type ? `?type=${query.type}` : ""}`}>Add title</Link>
+        <div className="studio-head-actions">
+          <Link className="btn ghost" href="/studio/recently-deleted">Recently deleted</Link>
+          <Link className="btn primary" href={`/studio/new${query.type ? `?type=${query.type}` : ""}`}>Add title</Link>
+        </div>
       </div>
       <ManageTable
         items={data.items.map((m) => ({

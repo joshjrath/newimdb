@@ -178,7 +178,7 @@ describe("ecosystem records", () => {
   it("characters hide as spoilers until you reach their first appearance", () => {
     const { manga, hero } = ecosystemLibrary();
     const c = addCharacter({ name: "Late Villain", mediaId: manga.id, role: "antagonist", firstSort: 8 });
-    const at = (frontier: number | null) => ({ mediaId: manga.id, frontier, furthest: frontier, total: 20, finished: false, started: frontier != null, orderUncertain: false });
+    const at = (frontier: number | null) => ({ mediaId: manga.id, frontier, furthest: frontier, total: 20, finished: false, started: frontier != null, orderUncertain: false, limit: frontier, revealAll: false, continuity: "main", continuities: {} });
     expect(isSpoilerFor(c, manga.id, at(4))).toBe(true);
     expect(isSpoilerFor(c, manga.id, at(9))).toBe(false);
     expect(isSpoilerFor({ ...c, appearances: [] }, manga.id, at(0))).toBe(false);

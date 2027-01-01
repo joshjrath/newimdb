@@ -7,6 +7,19 @@ import { addDays, todayIn } from "../../analytics/time";
 import type { Duration, Evidence, PlanMode, PlanOptions, PlanStep, PlanSuggestion, TitleCard } from "../contracts";
 import { formatMinutes, getEstimate, labelled, remainingByEstimate, unitDuration, type Estimate } from "./duration";
 import { hhmm, nextSlot } from "../together/slots";
+import { dayCapacity, fromMin, getAvailability, toMin } from "./availability";
+
+/** Minutes past local midnight now, in the library's time zone. */
+function nowMinutes(tz: string): number {
+  try {
+    const parts = new Intl.DateTimeFormat("en-GB", { timeZone: tz || "UTC", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date());
+    const h = Number(parts.find((p) => p.type === "hour")?.value ?? 0);
+    const m = Number(parts.find((p) => p.type === "minute")?.value ?? 0);
+    return h * 60 + m;
+  } catch {
+    return new Date().getUTCHours() * 60 + new Date().getUTCMinutes();
+  }
+}
 
 /**
  * The intelligent planner. It reads your queue, what you're in the middle of, your calendar and
@@ -308,8 +321,10 @@ function weekendDays(today: string): string[] {
 
 // ---- the planner ------------------------------------------------------------------------------
 
-export function plan(mode: PlanMode, opts: PlanOptions = {}, db: DB = getDb()): LifePlan {
+export function plan(mode: PlanMode, opts: PlanOptions = {}, db: DB = getDb(), clock: { nowMin?: number } = {}): LifePlan {
   const tz = timeZoneOf(db);
+  const nowMin = clock.nowMin ?? nowMinutes(tz);
+  const avail = getAvailability(db);
   const today = isDay(opts.from) && opts.from! >= todayIn(tz) ? opts.from! : todayIn(tz);
   const shape = { ...SHAPE[mode] };
   const empty = (state: LifePlan["state"], note: string, basis = ""): LifePlan => ({ mode, state, budgetMin: opts.budgetMin ?? null, steps: [], totals: { knownMin: 0, unknownSteps: 0 }, note, range: { from: today, to: today }, basis });
@@ -395,8 +410,8 @@ export function plan(mode: PlanMode, opts: PlanOptions = {}, db: DB = getDb()): 
   cands.sort((a, b) => (sequential ? (a.sequentialIndex ?? 0) - (b.sequentialIndex ?? 0) : b.score - a.score || a.id - b.id));
   const steps: LifePlanStep[] = [];
   const kindFor = (c: Cand): LifePlanStep["kind"] => (spaceId != null ? "together" : VERB[c.type]);
-  const push = (c: Cand, a: Alloc, on: string | null) =>
-    steps.push({ card: card(c), what: a.what, duration: a.duration, why: [...c.why, ...a.why], on, startTime: on && startTime ? startTime : null, kind: kindFor(c), spaceId });
+  const push = (c: Cand, a: Alloc, on: string | null, dayStartTime: string | null = null) =>
+    steps.push({ card: card(c), what: a.what, duration: a.duration, why: [...c.why, ...a.why], on, startTime: on ? (startTime ?? dayStartTime) : null, kind: kindFor(c), spaceId });
 
   if (!dayList.length) {
     // Unscheduled ordering (e.g. catch-up with a month-only date): everything left, in order.
@@ -410,7 +425,12 @@ export function plan(mode: PlanMode, opts: PlanOptions = {}, db: DB = getDb()): 
     let blocked = false;
     for (const d of dayList) {
       if (blocked) break;
-      let cap = shape.perDay;
+      // Confirmed plans already on the day use up time; with leisure windows set, only their free
+      // part counts (and, today, only what's still ahead). Working hours are never planned over.
+      const capInfo = dayCapacity(d, shape.perDay, { today, nowMin }, db);
+      for (const r of capInfo.reasons) if (!notes.includes(r)) notes.push(r);
+      let cap = capInfo.freeMin;
+      const dayStartTime = spaceId == null && avail.configured ? capInfo.firstFree : null;
       let count = 0;
       const dayStart = steps.length;
       // Timed pieces first; open sessions (no length on record) only get the time that's left.
@@ -418,6 +438,12 @@ export function plan(mode: PlanMode, opts: PlanOptions = {}, db: DB = getDb()): 
       for (const pass of sequential ? ["seq"] : ["timed", "open"]) {
         for (const c of cands) {
           if (count >= shape.stepsPerDay || c.done || cap < 15) continue;
+          if (capInfo.plannedMediaIds.has(c.id)) {
+            const n = `${c.title} is already on your calendar for ${d}, so it isn't suggested again that day.`;
+            if (!notes.includes(n)) notes.push(n);
+            if (sequential) break;
+            continue;
+          }
           const a = take(c, cap, shape.maxUnits, pass !== "timed" && untimedUsed < untimedMax && cap >= 20);
           if (!a) {
             if (sequential && !c.done) break; // keep the order: don't skip ahead
@@ -440,6 +466,16 @@ export function plan(mode: PlanMode, opts: PlanOptions = {}, db: DB = getDb()): 
       // Within a day: shorter screen pieces first (finish the episodes, then the film), open sessions last.
       const today_ = steps.splice(dayStart);
       today_.sort((a, b) => (a.duration.minutes == null ? 1 : 0) - (b.duration.minutes == null ? 1 : 0) || (sequential ? 0 : (a.card.type === "movie" ? 1 : 0) - (b.card.type === "movie" ? 1 : 0)));
+      // With leisure windows set, give the day's steps consecutive start times from the first
+      // free minute, stepping around plans already on the calendar.
+      if (dayStartTime) {
+        let cursor = toMin(dayStartTime);
+        for (const st of today_) {
+          for (const b of [...capInfo.busy].sort((x, y) => x.start - y.start)) if (cursor < b.end && cursor + (st.duration.minutes ?? 0) > b.start) cursor = b.end;
+          st.startTime = cursor < 24 * 60 ? fromMin(cursor) : null;
+          cursor += st.duration.minutes ?? 0;
+        }
+      }
       steps.push(...today_);
       if (cands.every((c) => c.done)) break;
     }
@@ -449,7 +485,7 @@ export function plan(mode: PlanMode, opts: PlanOptions = {}, db: DB = getDb()): 
   const unknownSteps = steps.filter((x) => x.duration.minutes == null).length;
   const assumed = steps.filter((x) => x.duration.basis === "assumed").length;
   if (assumed) notes.push(`${assumed} step${assumed === 1 ? " uses" : "s use"} a typical screen length because no runtime is on record.`);
-  if (!steps.length) return { ...empty("insufficient", `Nothing fits ${formatMinutes(shape.perDay)}${dayList.length > 1 ? " a day" : ""}. Try more time, or add your own estimates for games and books.`, basis), range: { from: dayList[0] ?? today, to: dayList.at(-1) ?? today } };
+  if (!steps.length) return { ...empty("insufficient", [`Nothing fits ${formatMinutes(shape.perDay)}${dayList.length > 1 ? " a day" : ""}${avail.configured ? " in your free time" : ""}. Try more time, or add your own estimates for games and books.`, ...notes].join(" "), basis), range: { from: dayList[0] ?? today, to: dayList.at(-1) ?? today } };
   return {
     mode,
     state: "ok",

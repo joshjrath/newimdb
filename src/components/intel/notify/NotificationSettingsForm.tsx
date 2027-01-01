@@ -56,9 +56,15 @@ export function NotificationSettingsForm({ initial, timeZone, frozen, jobsOff }:
         </label>
       </div>
       <p className="hint">Times are in your time zone ({timeZone}). Same start and end means no quiet hours.</p>
-      {(frozen || jobsOff) && p.enabled && (
-        <p className="ns-warn" role="note">
-          {jobsOff ? "Background jobs are off on this server, so new notifications only appear when you press Check now in the inbox." : "The data freeze is on, so the background check writes nothing. Press Check now in the inbox to look for new ones."}
+      {frozen && !jobsOff && (
+        <label className="ns-switch">
+          <input type="checkbox" checked={p.duringFreeze} disabled={!p.enabled || busy} onChange={(e) => save({ duringFreeze: e.target.checked }, e.target.checked ? "Inbox notifications allowed during the data freeze." : "Paused during the data freeze again.")} />
+          <span>Allow the background check during the data freeze (it only adds to your inbox; maintenance that edits records stays frozen)</span>
+        </label>
+      )}
+      {p.enabled && (jobsOff || (frozen && !p.duringFreeze)) && (
+        <p className="ns-warn blocked-note" role="note">
+          {jobsOff ? "Background jobs are off on this server (BACKGROUND_JOBS=off), so new notifications only appear when you press Check now in the inbox." : "The data freeze is on, so the background check writes nothing. Press Check now in the inbox, or allow it above."}
         </p>
       )}
       <p><Link href="/notifications">Open the inbox</Link></p>

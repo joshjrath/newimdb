@@ -3,33 +3,46 @@ import { dataFreezeActive } from "./freeze";
 
 /**
  * Background jobs, each with its own on/off switch (Settings → System) and a status line.
- * Jobs that can merge, delete or rewrite personal records are `destructive`: while the data
- * freeze is on (the default) they never run, whatever their switch says.
+ *
+ * Every job has a class (Sprint 04):
+ *  - "metadata":    refreshes provider data shown on titles (posters, ratings, episode lists).
+ *  - "notify":      safe, opt-in: only adds rows to your own in-app inbox, never edits records.
+ *                   It needs you to turn notifications on, and it does NOT need (or enable) any
+ *                   maintenance automation.
+ *  - "maintenance": can merge, delete or rewrite personal records (`destructive`). While the
+ *                   data freeze is on (the default) these never run, whatever their switch says.
+ *
+ * Kill switches, strongest first: BACKGROUND_JOBS=off stops every scheduled job; DATA_FREEZE
+ * (on by default) stops maintenance, and the notification job too unless you explicitly allow
+ * inbox-only notifications during the freeze; each job's own switch.
  */
+import { JOB_CLASS_LABEL, type JobClass } from "./jobClasses";
+export { JOB_CLASS_LABEL, type JobClass };
 export interface JobDef {
   key: string;
   label: string;
   /** What it changes, in plain words. */
   touches: string;
   destructive: boolean;
+  jobClass: JobClass;
   /** Needs an external service to do anything. */
   provider?: string;
 }
 
 export const JOBS: JobDef[] = [
-  { key: "episodes", label: "New episodes", touches: "Adds newly announced episodes and refreshes episode titles and air dates.", destructive: false, provider: "TVmaze / TMDB" },
-  { key: "posters", label: "Posters", touches: "Finds posters for titles that have none.", destructive: false, provider: "TMDB" },
-  { key: "imdb", label: "IMDb ratings", touches: "Refreshes the IMDb rating shown on each title.", destructive: false, provider: "IMDb datasets" },
-  { key: "keywords", label: "Keyword genres", touches: "Fetches keywords used by genre filters such as Superhero.", destructive: false, provider: "TMDB" },
-  { key: "recommendations", label: "Recommendations", touches: "Rebuilds your Recommended picks daily.", destructive: false, provider: "TMDB" },
-  { key: "catalog", label: "Anime catalogue", touches: "Refreshes the local AniList catalogue behind Discover weekly.", destructive: false, provider: "AniList" },
-  { key: "duplicates", label: "Duplicate merging", touches: "Merges titles that share an IMDb/TMDB id or Letterboxd link (name-only matches are never merged automatically).", destructive: true },
-  { key: "franchise", label: "Anime franchise grouping", touches: "Folds anime films, OVAs and extra seasons into their series.", destructive: true },
-  { key: "cleanup", label: "Episode clean-up", touches: "Removes untouched placeholder seasons and leftover episodes (never ones you've marked).", destructive: true },
-  { key: "status", label: "Automatic status", touches: "Sets Watching/Completed/On hold/Dropped from your progress (never over a status you picked).", destructive: true },
-  { key: "category", label: "Category moves", touches: "Moves anime filed under TV Shows or Movies to Anime.", destructive: true, provider: "AniList" },
-  { key: "notifications", label: "Notifications & briefing", touches: "Adds reminders and your briefing to the in-app inbox, only if you've turned notifications on. Writes nothing while the data freeze is on or during quiet hours; never sends email, SMS or push.", destructive: false },
-  { key: "filler", label: "Filler marking", touches: "Marks filler episodes from animefillerlist.com.", destructive: true, provider: "animefillerlist.com" },
+  { key: "episodes", label: "New episodes", touches: "Adds newly announced episodes and refreshes episode titles and air dates.", jobClass: "metadata", destructive: false, provider: "TVmaze / TMDB" },
+  { key: "posters", label: "Posters", touches: "Finds posters for titles that have none.", jobClass: "metadata", destructive: false, provider: "TMDB" },
+  { key: "imdb", label: "IMDb ratings", touches: "Refreshes the IMDb rating shown on each title.", jobClass: "metadata", destructive: false, provider: "IMDb datasets" },
+  { key: "keywords", label: "Keyword genres", touches: "Fetches keywords used by genre filters such as Superhero.", jobClass: "metadata", destructive: false, provider: "TMDB" },
+  { key: "recommendations", label: "Recommendations", touches: "Rebuilds your Recommended picks daily.", jobClass: "metadata", destructive: false, provider: "TMDB" },
+  { key: "catalog", label: "Anime catalogue", touches: "Refreshes the local AniList catalogue behind Discover weekly.", jobClass: "metadata", destructive: false, provider: "AniList" },
+  { key: "duplicates", label: "Duplicate merging", touches: "Merges titles that share an IMDb/TMDB id or Letterboxd link (name-only matches are never merged automatically).", jobClass: "maintenance", destructive: true },
+  { key: "franchise", label: "Anime franchise grouping", touches: "Folds anime films, OVAs and extra seasons into their series.", jobClass: "maintenance", destructive: true },
+  { key: "cleanup", label: "Episode clean-up", touches: "Removes untouched placeholder seasons and leftover episodes (never ones you've marked).", jobClass: "maintenance", destructive: true },
+  { key: "status", label: "Automatic status", touches: "Sets Watching/Completed/On hold/Dropped from your progress (never over a status you picked).", jobClass: "maintenance", destructive: true },
+  { key: "category", label: "Category moves", touches: "Moves anime filed under TV Shows or Movies to Anime.", jobClass: "maintenance", destructive: true, provider: "AniList" },
+  { key: "notifications", label: "Notifications & briefing", touches: "Adds reminders and your briefing to the in-app inbox, only if you've turned notifications on. Writes nothing while the data freeze is on or during quiet hours; never sends email, SMS or push.", jobClass: "notify", destructive: false },
+  { key: "filler", label: "Filler marking", touches: "Marks filler episodes from animefillerlist.com.", jobClass: "maintenance", destructive: true, provider: "animefillerlist.com" },
 ];
 
 const byKey = new Map(JOBS.map((j) => [j.key, j]));
@@ -51,6 +64,32 @@ export function jobAllowed(key: string, db = getDb()): boolean {
   if (def.destructive && dataFreezeActive()) return false;
   if (envOff(key)) return false;
   return jobSwitch(key, db);
+}
+
+/**
+ * Everything currently stopping a job from running on its schedule, in plain words (empty = it
+ * runs). `extra` lets a caller add its own conditions (e.g. notifications turned off).
+ */
+export function jobBlockers(key: string, db = getDb(), extra: string[] = []): string[] {
+  const def = byKey.get(key);
+  if (!def) return ["Unknown job."];
+  const out: string[] = [];
+  if (backgroundJobsOff()) out.push("BACKGROUND_JOBS=off on the server stops every scheduled job.");
+  if (def.destructive && dataFreezeActive()) out.push("The data freeze is on (DATA_FREEZE): maintenance that edits records is paused.");
+  if (def.jobClass === "notify" && dataFreezeActive() && !notifyDuringFreeze(db)) out.push("The data freeze is on: inbox notifications are paused unless you allow them during the freeze (Settings → Notifications).");
+  if (envOff(key)) out.push("EPISODE_SYNC=off on the server.");
+  if (!jobSwitch(key, db)) out.push("Its switch is off.");
+  return [...out, ...extra];
+}
+
+/** You allowed inbox-only notifications while the data freeze is on (app_setting notify.duringFreeze). */
+export function notifyDuringFreeze(db = getDb()): boolean {
+  try {
+    const r = db.prepare(`SELECT value FROM app_setting WHERE key = 'notify.duringFreeze'`).get() as { value: string } | undefined;
+    return r ? JSON.parse(r.value) === true : false;
+  } catch {
+    return false;
+  }
 }
 
 export function setJobSwitch(key: string, enabled: boolean, db = getDb()) {
@@ -185,6 +224,8 @@ function jobRunnableNow(key: string) {
 }
 
 export interface JobView extends JobDef, RunState {
+  /** Plain reasons it won't run on schedule right now (empty = runs). */
+  blockedBy: string[];
   enabled: boolean;
   allowed: boolean;
   frozen: boolean;
@@ -198,6 +239,6 @@ export function listJobs(db = getDb()): JobView[] {
     const s = st(j.key, db);
     // Running for over two hours without settling: show it as stalled, so a retry is offered.
     const outcome = s.outcome === "running" && s.lastStart && Date.now() - Date.parse(s.lastStart) > 2 * 3600_000 ? "stalled" : s.outcome;
-    return { ...j, ...s, outcome, enabled: jobSwitch(j.key, db), allowed: jobAllowed(j.key, db), frozen: j.destructive && frozen, envDisabled: envOff(j.key) || backgroundJobsOff(), canRunNow: jobRunnableNow(j.key) && steps().has(j.key) && !running().has(j.key) };
+    return { ...j, ...s, outcome, blockedBy: jobBlockers(j.key, db), enabled: jobSwitch(j.key, db), allowed: jobAllowed(j.key, db), frozen: j.destructive && frozen, envDisabled: envOff(j.key) || backgroundJobsOff(), canRunNow: jobRunnableNow(j.key) && steps().has(j.key) && !running().has(j.key) };
   });
 }

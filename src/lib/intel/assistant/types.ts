@@ -25,6 +25,12 @@ export type IntentKind =
   | "stats"
   | "title-lookup"
   | "similar"
+  | "moments"
+  | "memories"
+  | "awards"
+  | "hall-of-fame"
+  | "wiki"
+  | "saved-comparisons"
   | "help"
   | "unknown";
 
@@ -46,12 +52,27 @@ export interface Intent {
   measure?: string;
   /** What the parser matched, for transparency. */
   matched: string;
+  /** This question continued the previous one (a follow-up). */
+  followUp?: boolean;
+  /** Titles matched approximately (typo, alias, original title): shown so you can check. */
+  fuzzy?: { id: number; heard: string; title: string }[];
+}
+
+/** What the previous question in the conversation was understood as (for follow-ups). */
+export interface PreviousTurn {
+  kind: IntentKind;
+  mediaIds: number[];
+  types: Kind[];
+  range?: { from: string; to: string; label: string };
+  budgetMin?: number;
 }
 
 export interface AskContext {
   from?: "home" | "title" | "queue" | "calendar" | "insights" | "together" | "palette" | "page";
   mediaId?: number;
   spaceId?: number;
+  /** The previous turn, so "what about anime?" or "and last year?" continue it. */
+  previous?: PreviousTurn;
 }
 
 export interface AnswerCard extends TitleCard {
@@ -94,4 +115,8 @@ export interface Answer {
   routing: "local" | "llm-routed";
   /** Something was left out to avoid spoilers. */
   spoilersHidden?: number;
+  /** How this question was resolved, to send back as `previous` with the next question. */
+  resolved?: PreviousTurn;
+  /** Set when this was read as a follow-up to the previous question. */
+  followUp?: boolean;
 }

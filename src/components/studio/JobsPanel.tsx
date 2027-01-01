@@ -3,6 +3,7 @@ import { useState } from "react";
 import { api } from "@/lib/client/api";
 import { useAction } from "../useAction";
 import type { JobView } from "@/lib/jobs";
+import { JOB_CLASS_LABEL } from "@/lib/jobClasses";
 
 const when = (s: string | null) => (s ? s.slice(0, 16).replace("T", " ") : "—");
 const OUTCOME: Record<string, string> = { running: "running", ok: "last run ok", nothing_to_do: "nothing to do", failed: "last run failed", stalled: "stalled" };
@@ -33,7 +34,7 @@ export function JobsPanel({ initial }: { initial: { freeze: boolean; jobs: JobVi
       </header>
       {state.freeze && (
         <p className="notice">
-          <b>Data freeze is on.</b> Jobs that can merge, delete or rewrite your records are paused until their safety checks are approved (set <code>DATA_FREEZE=off</code> on the server to lift it). Metadata jobs keep running.
+          <b>Data freeze is on.</b> Jobs that can merge, delete or rewrite your records are paused until their safety checks are approved (set <code>DATA_FREEZE=off</code> on the server to lift it). Metadata jobs keep running; inbox notifications run only if you allow them during the freeze.
         </p>
       )}
       <div className="table-wrap">
@@ -44,11 +45,16 @@ export function JobsPanel({ initial }: { initial: { freeze: boolean; jobs: JobVi
           <tbody>
             {state.jobs.map((j) => (
               <tr key={j.key}>
-                <th scope="row">{j.label}{j.destructive && <span className="badge warn">edits records</span>}</th>
+                <th scope="row">
+                  {j.label}
+                  {j.destructive && <span className="badge warn">edits records</span>}
+                  {j.jobClass && <span className={`job-class c-${j.jobClass}`}>{JOB_CLASS_LABEL[j.jobClass]}</span>}
+                </th>
                 <td className="hint">{j.touches}{j.provider ? ` Uses ${j.provider}.` : ""}</td>
                 <td>
                   {j.frozen ? <span className="badge">Frozen</span> : j.envDisabled ? <span className="badge">Off on server</span> : j.allowed ? <span className="badge ok">Active</span> : <span className="badge">Off</span>}
                   {j.outcome && <span className={`job-outcome o-${j.outcome}`}>{OUTCOME[j.outcome]}</span>}
+                  {j.blockedBy?.length > 0 && <span className="blocked-note">{j.blockedBy.join(" ")}</span>}
                   {j.canRunNow && <button className="btn small" disabled={busy || j.outcome === "running"} onClick={() => runNow(j.key)}>{j.outcome === "failed" || j.outcome === "stalled" ? "Retry" : "Run now"}</button>}
                 </td>
                 <td>{when(j.lastOk)}</td>

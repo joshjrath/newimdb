@@ -75,7 +75,8 @@ function yearSnapshot(db: DB, year: number): HomeData["year"] {
   const f = summarize(ledger(db), { from: `${year}-01-01`, to: `${year}-12-31` });
   return {
     year, movies: f.films, episodes: f.episodes.tv + f.episodes.anime, rewatches: f.rewatches, theater: f.cinema,
-    hours: Math.round(f.time.byType.movie.estimatedMin / 60 + f.time.byType.tv.estimatedMin / 60 + f.time.byType.anime.estimatedMin / 60),
+    // Estimated screen time only (games/books are never estimated), from the shared time split.
+    hours: Math.round(f.time.estimatedMin / 60),
     recordedHours: Math.round(f.time.recordedMin / 60), books: f.booksFinished, games: f.gamesFinished, chapters: f.chapters + f.issues,
   };
 }

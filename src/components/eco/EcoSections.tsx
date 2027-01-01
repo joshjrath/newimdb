@@ -4,10 +4,9 @@ import { getDb } from "@/lib/db";
 import { accessFor, editionsFor, getDetail } from "@/lib/repo/eco/works";
 import { runsFor } from "@/lib/repo/eco/runs";
 import { sessionsFor } from "@/lib/repo/eco/sessions";
-import { milestonesFor } from "@/lib/repo/eco/milestones";
 import { nextUnit, unitProgress, unitsFor } from "@/lib/repo/eco/units";
-import { progressFor } from "@/lib/spoiler/shield";
-import { criteriaSummary, isSpoilerFor, listCharacters, listCriteria, scoresFor } from "@/lib/repo/eco/ratings";
+import { titleCharacters, titleMilestones } from "@/lib/spoiler/titlePanels";
+import { criteriaSummary, listCriteria, scoresFor } from "@/lib/repo/eco/ratings";
 import { franchisesOf, listFranchises, RELATION_LABEL, relationsFor } from "@/lib/repo/eco/franchises";
 import { releasesFor } from "@/lib/repo/eco/plans";
 import { getSettings } from "@/lib/repo/eco/prefs";
@@ -17,7 +16,7 @@ import { ActivityPanel } from "./hub/ActivityPanel";
 import { MilestonesPanel } from "./hub/MilestonesPanel";
 import { UnitsPanel } from "./hub/UnitsPanel";
 import { CriteriaPanel } from "./hub/CriteriaPanel";
-import { CharactersPanel, type HubCharacter } from "./hub/CharactersPanel";
+import { CharactersPanel } from "./hub/CharactersPanel";
 import { RelationsPanel } from "./hub/RelationsPanel";
 import { PlanPanel } from "./hub/PlanPanel";
 import { EditionsPanel } from "./hub/EditionsPanel";
@@ -35,12 +34,10 @@ export function EcoSections({ m }: { m: MediaDetail }) {
   const settings = getSettings(db);
   const units = READING.includes(t) ? unitsFor(m.id, db) : [];
 
-  // How far you've got: the contiguous frontier (out-of-order progress doesn't unlock gaps).
-  const progress = progressFor([m.id], db).get(m.id);
-  const characters: HubCharacter[] = listCharacters({ mediaId: m.id }, db).map((c) => {
-    const a = c.appearances.find((x) => x.mediaId === m.id);
-    return { ...c, spoiler: isSpoilerFor(c, m.id, progress, settings.spoilerShield), role: a?.role ?? null, firstAppearance: a?.firstAppearance ?? null };
-  });
+  // Spoilers are decided here, on the server: withheld characters and milestone titles are not
+  // sent to the browser at all (the panels get a count and fetch them only when you ask).
+  const chars = titleCharacters(m.id, db);
+  const milestones = t === "game" ? titleMilestones(m.id, db) : null;
 
   const relations = relationsFor(m.id, { includeHidden: true }, db);
   const hrefs = Object.fromEntries(relations.map((r) => [r.other.id, mediaHref({ id: r.other.id, type: r.other.type as MediaType, title: r.other.title })]));
@@ -67,12 +64,12 @@ export function EcoSections({ m }: { m: MediaDetail }) {
       {(t === "game" || READING.includes(t)) && (
         <ActivityPanel mediaId={m.id} type={t} sessions={sessions} running={running} posUnit={t === "book" ? "page" : t === "manga" || t === "comic" ? "chapter" : null} />
       )}
-      {t === "game" && <MilestonesPanel mediaId={m.id} items={milestonesFor(m.id, db)} shield={settings.spoilerShield} />}
+      {milestones && <MilestonesPanel mediaId={m.id} items={milestones.items} hiddenCount={milestones.hidden} />}
       {(t === "game" || READING.includes(t)) && (
         <EditionsPanel mediaId={m.id} type={t} editions={editions} access={accessFor(m.id, db)} services={listServices(db).filter((s) => s.status !== "cancelled").map((s) => ({ id: s.id, name: s.name }))} />
       )}
       <CriteriaPanel mediaId={m.id} criteria={visibleCriteria} scores={scores} overall={m.review?.rating ?? null} average={criteriaSummary(m.id, db)} />
-      <CharactersPanel mediaId={m.id} characters={characters} shield={settings.spoilerShield} />
+      <CharactersPanel mediaId={m.id} characters={chars.shown} hiddenCount={chars.hidden} />
       <RelationsPanel mediaId={m.id} relations={relations} labels={RELATION_LABEL} franchises={all.filter((f) => mine.has(f.id))} allFranchises={all.map((f) => ({ id: f.id, name: f.name }))} hrefs={hrefs} />
       <PlanPanel mediaId={m.id} type={t} queuedLane={lane} releases={releasesFor(m.id, db)} />
     </div>

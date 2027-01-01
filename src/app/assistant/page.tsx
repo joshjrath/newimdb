@@ -38,7 +38,7 @@ export default async function AssistantPage({ searchParams }: { searchParams: Pr
         contextTitle={title}
         suggestions={suggestionsFor(from, title)}
         initialQuestion={q}
-        llm={llm.state === "on" ? { on: true, label: `External router on (${llm.provider}); answers still computed locally` } : { on: false, label: llm.reason === "no-consent" ? "External model configured but off (no consent)" : "Local only · no external model" }}
+        llm={llm.state === "on" ? { on: true, label: `External router enabled (${llm.provider}): consulted only for questions the local engine can't place; answers are always computed locally` } : { on: false, label: llm.reason === "no-consent" ? "External model configured but off (no consent)" : "Local only · no external model" }}
         keepConversation={settings.keepConversation}
       />
     </Shell>

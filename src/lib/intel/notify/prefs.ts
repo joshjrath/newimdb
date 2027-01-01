@@ -28,7 +28,7 @@ export function getNotifyPrefs(db: DB = getDb()): NotifyPrefs {
       continue;
     }
     const k = r.key.slice(7) as keyof NotifyPrefs;
-    if (k === "enabled" && typeof v === "boolean") out.enabled = v;
+    if ((k === "enabled" || k === "duringFreeze") && typeof v === "boolean") out[k] = v;
     else if (k === "categories" && Array.isArray(v)) out.categories = v.filter((c): c is NotifyCategory => (NOTIFY_CATEGORIES as readonly string[]).includes(c as string));
     else if (k === "frequency" && (v === "daily" || v === "weekly")) out.frequency = v;
     else if ((k === "quietStart" || k === "quietEnd") && typeof v === "string" && HHMM.test(v)) out[k] = v;
@@ -44,7 +44,7 @@ export function setNotifyPrefs(patch: Partial<NotifyPrefs>, db: DB = getDb()): {
   db.transaction(() => {
     for (const [k, v] of Object.entries(patch) as [keyof NotifyPrefs, unknown][]) {
       if (v === undefined) continue;
-      if (k === "enabled" && typeof v !== "boolean") throw new RepoError("invalid", "Bad setting: enabled.");
+      if ((k === "enabled" || k === "duringFreeze") && typeof v !== "boolean") throw new RepoError("invalid", `Bad setting: ${k}.`);
       if (k === "categories" && (!Array.isArray(v) || v.some((c) => !(NOTIFY_CATEGORIES as readonly string[]).includes(c)))) throw new RepoError("invalid", "Unknown notification category.");
       if (k === "frequency" && v !== "daily" && v !== "weekly") throw new RepoError("invalid", "Briefings are daily or weekly.");
       if ((k === "quietStart" || k === "quietEnd") && (typeof v !== "string" || !HHMM.test(v))) throw new RepoError("invalid", "Quiet hours use HH:MM.");

@@ -18,5 +18,10 @@ export interface NotifyPrefs {
   quietStart: string;
   quietEnd: string;
   renewalDays: number;
+  /**
+   * Let the background check add inbox notifications while the data freeze is on. Off by default.
+   * It only ever inserts into your inbox; maintenance that edits records stays frozen either way.
+   */
+  duringFreeze: boolean;
 }
-export const NOTIFY_DEFAULTS: NotifyPrefs = { enabled: false, categories: [...NOTIFY_CATEGORIES], frequency: "daily", quietStart: "22:00", quietEnd: "08:00", renewalDays: 7 };
+export const NOTIFY_DEFAULTS: NotifyPrefs = { enabled: false, categories: [...NOTIFY_CATEGORIES], frequency: "daily", quietStart: "22:00", quietEnd: "08:00", renewalDays: 7, duringFreeze: false };

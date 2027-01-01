@@ -97,6 +97,72 @@ export function findTitles(db: DB, text: string): number[] {
   // Keep the order they appear in the question.
   return found.sort((a, b) => hay.indexOf(` ${cands.find((c) => c.id === a)!.n} `) - hay.indexOf(` ${cands.find((c) => c.id === b)!.n} `));
 }
+/** Levenshtein distance with an early exit above `max`. */
+function dist(a: string, b: string, max: number): number {
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    let best = i;
+    for (let j = 1; j <= b.length; j++) {
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      if (cur[j] < best) best = cur[j];
+    }
+    if (best > max) return max + 1;
+    prev = cur;
+  }
+  return prev[b.length];
+}
+
+/**
+ * Titles named approximately: other titles you recorded (aliases, original titles), a missing
+ * "the", or a small typo in a title of 5+ letters. Only used when nothing matched exactly; each
+ * match is reported back so you can see what was heard.
+ */
+export function findTitlesFuzzy(db: DB, text: string): { id: number; heard: string; title: string }[] {
+  const words = norm(text).split(" ").filter(Boolean);
+  if (!words.length) return [];
+  const names: { id: number; n: string; title: string }[] = [];
+  for (const r of db.prepare(`SELECT id, title, original_title FROM media`).all() as { id: number; title: string; original_title: string | null }[]) {
+    names.push({ id: r.id, n: norm(r.title).replace(/^the /, ""), title: r.title });
+    if (r.original_title) names.push({ id: r.id, n: norm(r.original_title).replace(/^the /, ""), title: r.title });
+  }
+  try {
+    for (const a of db.prepare(`SELECT a.media_id AS id, a.title AS alias, m.title FROM media_alias a JOIN media m ON m.id = a.media_id WHERE a.title IS NOT NULL`).all() as { id: number; alias: string; title: string }[]) names.push({ id: a.id, n: norm(a.alias).replace(/^the /, ""), title: a.title });
+  } catch {
+    /* older schema */
+  }
+  const byLen = new Map<number, typeof names>();
+  for (const x of names) if (x.n.length >= 5 && !COMMON.has(x.n)) byLen.set(x.n.split(" ").length, [...(byLen.get(x.n.split(" ").length) ?? []), x]);
+  const out: { id: number; heard: string; title: string; d: number; at: number }[] = [];
+  const used = new Set<number>();
+  for (let len = Math.min(6, words.length); len >= 1; len--) {
+    const cands = byLen.get(len);
+    if (!cands) continue;
+    for (let i = 0; i + len <= words.length; i++) {
+      if ([...Array(len).keys()].some((k) => used.has(i + k))) continue;
+      const gram = words.slice(i, i + len).join(" ");
+      if (gram.length < 5) continue;
+      const max = gram.length >= 12 ? 2 : 1;
+      let best: (typeof cands)[number] | null = null;
+      let bd = max + 1;
+      for (const c of cands) {
+        if (c.n[0] !== gram[0]) continue;
+        const d = dist(gram, c.n, max);
+        if (d < bd) (bd = d), (best = c);
+      }
+      if (best && !out.some((o) => o.id === best!.id)) {
+        out.push({ id: best.id, heard: gram, title: best.title, d: bd, at: i });
+        for (let k = 0; k < len; k++) used.add(i + k);
+      }
+    }
+  }
+  return out.sort((a, b) => a.at - b.at).map(({ id, heard, title }) => ({ id, heard, title }));
+}
+
+const FOLLOW_UP = /^(and|also|plus|then|ok(ay)?|so)\b|^(what|how) about\b|^same\b|^(now|but) (for|with|only)\b|^only\b|^just\b/;
+const ORDINAL: Record<string, number> = { first: 0, "1st": 0, second: 1, "2nd": 1, third: 2, "3rd": 2, fourth: 3, last: -1 };
+
 /** Words that are also titles but far more likely to be ordinary words in a question. */
 const COMMON = new Set(["it", "this", "that", "tonight", "up", "us", "her", "him", "them", "you", "me", "now", "home", "next", "love", "together", "trip", "friends", "family", "games", "movies", "anime", "books", "manga", "comics", "shows", "the", "a", "an"]);
 
@@ -107,8 +173,14 @@ function findPeople(db: DB, q: string): { id: number; name: string }[] {
 
 const RULES: [IntentKind, RegExp][] = [
   ["help", /^(help|\?|what can (you|i) (do|ask)|how does this work)\b/],
+  ["saved-comparisons", /\b(saved|my) comparisons?\b/],
+  ["hall-of-fame", /\bhall of fame\b|\ball[- ]time (greats|favou?rites list)\b|\binducted\b/],
+  ["awards", /\b(awards?|nominees?|nominations?|winners?|(movie|film|anime|game|book|show|character|villain|soundtrack) of the year)\b/],
+  ["moments", /\b(moments?|scenes?|fights?)\b/],
+  ["memories", /\b(memor(y|ies)|remember|nostalg\w*|memory vault)\b/],
+  ["wiki", /\b(wiki|my notes|lore notes|theor(y|ies))\b/],
   ["never-rated", /\b(never rated|not rated|unrated|haven'?t rated|didn'?t rate|forgot to rate|without (a )?rating|no rating)\b/],
-  ["decide", /\b(decide|choose|pick|deciding|choosing)\b.*\bbetween\b|\bwhich (one )?should i\b.*\bor\b|\bshould i (watch|play|read|start)\b.*\bor\b|\b(vs\.?|versus)\b/],
+  ["decide", /\bcompar(e|ing|ison)\b|\b(decide|choose|pick|deciding|choosing)\b.*\bbetween\b|\bwhich (one )?should i\b.*\bor\b|\bshould i (watch|play|read|start)\b.*\bor\b|\b(vs\.?|versus)\b/],
   ["before-release", /\b(before (the )?(new|upcoming|next|release)|watch before|catch up (on .* )?before|prepare for|ready for the (new|next)|ahead of the)\b/],
   ["subscription-value", /\b(subscriptions?|services?|worth (it|paying|keeping)|value for money|what am i paying|spend(ing)?|cost per)\b/],
   ["taste-change", /\b(taste(s)? (has |have )?chang|changed my taste|how has my taste|taste evolv|my taste (changed|shifted)|tastes? over time)\b/],
@@ -123,17 +195,19 @@ const RULES: [IntentKind, RegExp][] = [
   ["favorites", /\b(favou?rites?|best|top|highest[- ]rated|loved|most enjoyed)\b/],
   ["similar", /\b(similar|like this|more like|something like)\b/],
   ["together", /\b(together|with (my )?(partner|wife|husband|girlfriend|boyfriend|friends?|family|kids|roommate|sister|brother|mum|mom|dad))\b/],
-  ["tonight", /\b(tonight|this evening|right now|today|what (should|can|could) i (watch|play|read|do)|something to (watch|play|read)|what'?s next|up next)\b/],
-  ["stats", /\b(how (many|much|long)|total|count|number of|hours? (did|have) i|time (did|have) i spent|stats?|statistics)\b/],
+  ["tonight", /\b(tonight|this evening|right now|today|what (should|can|could|shall) i (watch|play|read|do)|something to (watch|play|read)|what'?s next|up next|(any|give me an?) (ideas?|suggestions?|recommendations?)|(recommend|suggest) (me )?(something|a|an)|i'?m bored|what to (watch|play|read))\b/],
+  ["stats", /\b(how (many|much|long)|total|count|number of|hours? (did|have) i|time (did|have) i spent|stats?|statistics|most watched|watched the most)\b/],
   ["title-lookup", /\b(my rating|did i (rate|like|watch|finish|play|read)|when did i|where am i|how far|progress|status of|tell me about|what did i think)\b/],
 ];
 
 export function parse(db: DB, question: string, ctx: AskContext = {}): Intent {
   const q = question.toLowerCase().replace(/[’']/g, "'").replace(/\s+/g, " ").trim();
   const today = todayIn(timeZoneOf(db));
-  const types = [...new Set(TYPE_WORDS.filter(([re]) => re.test(q)).map(([, k]) => k))];
+  let types = [...new Set(TYPE_WORDS.filter(([re]) => re.test(q)).map(([, k]) => k))];
   let mediaIds = findTitles(db, question);
+  let fuzzy: Intent["fuzzy"];
   const people = findPeople(db, q);
+  const prev = ctx.previous;
   if (!mediaIds.length && ctx.mediaId && /\b(this|it|this one|here)\b/.test(q)) mediaIds = [ctx.mediaId];
   let kind: IntentKind = "unknown";
   let matched = "";
@@ -145,17 +219,56 @@ export function parse(db: DB, question: string, ctx: AskContext = {}): Intent {
       break;
     }
   }
+  // Follow-ups: "what about anime?", "and last year?", "same but games", "the second one".
+  let range = parseRange(q, today);
+  let budgetMin = parseBudget(q);
+  let followUp = false;
+  if (prev) {
+    const short = q.split(" ").length <= 5;
+    const changesOnly = (types.length > 0 || !!range || budgetMin != null) && (kind === "unknown" || kind === "tonight" || kind === "favorites" || kind === "stats");
+    const ord = /\b(?:the )?(first|1st|second|2nd|third|3rd|fourth|last)(?: one)?\b/.exec(q);
+    const pronoun = /\b(it|that one|that|this one|them|those|these)\b/.test(q) && !mediaIds.length;
+    if (FOLLOW_UP.test(q) && (kind === "unknown" || changesOnly)) followUp = true;
+    else if (short && kind === "unknown" && (types.length || range || budgetMin != null || ord || pronoun)) followUp = true;
+    if (followUp) {
+      kind = prev.kind;
+      matched = "follow-up";
+      if (!types.length && !/\b(everything|all kinds|anything)\b/.test(q)) types = prev.types;
+      if (!range && !/\b(ever|all[- ]time)\b/.test(q)) range = prev.range;
+      if (budgetMin == null) budgetMin = prev.budgetMin;
+      if (!mediaIds.length) mediaIds = prev.mediaIds;
+    }
+    if (ord && prev.mediaIds.length && !findTitles(db, question).length) {
+      const i = ORDINAL[ord[1]];
+      const pick = prev.mediaIds[i < 0 ? prev.mediaIds.length - 1 : i];
+      if (pick) {
+        mediaIds = [pick];
+        if (kind === "unknown" || followUp) kind = kind === "decide" || kind === "unknown" ? "title-lookup" : kind;
+        followUp = true;
+      }
+    } else if (pronoun && prev.mediaIds.length && kind !== "unknown" && !followUp) {
+      mediaIds = prev.mediaIds;
+      followUp = true;
+    }
+  }
+  // Approximate title matches (aliases, original titles, a small typo) when nothing matched exactly.
+  if (!mediaIds.length && (kind === "unknown" || kind === "title-lookup" || kind === "decide" || kind === "similar")) {
+    const f = findTitlesFuzzy(db, question);
+    if (f.length) {
+      fuzzy = f;
+      mediaIds = f.map((x) => x.id);
+    }
+  }
   // "with Sam": a named person means Together.
   if (people.length && (kind === "tonight" || kind === "unknown") && /\bwith\b/.test(q)) kind = "together";
-  // Two or more titles joined by "or" is a decision, whatever else was said.
-  if (mediaIds.length >= 2 && /\bor\b|,/.test(q) && ["unknown", "tonight", "title-lookup"].includes(kind)) kind = "decide";
+  // Two or more titles joined by "or"/"and"/"vs" is a decision or comparison, whatever else was said.
+  if (mediaIds.length >= 2 && /\bor\b|\band\b|,|\bvs\b/.test(q) && ["unknown", "tonight", "title-lookup"].includes(kind)) kind = "decide";
   // A lone title with no other intent: look it up.
   if (kind === "unknown" && mediaIds.length === 1) kind = "title-lookup";
   if (kind === "unknown" && ctx.mediaId && /\b(this|it)\b/.test(q)) {
     mediaIds = [ctx.mediaId];
     kind = "title-lookup";
   }
-  // "play" as a verb in "what should I play" also names games.
   const measure = kind === "stats" ? (/\b(hours?|time|long|minutes?)\b/.test(q) ? "time" : /\bepisodes?\b/.test(q) ? "episodes" : /\bchapters?\b/.test(q) ? "chapters" : /\bissues?\b/.test(q) ? "issues" : /\brewatch/.test(q) ? "rewatches" : /\bcinema|theat(er|re)\b/.test(q) ? "cinema" : "titles") : undefined;
-  return { kind, types, budgetMin: parseBudget(q), range: parseRange(q, today), mediaIds, people, measure, matched };
+  return { kind, types, budgetMin, range, mediaIds, people, measure, matched, followUp: followUp || undefined, fuzzy };
 }

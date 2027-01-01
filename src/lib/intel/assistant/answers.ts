@@ -1,7 +1,8 @@
 import type { DB } from "../../db";
 import { mediaHref } from "../../domain/links";
 import type { MediaType } from "../../domain/types";
-import { summarize } from "../../analytics/facts";
+import { summarize, timeSplit } from "../../analytics/facts";
+import { planRows } from "../../analytics/timeSplit";
 import { timeZoneOf, type LedgerEntry } from "../../analytics/ledger";
 import { todayIn, addDays } from "../../analytics/time";
 import { progressFor } from "../../spoiler/shield";
@@ -603,6 +604,10 @@ export function stats(c: Ctx): Partial {
   if (f.booksFinished) s.push({ label: "Books finished", value: String(f.booksFinished), basis: "count" });
   if (f.time.estimatedMin) s.push({ label: "Screen time (estimated from runtimes)", value: hours(f.time.estimatedMin), basis: "estimated" });
   if (f.time.recordedMin) s.push({ label: "Time logged in sessions", value: hours(f.time.recordedMin), basis: "recorded" });
+  // Planned (future calendar time) and unknown-length records, from the same time split as every page.
+  const split = timeSplit(entries, r, { today: todayIn(timeZoneOf(c.db)), rows: planRows(c.db) });
+  if (split.unknown) s.push({ label: "Records with no known length (not timed)", value: String(split.unknown), basis: "count" });
+  if (split.plannedMin && (!r || r.to >= todayIn(timeZoneOf(c.db)))) s.push({ label: "Planned on your calendar (still to come)", value: hours(split.plannedMin), basis: "estimated" });
   if (f.activeDays) s.push({ label: "Active days", value: String(f.activeDays), basis: "count" });
   if (!s.length) return { state: "empty", text: `Nothing dated is recorded for ${label}.`, stats: r && f.undated ? [{ label: "Records without a date (not placed in any period)", value: String(f.undated), basis: "count" }] : [], followUps: ["How much did I watch this year?"] };
   const m = c.intent.measure;
@@ -688,6 +693,11 @@ export const HELP_EXAMPLES = [
   "Decide between <title>, <title> or <title>",
   "What have I watched but never rated?",
   "How many films did I watch this year?",
+  "What are my top moments?",
+  "Show my memories",
+  "Who won my awards last year?",
+  "What's in my Hall of Fame?",
+  "Compare <title> and <title>",
 ];
 
 export function help(): Partial {
@@ -705,10 +715,12 @@ export const HANDLERS: Record<Intent["kind"], (c: Ctx) => Partial> = {
   tonight, together, "closest-to-finish": closest, abandoned, "finish-within": finishWithin, trip, favorites, "top-characters": topCharacters, "genres-enjoyed": genresEnjoyed,
   "franchises-revisit": franchisesRevisit, "before-release": beforeRelease, "subscription-value": subscriptionValue, "taste-change": tasteChange, priorities, decide, "never-rated": neverRated,
   stats, "title-lookup": titleLookup, similar, help, unknown,
+  moments: ent.moments, memories: ent.memories, awards: ent.awards, "hall-of-fame": ent.hallOfFame, wiki: ent.wiki, "saved-comparisons": ent.savedComparisons,
 };
 
 export function buildCtx(db: DB, intent: Intent, ask: AskContext, question: string): Ctx {
   return { db, intent, ask, question, today: todayIn(timeZoneOf(db)), entries: ledgerEntries(db), titles: allTitles(db), shield: getSettings(db).spoilerShield };
 }
 import { ledger } from "../../analytics/ledger";
+import * as ent from "./entities";
 const ledgerEntries = (db: DB) => ledger(db);
