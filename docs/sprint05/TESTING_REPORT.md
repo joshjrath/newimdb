@@ -100,6 +100,24 @@ These are code review only, or proposed:
   access, and it wasn't authorised). The exact procedure is in `DEPLOYMENT_CHECKLIST.md`.
 - **Load from several concurrent users:** not applicable to an owner-only app; not tested.
 
+## Production procedure dress rehearsal (synthetic library)
+`verification/dress-rehearsal-*.txt`:
+- `server-backup.sh` ran with the `b867977` checkout's own scripts against a fictional v24
+  volume with uploads, existing backups and a poster cache. Every volume file was byte-identical
+  afterwards.
+- The transfer was checksum-verified.
+- `production-rehearsal.sh`: **19/19 steps PASS**, including the production commit's own
+  verifier, direct and stepped migration, rollback opened in the `b867977` app, and unchanged
+  inputs.
+- Manual migration in maintenance mode: IDENTICAL.
+- Rollback order: restored v24 IDENTICAL; the `b867977` app passed all checks.
+
+Two earlier runs failed and were fixed before the passing run:
+1. The test images were random bytes; production's verifier rightly requires real images.
+2. The rollback page list used `/`, which redirects at `b867977`.
+
+This is not production verification.
+
 ## How to run
 ```bash
 npx tsc --noEmit

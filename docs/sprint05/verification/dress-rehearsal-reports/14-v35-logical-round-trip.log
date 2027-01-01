@@ -1,0 +1,31 @@
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - ESM syntax in a file loaded as CommonJS (vitest.rehearse.config.ts:1:1). Use a `.mjs` extension or set `"type": "module"` in the closest package.json
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+
+[1m[30m[46m RUN [49m[39m[22m [36mv5.1.0 [39m[90m<checkout>[39m
+
+[90mstdout[2m | scripts/rehearse/logical.rehearse.ts[2m > [22m[2mlogical backup round trip
+[22m[39mLogical (JSON) backup rehearsal: <scratch>/rh-direct/watch.db
+Exported: 0.0 MB JSON in 14 ms (17 titles, 4 uploads referenced)
+
+[90mstdout[2m | scripts/rehearse/logical.rehearse.ts[2m > [22m[2mlogical backup round trip
+[22m[39mRestored (replace) into a new empty library in 17 ms: {"created":17,"unresolved":{}}
+PASS  personal fingerprints identical (145 kinds; 0 differ)
+PASS  per-title fingerprints identical (17 titles)
+PASS  uploads: 4 referenced, 0 missing, 0 changed
+PASS  integrity ok, foreign-key violations 0
+PASS  Recently deleted carried verbatim (0 entries; kept, not auto-restorable onto new ids)
+
+[90mstdout[2m | scripts/rehearse/logical.rehearse.ts[2m > [22m[2mlogical backup round trip
+[22m[39mPASS  restoring the same backup again (merge) changes nothing (0 personal kinds differ)
+PASS  source database unchanged (SHA-256 identical)
+
+ALL CHECKS PASSED
+
+ [32m✓[39m scripts/rehearse/logical.rehearse.ts [2m([22m[2m1 test[22m[2m)[22m[32m 270[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m1 passed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[32m1 passed[39m[22m[90m (1)[39m
+[2m   Start at [22m 21:13:41
+[2m   Duration [22m 484ms[2m (tests 67%, import 20%, transform 12%, worker 1%)[22m
+

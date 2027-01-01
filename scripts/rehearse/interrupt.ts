@@ -8,6 +8,8 @@
 // C. The process killed (SIGKILL) at several points during the migration of the large copy: after
 //    each kill the file passes integrity checks and is at a whole version with every record intact;
 //    the next normal start completes the update.
+import "./no-network.mjs"; // this process may not reach the network either
+import { guardIsolation, isolatedEnv, scrubProcessEnv } from "./isolation.ts";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -19,6 +21,8 @@ const src = arg("--in"), large = arg("--large"), work = arg("--work"), out = arg
 if (!src || !work || !out) { console.error("Usage: node scripts/rehearse/interrupt.ts --in <v33 watch.db> [--large <db>] --work <new folder> --out <report.txt>"); process.exit(2); }
 if (fs.existsSync(work) && fs.readdirSync(work).length) { console.error(`${work} is not empty.`); process.exit(2); }
 const here = path.resolve(import.meta.dirname, "../..");
+guardIsolation([src, large, work]);
+scrubProcessEnv();
 const r = new Report(arg("--scratch"));
 const digest = sourceDigest(src);
 const digestL = large ? sourceDigest(large) : "";
@@ -106,7 +110,7 @@ if (large) {
     const f = path.join(path.resolve(work), `c-${ms}`, "watch.db");
     fs.mkdirSync(path.dirname(f), { recursive: true });
     fs.copyFileSync(base, f);
-    const child = spawn(process.execPath, [path.join(here, "scripts/rehearse/open-with.ts"), here, f], { stdio: "ignore", env: { ...process.env, NODE_NO_WARNINGS: "1" } });
+    const child = spawn(process.execPath, [path.join(here, "scripts/rehearse/open-with.ts"), here, f], { stdio: "ignore", env: isolatedEnv(path.dirname(f)) });
     const t = setTimeout(() => child.kill("SIGKILL"), ms);
     const code = await new Promise<string>((res) => child.on("exit", (c, sig) => res(sig ?? String(c))));
     clearTimeout(t);

@@ -1,0 +1,64 @@
+Database: <work>/raw-copy/watch.db (schema v24, 0.3 MB)
+Integrity: ok, foreign-key violations: 0
+Summary: {
+  "titles": 17,
+  "titlesByType": {
+    "anime": 6,
+    "movie": 10,
+    "tv": 1
+  },
+  "reviewsByStatus": {
+    "completed": 12,
+    "dropped": 1,
+    "plan": 2,
+    "watching": 2
+  },
+  "titlesRated": 11,
+  "writtenReviews": 3,
+  "titlesWithWatchDate": 17,
+  "seasons": 6,
+  "episodes": 81,
+  "episodesWatched": 20,
+  "episodesSkipped": 0,
+  "episodesRated": 4,
+  "episodesFavorite": 0,
+  "episodesFiller": 0,
+  "episodesSoloOrTogether": 3,
+  "episodesWithWatchDate": 20,
+  "watchHistoryEntries": 1,
+  "titlesRewatched": 1,
+  "watchLocationsRecorded": 9,
+  "lists": 2,
+  "listMemberships": 9,
+  "rankingEntriesByKind": {
+    "anime": 3,
+    "movie": 6
+  },
+  "tierEntries": 9,
+  "rankingBoards": 0,
+  "rankingBoardEntries": 0,
+  "releaseRankEntries": 8,
+  "tags": 6,
+  "tagAssignments": 7,
+  "genres": 1,
+  "genreAssignments": 4,
+  "arcs": 0,
+  "people": 1,
+  "companionLinks": 2,
+  "aliases": 1,
+  "importRecordsBySource": {},
+  "releaseWatchlist": 0,
+  "dismissedRecommendations": 0,
+  "titlesWithTmdbId": 0,
+  "titlesWithImdbId": 1,
+  "titlesWithMalId": 5,
+  "titlesWithAnilistId": 1,
+  "titlesWithTvmazeId": 0,
+  "externalIds": 0,
+  "titlesWithUploadedPoster": 4
+}
+Uploads: 4 referenced (no uploads folder checked)
+
+Compared with <inputs>/prod-inventory.json:
+  Personal records: IDENTICAL (every fingerprint matches)
+backups/ files in the raw copy: 2

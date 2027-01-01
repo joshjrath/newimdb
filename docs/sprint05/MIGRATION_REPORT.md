@@ -2,7 +2,7 @@
 
 **Scope.** Every check ran on isolated copies of fictional data. The source files were opened
 read-only, and their SHA-256 was checked unchanged after each run. Production has **not** been
-migrated, inspected or rehearsed. That is the owner's step (`DEPLOYMENT_CHECKLIST.md`, steps 6–10).
+migrated, inspected or rehearsed. That is the owner's step (`DEPLOYMENT_CHECKLIST.md`, sections A–E; the whole procedure was dress-rehearsed on a synthetic library, see `verification/dress-rehearsal-*.txt`).
 
 ## The migrations
 

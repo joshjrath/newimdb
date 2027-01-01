@@ -3,6 +3,7 @@
 // VACUUM INTO into a NEW work folder. Keep free of "@/" imports (plain `node` scripts).
 import crypto from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import Database from "better-sqlite3";
 
@@ -50,6 +51,14 @@ export function dump(db: DB): Dump {
   return out;
 }
 
+/**
+ * Reports are meant to be shared, so they never contain record values by default: no titles, notes
+ * or row contents, only counts, ids, table names, fingerprints and PASS/FAIL. Set
+ * REHEARSE_SHOW_VALUES=1 to see changed values while investigating on your own computer; never
+ * share a report made that way.
+ */
+export const SHOW_VALUES = process.env.REHEARSE_SHOW_VALUES === "1";
+
 export interface TableDiff { table: string; before: number; after: number; missing: number; added: number; changed: number; sample: string[] }
 /**
  * Row-by-row comparison of every table that existed before, on the columns that existed before:
@@ -73,7 +82,7 @@ export function compareDumps(before: Dump, afterDb: DB): { diffs: TableDiff[]; s
     for (const [k, v] of b.rows) {
       const w = a.get(k);
       if (w === undefined) { missing++; if (sample.length < 3) sample.push(`row ${k} missing`); }
-      else if (w !== v) { changed++; if (sample.length < 3) sample.push(`row ${k}: ${v.slice(0, 160)} → ${w.slice(0, 160)}`); }
+      else if (w !== v) { changed++; if (sample.length < 3) sample.push(SHOW_VALUES ? `row ${k}: ${v.slice(0, 160)} → ${w.slice(0, 160)}` : `row ${k} changed (values hidden; REHEARSE_SHOW_VALUES=1 shows them locally)`); }
     }
     for (const k of a.keys()) if (!b.rows.has(k)) added++;
     if (missing || changed || added) diffs.push({ table: t, before: b.rows.size, after: a.size, missing, added, changed, sample });
@@ -95,7 +104,12 @@ export class Report {
   failed = 0;
   scratch?: string;
   constructor(scratch?: string) { this.scratch = scratch; }
-  clean = (s: string) => (this.scratch ? s.split(this.scratch).join("<scratch>") : s);
+  clean = (s: string) => {
+    let t = this.scratch ? s.split(this.scratch).join("<scratch>") : s;
+    const home = os.homedir();
+    if (home && home.length > 1) t = t.split(home).join("~"); // no user name in shared reports
+    return t;
+  };
   log(s = "") { this.lines.push(this.clean(s)); console.log(this.clean(s)); }
   check(ok: boolean, msg: string) { this.log(`${ok ? "PASS" : "FAIL"}  ${msg}`); if (!ok) this.failed++; return ok; }
   save(file: string) {

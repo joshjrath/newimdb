@@ -71,3 +71,15 @@ documented in `docs/sprint04/LIMITATIONS.md`.
   which is backed up.
 - **Sync receipts are never pruned.** They are small, and keeping them is what makes a replay after
   a restore safe.
+
+## Production rehearsal (added after owner review)
+- This session has no Railway access, so **no production backup, restore or rehearsal has been
+  performed**. The owner runs `DEPLOYMENT_CHECKLIST.md` §A–E.
+- Untested Railway specifics:
+  - the `railway ssh` transfer form. The checklist requires a checksum check whichever channel is
+    used;
+  - whether a healthcheck path blocks a `sleep infinity` deployment.
+- The first start of Sprint 05 prunes the oldest automatic backups in `backups/`; copy them off
+  first (the server backup set does).
+- The previous release (`b867977`) does not refuse a newer database. Rollback must restore the
+  database before the old version starts.

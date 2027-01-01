@@ -164,16 +164,26 @@ The full inventory is in `FEATURES.md`; the honest gaps are in `LIMITATIONS.md`.
 
 ## Before any deployment
 Follow `DEPLOYMENT_CHECKLIST.md` in order. In short:
-1. Confirm the production commit and schema.
-2. Turn on the data freeze and switch background jobs off.
-3. Take a fresh full backup (database, uploads and all persistent data) and verify its checksums.
-4. Store verified copies off the service, never replacing the only known-good backup.
-5. Restore it in isolation.
-6. Rehearse v24 → v35 with this exact code (`scripts/rehearse/`) and compare every personal
-   record, id and relationship.
-7. Check that records and uploads open.
-8. Test restore and rollback.
-9. Present the results.
+1. Start a maintenance window by stopping the app entirely: Railway start command
+   `sleep infinity`. `DATA_FREEZE` alone is **not** a write lock.
+2. Inside `railway ssh`:
+   - confirm the deployed commit, the database location and the schema;
+   - take the backup set with `scripts/rehearse/server-backup.sh`: a full backup, the inventory,
+     upload checksums, and a raw copy of the volume including every existing backup.
+3. Copy it off the service with checksum checks, and keep two encrypted, verified copies.
+4. On your computer, run `scripts/rehearse/production-rehearsal.sh`. It is isolated (no Railway
+   variables, no network, loopback servers) and covers:
+   - restoring the backup;
+   - direct and stepped v24 → v35 migration;
+   - comparing every record;
+   - checking uploads;
+   - opening the Sprint 05 app;
+   - a rollback to `b867977`, opened in the old app.
+5. Present `SUMMARY.txt`. It holds no titles, notes or values.
+
+The rollback order is fixed (section G): stop writes, preserve the migrated database, restore the
+verified pre-migration database, and only then let the old version start. Note that the Sprint 05
+migration prunes the oldest automatic backups in `backups/`; the backup set copies them first.
 
 Then, and only with your **separate explicit approval**, push the branch. Approval of the backup
 and rehearsal is not approval to deploy.

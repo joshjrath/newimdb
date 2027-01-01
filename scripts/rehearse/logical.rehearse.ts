@@ -15,10 +15,14 @@ import { exportAll, restoreBackup, backupSchema } from "@/lib/repo/backup";
 import { buildInventory, compareInventories } from "@/lib/backup/inventory";
 import { checkDatabase } from "@/lib/backup/archive";
 import { copySource, Report, sourceDigest } from "./lib";
+import "./no-network.mjs"; // no outbound network from this process
+import { guardIsolation, scrubProcessEnv } from "./isolation";
 
 const src = process.env.REHEARSE_IN ?? "", work = process.env.REHEARSE_WORK ?? "", out = process.env.REHEARSE_OUT ?? "";
 
 it.runIf(Boolean(src && work && out))("logical backup round trip", async () => {
+  guardIsolation([src, work]);
+  scrubProcessEnv();
   if (fs.existsSync(work) && fs.readdirSync(work).length) throw new Error(`${work} is not empty.`);
   const r = new Report(process.env.REHEARSE_SCRATCH);
   const digest = sourceDigest(src);
@@ -26,6 +30,7 @@ it.runIf(Boolean(src && work && out))("logical backup round trip", async () => {
   const lib = path.join(path.resolve(work), "library", "watch.db");
   copySource(src, lib);
   process.env.DATA_DIR = path.dirname(lib);
+  process.env.DATABASE_FILE = lib;
   const a = openDatabase(lib);
   setDbForTests(a);
   const upA = path.join(path.dirname(lib), "uploads");
@@ -39,6 +44,7 @@ it.runIf(Boolean(src && work && out))("logical backup round trip", async () => {
   fs.mkdirSync(path.dirname(dest), { recursive: true });
   if (fs.existsSync(upA)) fs.cpSync(upA, path.join(path.dirname(dest), "uploads"), { recursive: true });
   process.env.DATA_DIR = path.dirname(dest);
+  process.env.DATABASE_FILE = dest;
   const b = openDatabase(dest);
   setDbForTests(b);
   const backup = backupSchema.parse(JSON.parse(json));

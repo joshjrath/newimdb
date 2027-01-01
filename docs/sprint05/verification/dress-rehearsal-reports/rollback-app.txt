@@ -1,0 +1,14 @@
+UI access check against <scratch>/rh-rollback/rollback with the release in wt-b867977 (next start on 127.0.0.1:3291, PID 26643, background jobs off, no outbound network)
+PASS  server started
+PASS  an uploaded file is private before signing in (HTTP 401)
+PASS  signed in as the owner (HTTP 200)
+PASS  /studio/1 → HTTP 200, shows the record's name
+PASS  /watch/movies → HTTP 200
+PASS  /lists → HTTP 200
+PASS  /rankings → HTTP 200
+PASS  /stats → HTTP 200
+PASS  /studio → HTTP 200
+PASS  every uploaded file a record uses is served to the owner byte-identical to the restored file (4/4)
+server (PID 26643) stopped
+
+ALL CHECKS PASSED

@@ -15,11 +15,13 @@ import Database from "better-sqlite3";
 import { buildInventory, compareInventories } from "../../src/lib/backup/inventory.ts";
 import { MIGRATIONS } from "../../src/lib/db.ts";
 import { arg, args, checks, compareDumps, copySource, dump, Report, sourceDigest, tables, rowsOf } from "./lib.ts";
+import { guardIsolation, isolatedEnv } from "./isolation.ts";
 
 const src = arg("--in"), work = arg("--work"), out = arg("--out");
 if (!src || !work || !out || !fs.existsSync(src)) { console.error("Usage: node scripts/rehearse/migrate.ts --in <watch.db> --work <new folder> --out <report.txt> [--code <checkout>]..."); process.exit(2); }
 if (fs.existsSync(work) && fs.readdirSync(work).length) { console.error(`${work} is not empty: rehearsals only use a new folder.`); process.exit(2); }
 const here = path.resolve(import.meta.dirname, "../..");
+guardIsolation([src, work, ...args("--code")]);
 const codes = [...args("--code"), here];
 const r = new Report(arg("--scratch"));
 const target = MIGRATIONS.length;
@@ -45,7 +47,7 @@ r.log(`Steps:   ${codes.map(codeName).join(" → ")}`);
 
 const t0 = Date.now();
 for (const c of codes) {
-  const o = execFileSync(process.execPath, [path.join(here, "scripts/rehearse/open-with.ts"), c, file], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, NODE_NO_WARNINGS: "1" } });
+  const o = execFileSync(process.execPath, [path.join(here, "scripts/rehearse/open-with.ts"), c, file], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: isolatedEnv(path.dirname(file)) });
   r.log(`  ${codeName(c)}: ${o.trim().replace(/^opened with \S+: /, "")}`);
 }
 const ms = Date.now() - t0;
@@ -86,7 +88,7 @@ if (before.version < target) {
 }
 
 // Re-run: opening again at the final version must change nothing.
-const o = execFileSync(process.execPath, [path.join(here, "scripts/rehearse/open-with.ts"), here, file], { encoding: "utf8", env: { ...process.env, NODE_NO_WARNINGS: "1" } });
+const o = execFileSync(process.execPath, [path.join(here, "scripts/rehearse/open-with.ts"), here, file], { encoding: "utf8", env: isolatedEnv(path.dirname(file)) });
 db = new Database(file, { readonly: true });
 const again = compareDumps(after1, db);
 db.close();

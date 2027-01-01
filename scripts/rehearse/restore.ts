@@ -9,6 +9,8 @@
 // With --rollback-code: the rollback drill. The copy is migrated to the current schema with this
 // checkout's code, then the PRE-migration backup is restored and opened with the previous release's
 // code, which must accept it unchanged (no newer schema), and it must be identical to the original.
+import "./no-network.mjs"; // this process may not reach the network either
+import { guardIsolation, isolatedEnv, scrubProcessEnv } from "./isolation.ts";
 import { execFileSync, spawnSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -21,10 +23,11 @@ const src = arg("--in"), work = arg("--work"), out = arg("--out"), rollback = ar
 if (!src || !work || !out || !fs.existsSync(src)) { console.error("Usage: node scripts/rehearse/restore.ts --in <watch.db> --work <new folder> --out <report.txt>"); process.exit(2); }
 if (fs.existsSync(work) && fs.readdirSync(work).length) { console.error(`${work} is not empty.`); process.exit(2); }
 const here = path.resolve(import.meta.dirname, "../..");
+guardIsolation([src, work, rollback]);
+scrubProcessEnv();
 const r = new Report(arg("--scratch"));
 const W = path.resolve(work);
 const digest = sourceDigest(src);
-const env = { ...process.env, NODE_NO_WARNINGS: "1" };
 const filesIn = (dir: string) => (fs.existsSync(dir) ? Object.fromEntries(fs.readdirSync(dir).sort().map((f) => [f, crypto.createHash("sha256").update(fs.readFileSync(path.join(dir, f))).digest("hex")])) : {});
 
 r.log(`Restore rehearsal: ${arg("--label") ?? path.basename(src)}`);
@@ -45,7 +48,7 @@ const backupAndVerify = async (dbFile: string, tag: string) => {
   d.close();
   r.log(`  backup ${path.basename(b.file)}: ${(fs.statSync(b.file).size / 1048576).toFixed(1)} MB in ${Date.now() - t0} ms`);
   const into = path.join(W, `restored-${tag}`);
-  const v = spawnSync(process.execPath, [path.join(here, "scripts/verify-backup.ts"), b.file, "--into", into], { encoding: "utf8", env });
+  const v = spawnSync(process.execPath, [path.join(here, "scripts/verify-backup.ts"), b.file, "--into", into], { encoding: "utf8", env: isolatedEnv(into) });
   for (const line of v.stdout.split("\n").filter((l) => /^(PASS|FAIL|      )/.test(l))) r.log(`  verify-backup: ${line.trim()}`);
   r.check(v.status === 0, `scripts/verify-backup.ts exit ${v.status}`);
   return { tar: b.file, into };
@@ -68,12 +71,12 @@ r.check(upDiff.length === 0 && Object.keys(uploadsAfter).length === Object.keys(
 // ---- Rollback drill ----
 if (rollback) {
   r.log(`\nRollback through a verified restore (previous release: ${path.basename(rollback).replace(/^wt-/, "")})`);
-  const o = execFileSync(process.execPath, [path.join(here, "scripts/rehearse/open-with.ts"), here, lib], { encoding: "utf8", env });
+  const o = execFileSync(process.execPath, [path.join(here, "scripts/rehearse/open-with.ts"), here, lib], { encoding: "utf8", env: isolatedEnv(path.dirname(lib)) });
   r.log(`  migrated the library with this checkout: ${o.trim().replace(/^opened with \S+: /, "")}`);
   const rb = path.join(W, "rollback");
-  const v = spawnSync(process.execPath, [path.join(here, "scripts/verify-backup.ts"), one.tar, "--into", rb], { encoding: "utf8", env });
+  const v = spawnSync(process.execPath, [path.join(here, "scripts/verify-backup.ts"), one.tar, "--into", rb], { encoding: "utf8", env: isolatedEnv(rb) });
   r.check(v.status === 0, `pre-migration backup restored and verified into a new folder (verify-backup exit ${v.status})`);
-  const p = spawnSync(process.execPath, [path.join(here, "scripts/rehearse/open-with.ts"), rollback, path.join(rb, "watch.db")], { encoding: "utf8", env });
+  const p = spawnSync(process.execPath, [path.join(here, "scripts/rehearse/open-with.ts"), rollback, path.join(rb, "watch.db")], { encoding: "utf8", env: isolatedEnv(rb) });
   r.check(p.status === 0, `previous release opens the restored library: ${(p.stdout || p.stderr).trim().replace(/^opened with \S+: /, "").slice(0, 200)}`);
   db = new Database(path.join(rb, "watch.db"), { readonly: true });
   const c2 = compareDumps(before, db);

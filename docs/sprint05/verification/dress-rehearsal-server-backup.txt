@@ -1,0 +1,90 @@
+SYNTHETIC: server-backup.sh output (fictional library)
+DATABASE_FILE=<unset>  DATA_DIR=<unset>  RAILWAY_VOLUME_MOUNT_PATH=<scratch>/s05/dress/volume
+Data folder: <scratch>/s05/dress/volume
+Database:    <scratch>/s05/dress/volume/watch.db
+Schema: v24
+1.1M	<scratch>/s05/dress/volume
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/vda        252G   35G   34G  51% /
+/dev/vda        252G   35G   34G  51% /
+Space: OK (35607516 KB free in <scratch>/s05/dress/tmp, about 3168 KB needed)
+Writing to <scratch>/s05/dress/tmp/specular-backup-20270101T2110Z
+Database: <scratch>/s05/dress/volume/watch.db (schema v24, 0.3 MB)
+Integrity: ok, foreign-key violations: 0
+Summary: {
+  "titles": 17,
+  "titlesByType": {
+    "anime": 6,
+    "movie": 10,
+    "tv": 1
+  },
+  "reviewsByStatus": {
+    "completed": 12,
+    "dropped": 1,
+    "plan": 2,
+    "watching": 2
+  },
+  "titlesRated": 11,
+  "writtenReviews": 3,
+  "titlesWithWatchDate": 17,
+  "seasons": 6,
+  "episodes": 81,
+  "episodesWatched": 20,
+  "episodesSkipped": 0,
+  "episodesRated": 4,
+  "episodesFavorite": 0,
+  "episodesFiller": 0,
+  "episodesSoloOrTogether": 20,
+  "episodesWithWatchDate": 20,
+  "watchHistoryEntries": 1,
+  "titlesRewatched": 1,
+  "watchLocationsRecorded": 9,
+  "lists": 2,
+  "listMemberships": 9,
+  "rankingEntriesByKind": {
+    "anime": 3,
+    "movie": 6
+  },
+  "tierEntries": 9,
+  "rankingBoards": 0,
+  "rankingBoardEntries": 0,
+  "releaseRankEntries": 8,
+  "tags": 6,
+  "tagAssignments": 7,
+  "genres": 1,
+  "genreAssignments": 4,
+  "arcs": 0,
+  "people": 1,
+  "companionLinks": 2,
+  "aliases": 1,
+  "importRecordsBySource": {},
+  "releaseWatchlist": 0,
+  "dismissedRecommendations": 0,
+  "titlesWithTmdbId": 0,
+  "titlesWithImdbId": 1,
+  "titlesWithMalId": 5,
+  "titlesWithAnilistId": 1,
+  "titlesWithTvmazeId": 0,
+  "titlesWithUploadedPoster": 4
+}
+Inventory written to <scratch>/s05/dress/tmp/specular-backup-20270101T2110Z/prod-inventory.json
+Backup:    <scratch>/s05/dress/tmp/specular-backup-20270101T2110Z/specular-watch-full-2027-01-01T21-10-27-543Z.tar
+Created:   2027-01-01T21:10:27.543Z
+Size:      0.4 MB, 11 files
+SHA-256:   7c33c753343e18e810dd79e20d7da6fd8ec2a8b3d804690090739c4c9628098c
+Integrity: ok, foreign-key violations: 0
+Titles:    {"anime":6,"movie":10,"tv":1}
+Uploads on the volume: 5
+Existing backups on the volume (kept; copied in volume-raw.tar):
+total 680
+drwxr-xr-x 2 root root   4096 Jan  1 21:07 .
+drwxr-xr-x 5 root root   4096 Jan  1 21:07 ..
+-rw-r--r-- 1 root root 344064 Jan  1 21:07 watch-2026-12-01T00-00-00-000Z-auto-after-update.db
+-rw-r--r-- 1 root root 344064 Jan  1 21:07 watch-2026-12-15-manual.db
+b5c54fb6f685079f0e45712ca00b42b9f42d3891ff70271691206ff9e0c9e62e  prod-inventory.json
+9f156949e13158d984145ddc8997e804e259dd38923628bb56ab6b30c5487cba  uploads.sha256
+8a57ef18bc5f2796ed192460c22b01830dfe2ea4cb295733381aa5c60128b960  volume-raw.tar
+7c33c753343e18e810dd79e20d7da6fd8ec2a8b3d804690090739c4c9628098c  specular-watch-full-2027-01-01T21-10-27-543Z.tar
+Done. Nothing in <scratch>/s05/dress/volume was changed.
+
+Volume files before/after: byte-identical (9 files).

@@ -35,9 +35,10 @@ so on). The Ash HQ and Specular HQ counterparts are synthetic mocks, labelled "M
 
 ## Next step (yours)
 Sprint 05 does not deploy itself. Before any push to the deployment branch:
-1. Take a fresh production backup.
-2. Restore it in isolation.
-3. Rehearse v24 → v35 with exact record comparisons.
-4. Review the results.
+1. Stop the app for a maintenance window and take the production backup set
+   (`scripts/rehearse/server-backup.sh`).
+2. Keep two verified, encrypted copies off the service.
+3. Run the isolated rehearsal (`scripts/rehearse/production-rehearsal.sh`).
+4. Review its sanitized `SUMMARY.txt`.
 
 Deployment then needs your separate, explicit approval. See `DEPLOYMENT_CHECKLIST.md`.

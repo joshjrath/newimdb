@@ -13,7 +13,7 @@ Bridge comes last. **None of this is done for you, and nothing here requires the
 | `WEBAUTHN_RP_ID`, `WEBAUTHN_ORIGIN` | Recommended | The production host name and `https://` origin. Passkeys are then tied to that host and never to a request header. |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Optional | Web Push. Without them, reminders stay in the app. |
 | `BRIDGE_SECRET_KEY` | Only for outbound bridge notices | Encrypts outbound bridge tokens. Leave it unset until you enable a live connection. |
-| `BACKGROUND_JOBS=off`, `DATA_FREEZE=on` | Only during a migration window | Stop scheduled jobs, and block every write, during the backup and rehearsal steps in `DEPLOYMENT_CHECKLIST.md`. |
+| `BACKGROUND_JOBS=off`, `DATA_FREEZE=on` | Only during a migration window | Used by the isolated rehearsal and after a deployment. **Not a write lock**: your own edits still save. For a backup or migration window, stop the app (Railway start command `sleep infinity`, see `DEPLOYMENT_CHECKLIST.md` §A). Production (`b867977`) has no `BACKGROUND_JOBS` switch. |
 
 ## Passkeys (optional)
 *Studio → Devices*. Add a passkey (this asks for your password), name it, and revoke it at any

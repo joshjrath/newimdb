@@ -117,3 +117,15 @@ packaged).
   on the request's host.
 - Safari-specific behaviour (storage eviction, WebAuthn user interface) is untested; see
   `IOS_COMPATIBILITY_REPORT.md`.
+
+## Rehearsal isolation (added after owner review)
+The `scripts/rehearse/` tools:
+- refuse to run with Railway variables or `DATABASE_FILE` present, or on production paths;
+- pass child processes an allowlisted environment only: no provider, bridge, VAPID, WebAuthn,
+  password or database variables;
+- block outbound network in every rehearsal process;
+- bind test servers to 127.0.0.1;
+- keep row values out of reports unless `REHEARSE_SHOW_VALUES=1` is set locally.
+
+`production-rehearsal.sh` also replaces paths in its output. A scan of the dress-rehearsal output
+for every title, name and note in the synthetic library found none.

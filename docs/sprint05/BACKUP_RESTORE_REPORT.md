@@ -186,3 +186,44 @@ In `tests/s5-data-backup.test.ts` (13 tests):
 - **Logical backups don't contain the upload files.** Copy `uploads/` yourself, or use a full backup.
 - **Recently deleted entries are still pruned after 14 days.** This is by design; a full backup taken in time keeps them.
 - **Pre-Sprint 05 bridge connections need re-authorising.** They have no approved host (see above).
+
+## Production procedure: corrections after owner review
+These findings were applied to `DEPLOYMENT_CHECKLIST.md` and `scripts/rehearse/`. The whole
+procedure was dress-rehearsed on a **synthetic** library; see `verification/dress-rehearsal-*.txt`.
+
+**Database location and inventory**
+- Inventory commands now pass the database path explicitly. `inventory` has no default.
+- The checklist resolves the real location the way the app does: `DATABASE_FILE`, else
+  `DATA_DIR`, else the Railway volume, else `/data`, else `./data`.
+- It stops if the database is outside the data folder, where production's backup script would
+  miss uploads.
+
+**Isolation**
+- Every rehearsal child process gets a minimal environment, with `DATA_DIR` and `DATABASE_FILE`
+  both set to the isolated copy.
+- They refuse to run when `RAILWAY_*` or `DATABASE_FILE` is present, or when a path is inside
+  `/data`, `DATA_DIR` or `./data`.
+- All outbound network is blocked (`no-network.mjs`). Tested: HTTPS, raw sockets and DNS are
+  blocked; loopback works.
+- Test servers listen on 127.0.0.1 only.
+- Reports hide row values by default.
+
+**Rollback order**
+1. Stop writes.
+2. Preserve the migrated files.
+3. Restore the verified pre-migration database and check the inventory is IDENTICAL.
+4. Switch the code back to `b867977` while still stopped.
+5. Only then start it.
+
+Tested: `b867977` opens a v35 database without refusing, so this order matters.
+
+**Write lock**
+- `DATA_FREEZE` pauses automations only.
+- The maintenance window now stops the app entirely: start command `sleep infinity`, with a
+  process check.
+
+**Backups pruning (new finding)**
+- Starting Sprint 05 on the production volume deletes the oldest automatic snapshots in
+  `backups/`, keeping the newest few plus manual and before-schema copies.
+- The server backup set includes a raw copy of the whole volume, `backups/` included, taken
+  before any deployment.

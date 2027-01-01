@@ -1,0 +1,37 @@
+Interrupted-migration rehearsal. Source: <scratch>/restore/watch.db (SHA-256 watch.db:b19d80de60b3b8f3488e08a427a5e5237f704019b27667f092603c13370b5613)
+
+A. Failure inside migration 25 (the first pending step from v24)
+PASS  the update stopped with the error (no such table: simulated_interruption_inside_migration_25)
+PASS  library still schema v24, every table row-by-row identical (32 tables), no new tables or columns
+PASS  integrity ok, foreign-key violations 0
+PASS  verified pre-migration snapshot present and identical to the library before the update (watch-2027-01-01T21-13-39-145Z-auto-before-schema-25.db)
+PASS  a normal start afterwards completes: schema v35, every earlier record identical
+
+B. Failure inside migration 35, after the earlier ones committed
+PASS  the update stopped with the error (no such table: simulated_interruption_inside_migration_35)
+PASS  library at schema v34 (earlier steps committed, 35 rolled back), every v24 record row-by-row identical (32 tables)
+PASS  no half-created Sprint 05 table (new tables from earlier steps: 93)
+PASS  integrity ok, foreign-key violations 0
+PASS  verified pre-migration snapshot present and identical (watch-2027-01-01T21-13-39-292Z-auto-before-schema-25.db)
+PASS  a normal start afterwards completes: schema v35, every earlier record identical
+
+C. Process killed (SIGKILL) during the migration of the large copy: <scratch>/restore/watch.db
+PASS  killed after 150 ms (killed): schema v33, integrity ok, 0 FK violations, every v24 record identical
+PASS    next normal start completes: schema v35, every record identical
+PASS  killed after 900 ms (finished first: exit 0): schema v35, integrity ok, 0 FK violations, every v24 record identical
+PASS    next normal start completes: schema v35, every record identical
+PASS  killed after 1600 ms (finished first: exit 0): schema v35, integrity ok, 0 FK violations, every v24 record identical
+PASS    next normal start completes: schema v35, every record identical
+PASS  killed after 2000 ms (finished first: exit 0): schema v35, integrity ok, 0 FK violations, every v24 record identical
+PASS    next normal start completes: schema v35, every record identical
+PASS  killed after 2300 ms (finished first: exit 0): schema v35, integrity ok, 0 FK violations, every v24 record identical
+PASS    next normal start completes: schema v35, every record identical
+PASS  killed after 2600 ms (finished first: exit 0): schema v35, integrity ok, 0 FK violations, every v24 record identical
+PASS    next normal start completes: schema v35, every record identical
+PASS  killed after 2900 ms (finished first: exit 0): schema v35, integrity ok, 0 FK violations, every v24 record identical
+PASS    next normal start completes: schema v35, every record identical
+PASS  killed after 3400 ms (finished first: exit 0): schema v35, integrity ok, 0 FK violations, every v24 record identical
+PASS    next normal start completes: schema v35, every record identical
+PASS  source databases unchanged (SHA-256 identical)
+
+ALL CHECKS PASSED

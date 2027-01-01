@@ -1,0 +1,21 @@
+SYNTHETIC: section F.3 (manual migration in maintenance mode) and section G (rollback), fictional library
+Before: backups/ held 8 files (6 older automatic + 1 automatic + 1 manual).
+F.3 output:
+Schema now: v35 / Integrity: ok, foreign-key violations: 0 / Uploads: 4 referenced, 0 missing / Personal records: IDENTICAL
+backups/ after: 7 files: the 2 oldest automatic copies pruned by the new release; manual copy and new before-schema-25 copy kept.
+
+G output: preserved watch.db, -wal, -shm into preserved-v35-<time>/; restored before-schema-25 copy: Schema v24, integrity ok, Personal records IDENTICAL
+b867977 app on the restored data:
+PASS  server started
+PASS  an uploaded file is private before signing in (HTTP 401)
+PASS  signed in as the owner (HTTP 200)
+PASS  /studio/1 → HTTP 200, shows the record's name
+PASS  /watch/movies → HTTP 200
+PASS  /lists → HTTP 200
+PASS  /rankings → HTTP 200
+PASS  /stats → HTTP 200
+PASS  /studio → HTTP 200
+PASS  every uploaded file a record uses is served to the owner byte-identical to the restored file (4/4)
+ALL CHECKS PASSED
+
+Also tested: b867977 opens a v35 database without refusing (so the old app must never start on a migrated database).

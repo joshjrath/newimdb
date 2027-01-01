@@ -1,0 +1,28 @@
+Restore rehearsal: rollback to b867977
+Source: <scratch>/restore/watch.db (SHA-256 watch.db:b19d80de60b3b8f3488e08a427a5e5237f704019b27667f092603c13370b5613)
+Library copy: schema v24, 33 tables, 279 rows, 5 uploaded files
+
+Full backup and restore
+  backup specular-watch-full-2027-01-01T21-13-44-977Z.tar: 0.4 MB in 25 ms
+  verify-backup: PASS  archive extracted (10 files)
+  verify-backup: PASS  every file matches MANIFEST.sha256 (9 checked)
+  verify-backup: PASS  PRAGMA integrity_check: ok
+  verify-backup: PASS  PRAGMA foreign_key_check: 0 violations
+  verify-backup: PASS  personal records identical to backup-time inventory (23 kinds, 17 titles)
+  verify-backup: PASS  every table byte-identical (33 tables)
+  verify-backup: PASS  uploaded images used by the library present and readable (4 referenced)
+  verify-backup: PASS  uploaded files identical to backup time by SHA-256 (4 checked)
+PASS  scripts/verify-backup.ts exit 0
+PASS  restored database row-by-row identical to the library in every table (32 tables, ids and values)
+PASS  restored: integrity ok, foreign-key violations 0
+PASS  uploaded files identical by SHA-256 (5 files)
+
+Rollback through a verified restore (previous release: b867977)
+  migrated the library with this checkout: schema v35
+PASS  pre-migration backup restored and verified into a new folder (verify-backup exit 0)
+PASS  previous release opens the restored library: schema v24
+PASS  rolled-back library is schema v24 and row-by-row identical to the original (32 tables)
+PASS  rolled-back uploads identical (5 files)
+PASS  source database unchanged (SHA-256 identical)
+
+ALL CHECKS PASSED

@@ -1,0 +1,131 @@
+
+added 74 packages in 6s
+
+> specular-watch@0.1.0 build
+> next build
+
+   ▲ Next.js 15.5.28
+
+   Creating an optimized production build ...
+<w> [webpack.cache.PackFileCacheStrategy] Skipped not serializable cache item 'Compilation/modules|<work>/wt-b867977/node_modules/next/dist/build/webpack/loaders/css-loader/src/index.js??ruleSet[1].rules[14].oneOf[10].use[2]!<work>/wt-b867977/node_modules/next/dist/build/webpack/loaders/postcss-loader/src/index.js??ruleSet[1].rules[14].oneOf[10].use[3]!<work>/wt-b867977/src/app/globals.css': No serializer registered for Warning
+<w> while serializing webpack/lib/cache/PackFileCacheStrategy.PackContentItems -> webpack/lib/NormalModule -> Array { 1 items } -> webpack/lib/ModuleWarning -> Warning
+ ⚠ Compiled with warnings in 3.0s
+
+./src/app/globals.css.webpack[javascript/auto]!=!./node_modules/next/dist/build/webpack/loaders/css-loader/src/index.js??ruleSet[1].rules[14].oneOf[10].use[2]!./node_modules/next/dist/build/webpack/loaders/postcss-loader/src/index.js??ruleSet[1].rules[14].oneOf[10].use[3]!./src/app/globals.css
+Warning
+
+(418:61) autoprefixer: start value has mixed support, consider using flex-start instead
+
+Import trace for requested module:
+./src/app/globals.css.webpack[javascript/auto]!=!./node_modules/next/dist/build/webpack/loaders/css-loader/src/index.js??ruleSet[1].rules[14].oneOf[10].use[2]!./node_modules/next/dist/build/webpack/loaders/postcss-loader/src/index.js??ruleSet[1].rules[14].oneOf[10].use[3]!./src/app/globals.css
+./src/app/globals.css
+
+ ✓ Compiled successfully in 11.1s
+   Linting and checking validity of types ...
+   Collecting page data ...
+   Generating static pages (0/37) ...
+   Generating static pages (9/37) 
+   Generating static pages (18/37) 
+   Generating static pages (27/37) 
+ ✓ Generating static pages (37/37)
+   Finalizing page optimization ...
+   Collecting build traces ...
+
+Route (app)                                        Size  First Load JS
+┌ ƒ /                                             300 B         103 kB
+├ ƒ /_not-found                                   998 B         104 kB
+├ ƒ /api/anime-check                              300 B         103 kB
+├ ƒ /api/anime/seasons                            300 B         103 kB
+├ ƒ /api/anime/seasons/add                        300 B         103 kB
+├ ƒ /api/anime/seasons/imdb-progress              300 B         103 kB
+├ ƒ /api/auth/login                               300 B         103 kB
+├ ƒ /api/auth/logout                              300 B         103 kB
+├ ƒ /api/backup                                   300 B         103 kB
+├ ƒ /api/backup/full                              300 B         103 kB
+├ ƒ /api/backup/inventory                         300 B         103 kB
+├ ƒ /api/backup/restore                           300 B         103 kB
+├ ƒ /api/calendar                                 300 B         103 kB
+├ ƒ /api/calendar/want                            300 B         103 kB
+├ ƒ /api/calendar/want/[id]                       300 B         103 kB
+├ ƒ /api/discover/[id]/add                        300 B         103 kB
+├ ƒ /api/discover/[id]/dismiss                    300 B         103 kB
+├ ƒ /api/discover/catalog                         300 B         103 kB
+├ ƒ /api/duplicates                               300 B         103 kB
+├ ƒ /api/episodes/sync                            300 B         103 kB
+├ ƒ /api/genres                                   300 B         103 kB
+├ ƒ /api/genres/[id]                              300 B         103 kB
+├ ƒ /api/genres/keywords                          300 B         103 kB
+├ ƒ /api/health                                   300 B         103 kB
+├ ƒ /api/import/imdb/commit                       300 B         103 kB
+├ ƒ /api/import/imdb/preview                      300 B         103 kB
+├ ƒ /api/import/letterboxd/commit                 300 B         103 kB
+├ ƒ /api/import/letterboxd/preview                300 B         103 kB
+├ ƒ /api/lists                                    300 B         103 kB
+├ ƒ /api/lists/[id]                               300 B         103 kB
+├ ƒ /api/lists/[id]/add                           300 B         103 kB
+├ ƒ /api/lists/[id]/items                         300 B         103 kB
+├ ƒ /api/lists/[id]/order                         300 B         103 kB
+├ ƒ /api/lists/[id]/share                         300 B         103 kB
+├ ƒ /api/media                                    300 B         103 kB
+├ ƒ /api/media/[id]                               300 B         103 kB
+├ ƒ /api/media/[id]/arcs                          300 B         103 kB
+├ ƒ /api/media/[id]/company                       300 B         103 kB
+├ ƒ /api/media/[id]/episodes/[episodeId]          300 B         103 kB
+├ ƒ /api/media/[id]/episodes/bulk                 300 B         103 kB
+├ ƒ /api/media/[id]/episodes/text                 300 B         103 kB
+├ ƒ /api/media/[id]/filler                        300 B         103 kB
+├ ƒ /api/media/[id]/recap                         300 B         103 kB
+├ ƒ /api/media/[id]/refresh                       300 B         103 kB
+├ ƒ /api/media/[id]/rewatches                     300 B         103 kB
+├ ƒ /api/media/[id]/segments/[segmentId]/fetch    300 B         103 kB
+├ ƒ /api/media/[id]/structure                     300 B         103 kB
+├ ƒ /api/media/[id]/view                          300 B         103 kB
+├ ƒ /api/media/bulk                               300 B         103 kB
+├ ƒ /api/metadata/details                         300 B         103 kB
+├ ƒ /api/metadata/search                          300 B         103 kB
+├ ƒ /api/people                                   300 B         103 kB
+├ ƒ /api/people/[id]                              300 B         103 kB
+├ ƒ /api/poster                                   300 B         103 kB
+├ ƒ /api/posters                                  300 B         103 kB
+├ ƒ /api/rankings                                 300 B         103 kB
+├ ƒ /api/rankings/boards                          300 B         103 kB
+├ ƒ /api/rankings/boards/[id]                     300 B         103 kB
+├ ƒ /api/rankings/releases                        300 B         103 kB
+├ ƒ /api/recommendations                          300 B         103 kB
+├ ƒ /api/recommendations/[key]                    300 B         103 kB
+├ ƒ /api/rewatches/[id]                           300 B         103 kB
+├ ƒ /api/share/[token]/poster                     300 B         103 kB
+├ ƒ /api/tags                                     300 B         103 kB
+├ ƒ /api/updates                                  300 B         103 kB
+├ ƒ /api/updates/seen                             300 B         103 kB
+├ ƒ /api/uploads                                  300 B         103 kB
+├ ƒ /api/uploads/[name]                           300 B         103 kB
+├ ƒ /calendar                                   11.3 kB         123 kB
+├ ƒ /discover/anime                             2.69 kB         114 kB
+├ ƒ /discover/anime/[id]                        2.01 kB         113 kB
+├ ƒ /lists                                      2.76 kB         114 kB
+├ ƒ /lists/[id]                                 5.36 kB         117 kB
+├ ƒ /login                                      1.39 kB         104 kB
+├ ƒ /rankings                                   9.33 kB         121 kB
+├ ƒ /recommended                                7.56 kB         119 kB
+├ ƒ /s/[token]                                    300 B         103 kB
+├ ƒ /s/[token]/opengraph-image                    300 B         103 kB
+├ ƒ /stats                                      1.76 kB         113 kB
+├ ƒ /studio                                     5.12 kB         117 kB
+├ ƒ /studio/[id]                                5.57 kB         122 kB
+├ ƒ /studio/import                              9.75 kB         121 kB
+├ ƒ /studio/new                                 2.84 kB         114 kB
+├ ƒ /studio/settings                            6.74 kB         118 kB
+├ ƒ /watch                                        300 B         103 kB
+├ ƒ /watch/[category]                           15.8 kB         127 kB
+└ ƒ /watch/[category]/[slug]                    28.8 kB         145 kB
++ First Load JS shared by all                    103 kB
+  ├ chunks/1255-dc3ddf72a1dc71a7.js             46.6 kB
+  ├ chunks/4bd1b696-f785427dddbba9fb.js         54.2 kB
+  └ other shared chunks (total)                 1.94 kB
+
+
+ƒ Middleware                                      35 kB
+
+ƒ  (Dynamic)  server-rendered on demand
+

@@ -1,0 +1,27 @@
+Migration rehearsal: production copy: stepped through Sprint 01–05
+Source:  <scratch>/restore/watch.db
+Source SHA-256: watch.db:b19d80de60b3b8f3488e08a427a5e5237f704019b27667f092603c13370b5613
+Copy:    <scratch>/rh-stepped/watch.db (schema v24, 17 titles, 33 tables, 279 rows, 4 uploads referenced)
+PASS  source copy: integrity ok, foreign-key violations 0
+Steps:   sprint01-complete → sprint02-complete → sprint03-complete → sprint04-complete → sprint05 (this checkout)
+  sprint01-complete: schema v25
+  sprint02-complete: schema v27
+  sprint03-complete: schema v29
+  sprint04-complete: schema v33
+  sprint05 (this checkout): schema v35
+PASS  schema after migration: v35 (expected v35), 564 ms
+PASS  migrated: integrity ok, foreign-key violations 0
+PASS  every pre-existing table row-by-row identical on its pre-existing columns (ids and values): 32 tables, 279 rows
+      new tables (115): activity_edit, activity_session, adaptation_map, app_setting, arena_match, artwork_palette, assistant_proposal, availability, award_category, award_ceremony, award_nominee, board_entry, bridge_change, bridge_connection, bridge_cursor, bridge_event, bridge_nonce, bridge_record, bridge_scope, character, character_relation, character_role, collected_issue, credit, criterion_score, currency_rate, draft, draft_participant, draft_pick, duration_estimate, edition, episode_meta, episode_review, episode_rewatch, external_rating, franchise, franchise_member, game_item, goal, hall_of_fame, health_dismissal, history_event, import_batch, job_run, job_setting, journal_attachment, journal_entry, journal_link, journal_prompt_dismissal, journal_revision, lore_entity, lore_link, matchup, media_access, media_creator, media_detail, media_external_id, media_pref, media_relation, memory, memory_link, merge_log, milestone, moment, moment_character, moment_list, moment_list_item, notification, passkey, plan_event, profile, profile_item, profile_link, provider_cache, push_subscription, queue_item, rating_criterion, rating_history, rating_reflection, rating_template, reading_mark, reading_unit, rec_feedback, release_event, review_dismissal, run, run_detail, saved_filter, service, shared_episode, shared_rating, shared_unit, space, space_item, space_member, story_part, story_part_range, subject_rating, subject_score, sync_receipt, taste_adjustment, taste_snapshot, theme_song, together_slot, tournament, tournament_entrant, tournament_log, tournament_match, undo_entry, viewing_order, viewing_order_item, webauthn_challenge, wiki_link, wiki_note, wiki_revision
+      new columns (10): arc.scope, import_record.batch_id, import_record.fields, list.kind, list.rules, list.cover_url, list.favorite, list.note, list_item.note, ranking_board.subject
+PASS  personal fingerprints identical (23 kinds before; 0 differ)
+      kinds that only exist in the newer schema (empty or new): externalIds
+PASS  uploads: 4 referenced, 0 missing, 0 changed
+      soft-deleted rows kept: 0 (compared with every other value above)
+PASS  pre-migration snapshots written: watch-2027-01-01T21-13-38-105Z-auto-before-schema-25.db, watch-2027-01-01T21-13-38-184Z-auto-before-schema-26.db, watch-2027-01-01T21-13-38-284Z-auto-before-schema-28.db, watch-2027-01-01T21-13-38-380Z-auto-before-schema-30.db, watch-2027-01-01T21-13-38-525Z-auto-before-schema-34.db
+PASS  first pre-migration snapshot is schema v24, integrity ok, 0 FK violations, row-for-row identical to the pre-migration copy
+PASS  reopened and re-ran migrations (opened with newimdb: schema v35): every table identical (147 tables)
+PASS  source database unchanged (SHA-256 identical after the rehearsal)
+Summary after: {"titles":17,"types":{"anime":6,"movie":10,"tv":1}}
+
+ALL CHECKS PASSED

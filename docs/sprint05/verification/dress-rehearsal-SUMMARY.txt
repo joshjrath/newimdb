@@ -1,0 +1,54 @@
+SYNTHETIC DRESS REHEARSAL: a fictional v24 library (not production data), set up like a Railway volume.
+Server side: scripts/rehearse/server-backup.sh run with the b867977 checkout's own scripts. Transfer simulated through base64.
+
+Sprint 05 production rehearsal (isolated). Started 2027-01-01T21:12Z
+Code under test: 63137fe sprint05-complete, schema target v35
+Production commit for rollback: b867977
+
+[0] input checksums recorded (reports/00-inputs.sha256)
+    7c33c753343e18e810dd79e20d7da6fd8ec2a8b3d804690090739c4c9628098c  specular-watch-full-2027-01-01T21-10-27-543Z.tar
+    b5c54fb6f685079f0e45712ca00b42b9f42d3891ff70271691206ff9e0c9e62e  prod-inventory.json
+    9f156949e13158d984145ddc8997e804e259dd38923628bb56ab6b30c5487cba  uploads.sha256
+    8a57ef18bc5f2796ed192460c22b01830dfe2ea4cb295733381aa5c60128b960  volume-raw.tar
+[1] prepare-production-commit
+    PASS
+[2] prepare-sprint-tags
+    PASS
+[3] verify-with-production-code
+    PASS
+[4] verify-with-sprint05-code
+    PASS
+[5] uploads-match-server
+    PASS
+[6] inventory-restore-vs-production
+    PASS
+[7] raw-volume-copy-matches
+    PASS
+[8] migrate-direct-v35
+    PASS
+[9] migrate-stepped-s01-s05
+    PASS
+[10] direct-equals-stepped
+    PASS
+[11] inventory-migrated-vs-production
+    PASS
+[12] interrupted-migration
+    PASS
+[13] v35-full-backup-restore
+    PASS
+[14] v35-logical-round-trip
+    PASS
+[15] v35-app-opens
+    PASS
+[16] rollback-drill
+    PASS
+[17] rollback-inventory-vs-production
+    PASS
+[18] rollback-app-opens
+    PASS
+[19] inputs-unchanged
+    PASS
+
+ALL STEPS PASSED. Finished 2027-01-01T21:13Z.
+Share SUMMARY.txt and reports/ for review. Keep everything else in the work folder private, and delete it when done
+(first: git worktree remove --force for each wt-* folder in it, then delete the folder).
