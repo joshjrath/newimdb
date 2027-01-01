@@ -15,7 +15,18 @@
 import { nowIso, type DB } from "../db";
 
 type Row = Record<string, unknown>;
-type Ref = "media" | "edition" | "run" | "service" | "space" | "unit" | "character" | "franchise" | "board" | "person" | "episode" | "segment";
+type Ref =
+  | "media" | "edition" | "run" | "service" | "space" | "unit" | "character" | "franchise" | "board" | "person" | "episode" | "segment"
+  // Sprint 04 (uid-identified rows, plus award categories by ceremony + name + position)
+  | "story_part" | "viewing_order" | "lore" | "game_item" | "moment" | "moment_list" | "memory" | "wiki" | "award_ceremony" | "award_category"
+  | "theme_song" | "import_batch" | "bridge_connection" | "plan" | "session" | "rating_template";
+/** uid-identified refs → their table. */
+const UID_TABLE: Partial<Record<Ref, string>> = {
+  media: "media", edition: "edition", run: "run", service: "service", space: "space", character: "character", franchise: "franchise",
+  story_part: "story_part", viewing_order: "viewing_order", lore: "lore_entity", game_item: "game_item", moment: "moment", moment_list: "moment_list",
+  memory: "memory", wiki: "wiki_note", award_ceremony: "award_ceremony", theme_song: "theme_song", import_batch: "import_batch",
+  bridge_connection: "bridge_connection", plan: "plan_event", session: "activity_session", rating_template: "rating_template",
+};
 
 interface Spec {
   table: string;
@@ -24,15 +35,21 @@ interface Spec {
   /** Columns that identify a row when the table has no UNIQUE constraint covering them. */
   manualKey?: string[];
   where?: string;
+  /** Links that are dropped (set to null) rather than dropping the row when their target isn't restored. */
+  optional?: string[];
+  /** Links filled in after every row exists (self/forward references), matched by uid, only where still empty. */
+  deferred?: Record<string, Ref>;
+  /** Links cleared (ON DELETE SET NULL) when a restore rebuilds the title they point at: refilled on a kept row, only where now empty. */
+  relink?: string[];
 }
 /** In dependency order: a row's references are always restored before it. */
 export const ECO_TABLES: Spec[] = [
   { table: "media_external_id", cols: ["media_id", "provider", "external_id", "created_at"], refs: { media_id: "media" } },
-  { table: "media_detail", cols: ["media_id", "subtitle", "series_name", "series_position", "publication_status", "total_chapters", "total_volumes", "page_count", "multiplayer", "coop", "completion_level", "completion_label", "order_note", "updated_at"], refs: { media_id: "media" } },
+  { table: "media_detail", cols: ["media_id", "subtitle", "series_name", "series_position", "publication_status", "total_chapters", "total_volumes", "page_count", "multiplayer", "coop", "completion_level", "completion_label", "order_note", "updated_at", "subtype", "track_template"], refs: { media_id: "media" } },
   { table: "media_creator", cols: ["media_id", "name", "role", "position"], refs: { media_id: "media" } },
   { table: "edition", cols: ["uid", "media_id", "label", "format", "platform", "publisher", "isbn", "released_on", "page_count", "duration_min", "note", "created_at"], refs: { media_id: "media" } },
   { table: "service", cols: ["uid", "name", "category", "cost_cents", "currency", "billing", "renews_on", "status", "access", "shared_with", "region", "color", "note", "created_at", "updated_at"] },
-  { table: "media_access", cols: ["uid", "media_id", "edition_id", "service_id", "access", "platform", "since", "until", "note", "created_at"], refs: { media_id: "media", edition_id: "edition", service_id: "service" } },
+  { table: "media_access", cols: ["uid", "media_id", "edition_id", "service_id", "access", "platform", "since", "until", "note", "created_at", "condition", "price_cents", "currency", "acquired_on", "wishlist", "collector", "shelf"], refs: { media_id: "media", edition_id: "edition", service_id: "service" } },
   { table: "run", cols: ["uid", "media_id", "edition_id", "number", "label", "started_on", "finished_on", "outcome", "percent", "position", "position_unit", "note", "created_at", "updated_at"], refs: { media_id: "media", edition_id: "edition" } },
   { table: "space", cols: ["uid", "name", "color", "note", "archived", "created_at", "updated_at"] },
   { table: "space_member", cols: ["space_id", "person_id"], refs: { space_id: "space", person_id: "person" } },
@@ -42,10 +59,10 @@ export const ECO_TABLES: Spec[] = [
   { table: "reading_unit", cols: ["media_id", "kind", "parent_id", "number", "sort_key", "title", "released_on", "cover_url", "continuity", "pages", "order_certain", "created_at"], refs: { media_id: "media", parent_id: "unit" } },
   { table: "reading_mark", cols: ["unit_id", "state", "rating", "favorite", "read_at", "updated_at"], refs: { unit_id: "unit" } },
   { table: "collected_issue", cols: ["collected_id", "issue_id", "position"], refs: { collected_id: "unit", issue_id: "unit" } },
-  { table: "rating_criterion", cols: ["key", "label", "kinds", "weight", "position", "hidden", "builtin", "created_at"] },
+  { table: "rating_criterion", cols: ["key", "label", "kinds", "weight", "position", "hidden", "builtin", "created_at", "description"] },
   { table: "criterion_score", cols: ["media_id", "criterion", "score", "note", "updated_at"], refs: { media_id: "media" } },
-  { table: "character", cols: ["uid", "name", "image_url", "description", "provider", "external_id", "rating", "favorite", "note", "created_at", "updated_at"] },
-  { table: "character_role", cols: ["character_id", "media_id", "role", "first_appearance", "first_sort", "source"], refs: { character_id: "character", media_id: "media" } },
+  { table: "character", cols: ["uid", "name", "image_url", "description", "provider", "external_id", "rating", "favorite", "note", "created_at", "updated_at", "aliases", "version_label"], deferred: { version_of: "character", franchise_id: "franchise" } },
+  { table: "character_role", cols: ["character_id", "media_id", "role", "first_appearance", "first_sort", "source", "first_segment_id", "first_episode_id", "first_unit_id", "first_certainty", "continuity"], refs: { character_id: "character", media_id: "media", first_segment_id: "segment", first_episode_id: "episode", first_unit_id: "unit" }, optional: ["first_segment_id", "first_episode_id", "first_unit_id"], relink: ["first_segment_id", "first_episode_id", "first_unit_id"], manualKey: ["character_id", "media_id"] },
   { table: "franchise", cols: ["uid", "name", "kind", "description", "poster_url", "rating", "note", "created_at", "updated_at"] },
   { table: "franchise_member", cols: ["franchise_id", "media_id", "order_position", "order_source", "continuity", "note", "source", "added_at"], refs: { franchise_id: "franchise", media_id: "media" } },
   { table: "media_relation", cols: ["from_media_id", "to_media_id", "relation", "source", "provider", "hidden", "note", "created_at"], refs: { from_media_id: "media", to_media_id: "media" } },
@@ -55,13 +72,11 @@ export const ECO_TABLES: Spec[] = [
   { table: "shared_episode", cols: ["space_id", "episode_id", "marked_at"], refs: { space_id: "space", episode_id: "episode" } },
   { table: "shared_unit", cols: ["space_id", "unit_id", "marked_at"], refs: { space_id: "space", unit_id: "unit" } },
   { table: "shared_rating", cols: ["space_id", "media_id", "rater", "rating", "note", "updated_at"], refs: { space_id: "space", media_id: "media" } },
-  { table: "board_entry", cols: ["board_id", "entity", "entity_id", "tier", "position", "added_at"], refs: { board_id: "board" } },
   { table: "availability", cols: ["media_id", "source", "service_name", "offer", "region", "url", "verified_at"], refs: { media_id: "media" } },
   { table: "saved_filter", cols: ["name", "scope", "query", "position", "created_at"], manualKey: ["name", "scope", "created_at"] },
-  { table: "goal", cols: ["metric", "period", "period_key", "target", "created_at"] },
+  { table: "goal", cols: ["metric", "period", "period_key", "target", "created_at", "title", "kind", "ref", "starts_on", "ends_on", "completed_at", "archived_at", "note"] },
   { table: "app_setting", cols: ["key", "value", "updated_at"] },
   // Sprint 03
-  { table: "arena_match", cols: ["uid", "subject", "scope", "left_id", "right_id", "result", "created_at", "undone_at"] },
   { table: "rec_feedback", cols: ["uid", "subject_key", "title", "kind", "mode", "features", "created_at", "undone_at"] },
   { table: "taste_adjustment", cols: ["uid", "dimension", "value", "stance", "note", "created_at"] },
   { table: "duration_estimate", cols: ["media_id", "minutes", "scope", "note", "updated_at"], refs: { media_id: "media" } },
@@ -70,15 +85,79 @@ export const ECO_TABLES: Spec[] = [
   { table: "together_slot", cols: ["space_id", "weekday", "start_min", "end_min", "note", "created_at"], refs: { space_id: "space" }, manualKey: ["space_id", "weekday", "start_min", "end_min"] },
   { table: "activity_edit", cols: ["at", "source", "source_id", "field", "before", "after", "reverted_at"], manualKey: ["at", "source", "source_id", "field"] },
   { table: "merge_log", cols: ["at", "kind", "kept_media_id", "kept_uid", "kept_title", "removed_uid", "removed_title", "snapshot", "conflicts", "resolved_at"], refs: { kept_media_id: "media" }, manualKey: ["at", "kept_uid", "removed_uid"] },
+  // Sprint 04 — entertainment depth, memory, devices and connections (dependency order)
+  { table: "story_part", cols: ["uid", "media_id", "franchise_id", "kind", "name", "position", "canon", "continuity", "source", "certainty", "note", "created_at", "updated_at"], refs: { media_id: "media", franchise_id: "franchise" }, deferred: { parent_id: "story_part" } },
+  { table: "story_part_range", cols: ["part_id", "from_episode_id", "to_episode_id", "from_unit_id", "to_unit_id", "position"], refs: { part_id: "story_part", from_episode_id: "episode", to_episode_id: "episode", from_unit_id: "unit", to_unit_id: "unit" }, manualKey: ["part_id", "position", "from_episode_id", "from_unit_id"] },
+  { table: "viewing_order", cols: ["uid", "media_id", "franchise_id", "name", "kind", "source", "certainty", "note", "created_at", "updated_at"], refs: { media_id: "media", franchise_id: "franchise" } },
+  { table: "viewing_order_item", cols: ["order_id", "position", "media_id", "segment_id", "episode_id", "part_id", "unit_id", "note"], refs: { order_id: "viewing_order", media_id: "media", segment_id: "segment", episode_id: "episode", part_id: "story_part", unit_id: "unit" }, manualKey: ["order_id", "position"] },
+  { table: "episode_meta", cols: ["episode_id", "canon", "source", "source_name", "certainty", "broadcast_on", "updated_at"], refs: { episode_id: "episode" } },
+  { table: "episode_review", cols: ["episode_id", "body", "note", "spoiler", "created_at", "updated_at"], refs: { episode_id: "episode" } },
+  { table: "episode_rewatch", cols: ["uid", "episode_id", "watched_on", "rating", "note", "created_at"], refs: { episode_id: "episode" } },
+  { table: "adaptation_map", cols: ["uid", "media_id", "episode_id", "part_id", "source_media_id", "from_unit_id", "to_unit_id", "from_label", "to_label", "precision", "source", "anime_original", "note", "created_at", "updated_at"], refs: { media_id: "media", episode_id: "episode", part_id: "story_part", source_media_id: "media", from_unit_id: "unit", to_unit_id: "unit" }, optional: ["from_unit_id", "to_unit_id"], relink: ["from_unit_id", "to_unit_id"] },
+  { table: "credit", cols: ["media_id", "character_id", "person", "role", "language", "source", "position", "favorite"], refs: { media_id: "media", character_id: "character" }, manualKey: ["media_id", "character_id", "person", "role", "language", "position"] },
+  { table: "theme_song", cols: ["uid", "media_id", "segment_id", "kind", "number", "title", "artist", "episodes", "rating", "favorite", "note", "source", "created_at"], refs: { media_id: "media", segment_id: "segment" }, optional: ["segment_id"] },
+  { table: "media_pref", cols: ["media_id", "audio", "languages", "note", "updated_at"], refs: { media_id: "media" } },
+  { table: "character_relation", cols: ["character_id", "other_id", "relation", "media_id", "reveal_episode_id", "reveal_unit_id", "note", "created_at"], refs: { character_id: "character", other_id: "character", media_id: "media", reveal_episode_id: "episode", reveal_unit_id: "unit" }, optional: ["media_id", "reveal_episode_id", "reveal_unit_id"], relink: ["media_id", "reveal_episode_id", "reveal_unit_id"], manualKey: ["character_id", "other_id", "relation", "created_at"] },
+  { table: "lore_entity", cols: ["uid", "franchise_id", "kind", "name", "aliases", "description", "image_url", "reveal_media_id", "reveal_episode_id", "reveal_unit_id", "note", "created_at", "updated_at"], refs: { franchise_id: "franchise", reveal_media_id: "media", reveal_episode_id: "episode", reveal_unit_id: "unit" }, optional: ["franchise_id", "reveal_media_id", "reveal_episode_id", "reveal_unit_id"], relink: ["reveal_media_id", "reveal_episode_id", "reveal_unit_id"] },
+  { table: "rating_template", cols: ["uid", "name", "subject", "kinds", "criteria", "is_default", "created_at", "updated_at"] },
+  { table: "game_item", cols: ["uid", "media_id", "run_id", "kind", "title", "position", "optional", "state", "done_at", "spoiler", "note", "source", "created_at", "updated_at"], refs: { media_id: "media", run_id: "run" }, deferred: { parent_id: "game_item" } },
+  { table: "run_detail", cols: ["run_id", "difficulty", "mode", "main_status", "optional_percent", "achievements_done", "achievements_total", "ending", "platform", "mods", "updated_at"], refs: { run_id: "run" } },
+  { table: "moment", cols: ["uid", "media_id", "segment_id", "episode_id", "unit_id", "part_id", "game_item_id", "position_label", "timestamp_sec", "kind", "title", "description", "quote", "rating", "favorite", "spoiler", "tags", "link_url", "note", "created_at", "updated_at"], refs: { media_id: "media", segment_id: "segment", episode_id: "episode", unit_id: "unit", part_id: "story_part", game_item_id: "game_item" }, optional: ["segment_id", "episode_id", "unit_id", "part_id", "game_item_id"], relink: ["segment_id", "episode_id", "unit_id", "part_id", "game_item_id"] },
+  { table: "moment_character", cols: ["moment_id", "character_id"], refs: { moment_id: "moment", character_id: "character" } },
+  { table: "moment_list", cols: ["uid", "name", "note", "created_at", "updated_at"] },
+  { table: "moment_list_item", cols: ["list_id", "moment_id", "position"], refs: { list_id: "moment_list", moment_id: "moment" } },
+  { table: "memory", cols: ["uid", "title", "body", "kind", "date_precision", "on_day", "to_day", "place", "favorite", "share_ash", "created_at", "updated_at"] },
+  { table: "wiki_note", cols: ["uid", "slug", "title", "body", "kind", "verification", "subject", "subject_id", "reveal_media_id", "reveal_episode_id", "reveal_unit_id", "tags", "business_relevant", "created_at", "updated_at"], refs: { reveal_media_id: "media", reveal_episode_id: "episode", reveal_unit_id: "unit" }, optional: ["reveal_media_id", "reveal_episode_id", "reveal_unit_id"], relink: ["reveal_media_id", "reveal_episode_id", "reveal_unit_id"] },
+  { table: "wiki_revision", cols: ["note_id", "title", "body", "saved_at"], refs: { note_id: "wiki" }, manualKey: ["note_id", "saved_at"] },
+  { table: "hall_of_fame", cols: ["uid", "category", "subject", "subject_id", "position", "note", "inducted_on", "created_at"] },
+  { table: "award_ceremony", cols: ["uid", "name", "year", "from_day", "to_day", "status", "note", "finalized_at", "created_at", "updated_at"] },
+  { table: "award_category", cols: ["ceremony_id", "name", "subject", "kinds", "position", "note"], refs: { ceremony_id: "award_ceremony" }, manualKey: ["ceremony_id", "name", "position"] },
+  { table: "award_nominee", cols: ["category_id", "subject", "subject_id", "status", "position", "note", "created_at"], refs: { category_id: "award_category" } },
+  // Polymorphic rows last: whatever they point at (moments, memories, wiki notes, lore…) exists by now.
+  { table: "arena_match", cols: ["uid", "subject", "scope", "left_id", "right_id", "result", "created_at", "undone_at"] },
+  { table: "board_entry", cols: ["board_id", "entity", "entity_id", "tier", "position", "added_at"], refs: { board_id: "board" } },
+  { table: "memory_link", cols: ["memory_id", "subject", "subject_id"], refs: { memory_id: "memory" } },
+  { table: "wiki_link", cols: ["note_id", "subject", "subject_id"], refs: { note_id: "wiki" } },
+  { table: "lore_link", cols: ["entity_id", "subject", "subject_id", "relation", "reveal_episode_id", "reveal_unit_id", "note", "created_at"], refs: { entity_id: "lore", reveal_episode_id: "episode", reveal_unit_id: "unit" } },
+  { table: "subject_rating", cols: ["subject", "subject_id", "rating", "review", "favorite", "created_at", "updated_at"] },
+  { table: "subject_score", cols: ["subject", "subject_id", "criterion", "score", "note", "updated_at"] },
+  { table: "rating_history", cols: ["subject", "subject_id", "criterion", "score", "context", "recorded_at", "note"], manualKey: ["subject", "subject_id", "criterion", "recorded_at"] },
+  { table: "review_dismissal", cols: ["key", "dismissed_at"] },
+  { table: "import_batch", cols: ["uid", "source", "label", "status", "summary", "undo_token", "created_at", "applied_at", "rolled_back_at"] },
+  // Devices: passkey PUBLIC keys and push subscriptions (so a restore doesn't lock you out of a passkey sign-in).
+  { table: "passkey", cols: ["credential_id", "public_key", "counter", "transports", "name", "created_at", "last_used_at", "revoked_at"] },
+  { table: "push_subscription", cols: ["endpoint", "keys", "label", "created_at", "revoked_at"] },
+  // Connections WITHOUT their tokens: a restored connection must be paired again before it can sync.
+  { table: "bridge_connection", cols: ["uid", "app", "label", "base_url", "status", "protocol_version", "created_at", "updated_at", "revoked_at"] },
+  { table: "bridge_scope", cols: ["connection_id", "scope", "direction", "granted_at", "revoked_at"], refs: { connection_id: "bridge_connection" } },
+  { table: "bridge_cursor", cols: ["connection_id", "stream", "cursor", "updated_at"], refs: { connection_id: "bridge_connection" } },
+  { table: "bridge_event", cols: ["event_id", "connection_id", "direction", "type", "resource", "resource_id", "origin_app", "lineage", "payload", "payload_hash", "status", "error", "attempts", "created_at", "processed_at"], refs: { connection_id: "bridge_connection" }, optional: ["connection_id"] },
+  { table: "bridge_record", cols: ["connection_id", "origin_app", "origin_id", "kind", "data", "version", "received_at", "updated_at", "deleted_at"], refs: { connection_id: "bridge_connection" }, optional: ["connection_id"] },
 ];
-const ENTITY_REF: Record<string, Ref> = { media: "media", character: "character", franchise: "franchise", run: "run", unit: "unit", segment: "segment", episode: "episode" };
-/** Tables whose rows point at an entity chosen by another column (board entries, arena matches). */
-const ENTITY_COLS: Record<string, { kind: string; ids: string[] }> = { board_entry: { kind: "entity", ids: ["entity_id"] }, arena_match: { kind: "subject", ids: ["left_id", "right_id"] } };
+const ENTITY_REF: Record<string, Ref> = {
+  media: "media", character: "character", franchise: "franchise", run: "run", unit: "unit", segment: "segment", episode: "episode",
+  story_part: "story_part", lore: "lore", moment: "moment", game_item: "game_item", theme_song: "theme_song", memory: "memory", wiki: "wiki",
+  person: "person", plan: "plan", session: "session", space: "space",
+};
+/** Tables whose rows point at an entity chosen by another column (board entries, arena matches, Sprint 04 subjects). */
+const SUBJ = { kind: "subject", ids: ["subject_id"] };
+const ENTITY_COLS: Record<string, { kind: string; ids: string[] }> = {
+  board_entry: { kind: "entity", ids: ["entity_id"] }, arena_match: { kind: "subject", ids: ["left_id", "right_id"] },
+  subject_rating: SUBJ, subject_score: SUBJ, rating_history: SUBJ, hall_of_fame: SUBJ, award_nominee: SUBJ, memory_link: SUBJ, wiki_link: SUBJ, lore_link: SUBJ, wiki_note: SUBJ,
+};
+/**
+ * Tables whose rows point at an entity by (kind, id) without a foreign key. A merge restore that rebuilds
+ * titles gives them new ids, so these rows are cleared and re-created from stable references (the
+ * library's own rows first, so your values win; then anything only the backup has).
+ */
+export const POLYMORPHIC_TABLES = ["arena_match", "board_entry", "subject_rating", "subject_score", "rating_history", "hall_of_fame", "award_nominee", "memory_link", "wiki_link", "lore_link"] as const;
 
 export type EcoBackup = {
   tables: Record<string, Row[]>;
   /** Tables this backup describes (present even when empty). Absent in older backups. */
   covers?: string[];
+  /** Sprint 04: import records' batch links and field decisions (import_record is in the v2 part of the backup). */
+  importRecordLinks?: { source: string; externalId: string; batch: string | null; fields: string | null }[];
   /** Extras on v2 structures: collection kind/rules/cover/favourite/note, list item notes, board subject, arc scope. */
   listExtras: { name: string; createdAt: string; kind: string; rules: string | null; coverUrl: string | null; favorite: boolean; note: string; itemNotes: { uid: string; note: string }[] }[];
   boardSubjects: { name: string; createdAt: string; subject: string }[];
@@ -96,14 +175,14 @@ function encoders(db: DB) {
     return memo.get(k)!;
   };
   const uidSql = (t: string) => `SELECT id, uid AS ref FROM ${t}`;
+  const byUid = (r: Ref) => () => (hasTable(db, UID_TABLE[r]!) ? map(r, uidSql(UID_TABLE[r]!)) : new Map<number, string>());
   const enc: Record<Ref, () => Map<number, string>> = {
-    media: () => map("media", uidSql("media")),
-    edition: () => map("edition", uidSql("edition")),
-    run: () => map("run", uidSql("run")),
-    service: () => map("service", uidSql("service")),
-    space: () => map("space", uidSql("space")),
-    character: () => map("character", uidSql("character")),
-    franchise: () => map("franchise", uidSql("franchise")),
+    media: byUid("media"), edition: byUid("edition"), run: byUid("run"), service: byUid("service"), space: byUid("space"),
+    character: byUid("character"), franchise: byUid("franchise"),
+    story_part: byUid("story_part"), viewing_order: byUid("viewing_order"), lore: byUid("lore"), game_item: byUid("game_item"), moment: byUid("moment"),
+    moment_list: byUid("moment_list"), memory: byUid("memory"), wiki: byUid("wiki"), award_ceremony: byUid("award_ceremony"), theme_song: byUid("theme_song"),
+    import_batch: byUid("import_batch"), bridge_connection: byUid("bridge_connection"), plan: byUid("plan"), session: byUid("session"), rating_template: byUid("rating_template"),
+    award_category: () => (hasTable(db, "award_category") ? map("award_category", `SELECT c.id, w.uid || char(31) || c.name || char(31) || c.position AS ref FROM award_category c JOIN award_ceremony w ON w.id = c.ceremony_id`) : new Map()),
     person: () => map("person", `SELECT id, name AS ref FROM person`),
     board: () => map("board", `SELECT id, name || char(31) || created_at AS ref FROM ranking_board`),
     unit: () => map("unit", `SELECT u.id, m.uid || char(31) || u.kind || char(31) || COALESCE(u.continuity, '') || char(31) || u.number AS ref FROM reading_unit u JOIN media m ON m.id = u.media_id`),
@@ -135,7 +214,8 @@ function decoders(db: DB) {
       case "unit": { const [m, kind, cont, num] = s.split(S); return q(k, `SELECT u.id FROM reading_unit u JOIN media m ON m.id = u.media_id WHERE m.uid = ? AND u.kind = ? AND COALESCE(u.continuity, '') = ? AND u.number = ?`, m, kind, cont, num); }
       case "segment": { const [m, pos] = s.split(S); return q(k, `SELECT s.id FROM segment s JOIN media m ON m.id = s.media_id WHERE m.uid = ? AND s.position = ?`, m, Number(pos)); }
       case "episode": { const [m, pos, num] = s.split(S); return q(k, `SELECT e.id FROM episode e JOIN segment s ON s.id = e.segment_id JOIN media m ON m.id = s.media_id WHERE m.uid = ? AND s.position = ? AND e.number = ?`, m, Number(pos), Number(num)); }
-      default: return q(k, `SELECT id FROM ${r === "media" ? "media" : r} WHERE uid = ?`, s);
+      case "award_category": { const [w, n, pos] = s.split(S); return q(k, `SELECT c.id FROM award_category c JOIN award_ceremony w ON w.id = c.ceremony_id WHERE w.uid = ? AND c.name = ? AND c.position = ?`, w, n, Number(pos)); }
+      default: return q(k, `SELECT id FROM ${UID_TABLE[r] ?? r} WHERE uid = ?`, s);
     }
   };
 }
@@ -147,7 +227,7 @@ export function exportEco(db: DB): EcoBackup {
   const tables: Record<string, Row[]> = {};
   for (const t of ECO_TABLES) {
     if (!hasTable(db, t.table)) continue;
-    const rows = db.prepare(`SELECT ${t.cols.join(", ")} FROM ${t.table} ${t.where ?? ""}`).all() as Row[];
+    const rows = db.prepare(`SELECT ${[...t.cols, ...Object.keys(t.deferred ?? {})].join(", ")} FROM ${t.table} ${t.where ?? ""}`).all() as Row[];
     const out: Row[] = [];
     rows: for (const r of rows) {
       const o: Row = { ...r };
@@ -156,8 +236,9 @@ export function exportEco(db: DB): EcoBackup {
         if (v === undefined) continue rows; // dangling reference: nothing to keep
         o[c] = v;
       }
+      for (const [c, ref] of Object.entries(t.deferred ?? {})) o[c] = enc(ref, r[c]) ?? null;
       const ec = ENTITY_COLS[t.table];
-      if (ec) {
+      if (ec && r[ec.kind] != null) {
         const kind = String(r[ec.kind]);
         const ref = ENTITY_REF[kind];
         for (const col of ec.ids) {
@@ -181,6 +262,11 @@ export function exportEco(db: DB): EcoBackup {
   return {
     tables,
     covers: ECO_TABLES.map((t) => t.table).filter((t) => hasTable(db, t)),
+    importRecordLinks: db.prepare(`SELECT 1 FROM pragma_table_info('import_record') WHERE name = 'batch_id'`).get()
+      ? (db.prepare(`SELECT source, external_id, (SELECT uid FROM import_batch WHERE id = i.batch_id) AS batch, fields FROM import_record i WHERE batch_id IS NOT NULL OR fields IS NOT NULL`).all() as Row[]).map((r) => ({
+          source: String(r.source), externalId: String(r.external_id), batch: (r.batch as string) ?? null, fields: (r.fields as string) ?? null,
+        }))
+      : [],
     listExtras: lists
       ? (db.prepare(`SELECT id, name, created_at, kind, rules, cover_url, favorite, note FROM list`).all() as Row[]).map((l) => ({
           name: String(l.name), createdAt: String(l.created_at), kind: String(l.kind), rules: (l.rules as string) ?? null, coverUrl: (l.cover_url as string) ?? null, favorite: Boolean(l.favorite), note: String(l.note ?? ""),
@@ -206,14 +292,24 @@ export interface EcoImportResult {
 }
 
 /** Insert rows that aren't there yet. Never updates an existing row. */
-export function importEco(db: DB, eco: EcoBackup, result: EcoImportResult = { inserted: {}, kept: {}, unresolved: {} }): EcoImportResult {
+export function importEco(db: DB, eco: EcoBackup, result: EcoImportResult = { inserted: {}, kept: {}, unresolved: {} }, only?: "plain" | "polymorphic"): EcoImportResult {
   const bump = (m: Record<string, number>, k: string, n = 1) => (m[k] = (m[k] ?? 0) + n);
   const S = String.fromCharCode(31);
+  const poly = new Set<string>(POLYMORPHIC_TABLES);
   for (const t of ECO_TABLES) {
+    if (only === "plain" && poly.has(t.table)) continue;
+    if (only === "polymorphic" && !poly.has(t.table)) continue;
     const rows = eco.tables[t.table];
     if (!rows?.length || !hasTable(db, t.table)) continue;
-    const cols = t.table === "reading_unit" ? t.cols.filter((c) => c !== "parent_id") : t.cols;
-    const ins = db.prepare(`INSERT OR IGNORE INTO ${t.table} (${cols.join(", ")}) VALUES (${cols.map(() => "?").join(", ")})`);
+    const allCols = t.table === "reading_unit" ? t.cols.filter((c) => c !== "parent_id") : t.cols;
+    // Columns an older backup doesn't have are left out, so the table's default applies (never NULL into NOT NULL).
+    const stmts = new Map<string, { run: (...a: unknown[]) => { changes: number } }>();
+    const insFor = (r: Row) => {
+      const cols = allCols.filter((c) => c in r);
+      const k = cols.join(",");
+      if (!stmts.has(k)) stmts.set(k, db.prepare(`INSERT OR IGNORE INTO ${t.table} (${cols.join(", ")}) VALUES (${cols.map(() => "?").join(", ")})`) as unknown as { run: (...a: unknown[]) => { changes: number } });
+      return { cols, ins: stmts.get(k)! };
+    };
     const dec = decoders(db);
     for (const r of rows) {
       const o: Row = { ...r };
@@ -224,16 +320,17 @@ export function importEco(db: DB, eco: EcoBackup, result: EcoImportResult = { in
         const id = dec(ref, r[c]);
         if (id == null) {
           // A missing optional link (edition, run, space on a session…) is dropped, not the row.
-          if (["edition_id", "service_id", "run_id"].includes(c) || (c === "space_id" && ["activity_session", "plan_event"].includes(t.table)) || (c === "media_id" && t.table === "plan_event") || (c === "kept_media_id")) o[c] = null;
+          if (t.optional?.includes(c) || ["edition_id", "service_id", "run_id"].includes(c) || (c === "space_id" && ["activity_session", "plan_event"].includes(t.table)) || (c === "media_id" && t.table === "plan_event") || (c === "kept_media_id")) o[c] = null;
           else bad = true;
         } else o[c] = id;
       }
       const ec = ENTITY_COLS[t.table];
-      if (ec && !bad) {
+      if (ec && !bad && r[ec.kind] != null) {
         const kind = String(r[ec.kind]);
         const ref = ENTITY_REF[kind];
         for (const col of ec.ids) {
           let id: number | null = null;
+          if (r[col] == null) continue;
           if (ref) id = dec(ref, r[col]);
           else if (kind === "arc") {
             const [uid, name, first] = String(r[col]).split(S);
@@ -247,14 +344,21 @@ export function importEco(db: DB, eco: EcoBackup, result: EcoImportResult = { in
         bump(result.unresolved, t.table);
         continue;
       }
+      const relink = () => {
+        const key = t.cols.includes("uid") ? ["uid"] : t.manualKey;
+        if (key && t.relink) for (const c of t.relink) if (o[c] != null) db.prepare(`UPDATE ${t.table} SET ${c} = ? WHERE ${key.map((k) => `${k} IS ?`).join(" AND ")} AND ${c} IS NULL`).run(o[c], ...key.map((k) => o[k]));
+      };
       if (t.manualKey && db.prepare(`SELECT 1 FROM ${t.table} WHERE ${t.manualKey.map((k) => `${k} IS ?`).join(" AND ")}`).get(...t.manualKey.map((k) => o[k]))) {
         bump(result.kept, t.table);
+        relink();
         continue;
       }
       if (t.table === "run" && !db.prepare(`SELECT 1 FROM run WHERE uid = ?`).get(o.uid) && db.prepare(`SELECT 1 FROM run WHERE media_id = ? AND number = ?`).get(o.media_id, o.number))
         o.number = Number((db.prepare(`SELECT MAX(number) + 1 n FROM run WHERE media_id = ?`).get(o.media_id) as { n: number }).n); // keep both playthroughs, renumbered
+      const { cols, ins } = insFor(o);
       const changes = ins.run(...cols.map((c) => o[c] ?? (c === "note" ? "" : null))).changes;
       bump(changes ? result.inserted : result.kept, t.table);
+      if (!changes) relink();
     }
     if (t.table === "reading_unit") {
       // Second pass: parents, now that every unit exists.
@@ -267,12 +371,29 @@ export function importEco(db: DB, eco: EcoBackup, result: EcoImportResult = { in
       }
     }
   }
+  // Self/forward links (a character's other version or franchise, an arc's saga…), now that every row
+  // exists: filled in only where still empty.
+  {
+    const dec2 = decoders(db);
+    for (const t of ECO_TABLES) {
+      if (!t.deferred || !hasTable(db, t.table) || only === "polymorphic") continue;
+      for (const r of eco.tables[t.table] ?? [])
+        for (const [c, ref] of Object.entries(t.deferred)) {
+          if (r[c] == null) continue;
+          const target = dec2(ref, r[c]);
+          if (target != null) db.prepare(`UPDATE ${t.table} SET ${c} = ? WHERE uid = ? AND ${c} IS NULL`).run(target, r.uid);
+        }
+    }
+  }
   // A plan's title link is cleared (not deleted) when its title is rebuilt by a restore; put it back.
   for (const r of eco.tables.plan_event ?? []) {
     if (r.media_id == null) continue;
     const mid = (db.prepare(`SELECT id FROM media WHERE uid = ?`).get(r.media_id) as { id: number } | undefined)?.id;
     if (mid) db.prepare(`UPDATE plan_event SET media_id = ? WHERE uid = ? AND media_id IS NULL`).run(mid, r.uid);
   }
+  if (hasTable(db, "import_batch"))
+    for (const l of eco.importRecordLinks ?? [])
+      db.prepare(`UPDATE import_record SET batch_id = COALESCE(batch_id, (SELECT id FROM import_batch WHERE uid = ?)), fields = COALESCE(fields, ?) WHERE source = ? AND external_id = ?`).run(l.batch, l.fields, l.source, l.externalId);
   for (const l of eco.listExtras ?? []) {
     const row = db.prepare(`SELECT id, kind FROM list WHERE name = ? AND created_at = ?`).get(l.name, l.createdAt) as { id: number; kind: string } | undefined;
     if (!row) continue;

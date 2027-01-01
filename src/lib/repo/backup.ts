@@ -2,7 +2,7 @@ import path from "node:path";
 import { z } from "zod";
 import { dataSubdir, getDb, nowIso, type DB } from "../db";
 import { REVIEW_SOURCES } from "../domain/types";
-import { ECO_STANDALONE, LEGACY_STANDALONE, exportEco, importEco, type EcoImportResult } from "./ecoBackup";
+import { ECO_STANDALONE, LEGACY_STANDALONE, exportEco, importEco, POLYMORPHIC_TABLES, type EcoImportResult } from "./ecoBackup";
 import { backupSegmentSchema, metadataSchema, mediaTypeSchema, reviewSchema } from "../schemas";
 import { audit } from "./audit";
 import { getMediaDetail, insertMedia, metadataOf, restoreAssessments } from "./media";
@@ -126,6 +126,7 @@ export const backupSchema = z.object({
       listExtras: z.array(z.object({ name: z.string(), createdAt: z.string(), kind: z.string().max(20), rules: z.string().max(20000).nullable(), coverUrl: z.string().max(2000).nullable(), favorite: z.boolean(), note: z.string().max(4000), itemNotes: z.array(z.object({ uid: z.string(), note: z.string().max(4000) })).max(20000) })).max(5000),
       boardSubjects: z.array(z.object({ name: z.string(), createdAt: z.string(), subject: z.string().max(20) })).max(5000),
       arcScopes: z.array(z.object({ uid: z.string(), name: z.string(), firstEp: z.number().int(), scope: z.string().max(20) })).max(20000),
+      importRecordLinks: z.array(z.object({ source: z.string().max(80), externalId: z.string().max(400), batch: z.string().max(80).nullable(), fields: z.string().max(200000).nullable() })).max(500000).optional(),
     })
     .optional(),
   media: z.array(mediaBackup),
@@ -446,14 +447,17 @@ export async function restoreBackup(b: Backup, mode: "merge" | "replace", db = g
     if (b.releaseOrder) restoreReleaseOrder(b.releaseOrder, db);
     if (b.rewatches) restoreRewatches(b.rewatches, db);
     if (b.anticipation) restoreAnticipation(b.anticipation, db);
-    // Arena matches point at titles/episodes by id (not a foreign key). A rebuilt title has new ids,
-    // so the library's matches are re-resolved from their stable references.
-    if (libraryEco?.tables.arena_match?.length) {
-      const del = db.prepare(`DELETE FROM arena_match WHERE uid = ?`);
-      for (const r of libraryEco.tables.arena_match) del.run(r.uid);
+    // Arena matches, ratings of arcs/moments/characters, award nominees, memory and wiki links… point at
+    // entities by (kind, id), not a foreign key. A rebuilt title has new ids, so in a merge every such row
+    // is re-resolved from its stable reference: the library's own rows first (your values win), then any
+    // the backup alone has. (libraryEco holds all of them, exported before the rebuild.)
+    if (libraryEco) for (const t of POLYMORPHIC_TABLES) if (libraryEco.tables[t]?.length) db.prepare(`DELETE FROM ${t}`).run();
+    if (b.ecosystem) eco = importEco(db, b.ecosystem, undefined, libraryEco ? "plain" : undefined);
+    if (libraryEco) {
+      eco = importEco(db, libraryEco, eco ?? undefined, "plain");
+      eco = importEco(db, libraryEco, eco, "polymorphic");
+      if (b.ecosystem) eco = importEco(db, b.ecosystem, eco, "polymorphic");
     }
-    if (b.ecosystem) eco = importEco(db, b.ecosystem);
-    if (libraryEco) eco = importEco(db, libraryEco, eco ?? undefined);
     audit(db, "restore_backup", "library", null, { mode, ...counts, snapshot: path.basename(snapshot) });
   })();
   return { ...counts, ecosystem: eco, snapshot: path.basename(snapshot) };

@@ -243,6 +243,88 @@ export function buildInventory(db: DB, opts: { bytes?: number } = {}): Inventory
       FROM board_entry x JOIN ranking_board b ON b.id = x.board_id`, (r) => `${r.board}|${r.board_created}|${r.entity}|${r.ref}`, false],
   ];
   for (const [table, name, sql, key, perTitle] of optional) if (has(table)) domain(name, q(db, sql), key, perTitle ? (r) => (r.uid ? String(r.uid) : null) : undefined);
+  // ---- Sprint 04: every new kind of personal record, by stable reference (never an internal id) ----
+  const EPK = (id: string) => `(SELECT m.uid || '|' || ${SEG_KEY} || '|' || e.number FROM episode e JOIN segment s ON s.id = e.segment_id JOIN media m ON m.id = s.media_id WHERE e.id = ${id})`;
+  const UNK = (id: string) => `(SELECT ${UNIT_KEY("u")} FROM reading_unit u WHERE u.id = ${id})`;
+  const SGK = (id: string) => `(SELECT m.uid || '|' || ${SEG_KEY} FROM segment s JOIN media m ON m.id = s.media_id WHERE s.id = ${id})`;
+  const UID = (table: string, id: string) => `(SELECT uid FROM ${table} WHERE id = ${id})`;
+  const MU = (id: string) => UID("media", id);
+  /** Any subject (subject, subject_id) → a stable reference. */
+  const SUBJ = (kind: string, id: string) => `CASE ${kind}
+          WHEN 'media' THEN ${MU(id)} WHEN 'character' THEN ${UID("character", id)} WHEN 'franchise' THEN ${UID("franchise", id)}
+          WHEN 'run' THEN ${UID("run", id)} WHEN 'segment' THEN ${SGK(id)} WHEN 'episode' THEN ${EPK(id)} WHEN 'unit' THEN ${UNK(id)}
+          WHEN 'arc' THEN (SELECT m.uid || '|' || a.name || '|' || a.first_ep FROM arc a JOIN media m ON m.id = a.media_id WHERE a.id = ${id})
+          WHEN 'story_part' THEN ${UID("story_part", id)} WHEN 'lore' THEN ${UID("lore_entity", id)} WHEN 'moment' THEN ${UID("moment", id)}
+          WHEN 'game_item' THEN ${UID("game_item", id)} WHEN 'theme_song' THEN ${UID("theme_song", id)} WHEN 'memory' THEN ${UID("memory", id)}
+          WHEN 'wiki' THEN ${UID("wiki_note", id)} WHEN 'plan' THEN ${UID("plan_event", id)} WHEN 'session' THEN ${UID("activity_session", id)}
+          WHEN 'space' THEN ${UID("space", id)} WHEN 'person' THEN (SELECT name FROM person WHERE id = ${id})
+          ELSE 'id:' || ${id} END`;
+  const S4: [string, string, string, ((r: Row) => string), boolean][] = [
+    ["story_part", "storyParts", `SELECT x.uid AS part, ${M("x")} AS uid, ${UID("franchise", "x.franchise_id")} AS franchise, ${UID("story_part", "x.parent_id")} AS parent, kind, name, position, canon, continuity, source, certainty, note, created_at FROM story_part x`, (r) => String(r.part), true],
+    ["story_part_range", "storyPartRanges", `SELECT ${UID("story_part", "x.part_id")} AS part, (SELECT ${M("p")} FROM story_part p WHERE p.id = x.part_id) AS uid, ${EPK("x.from_episode_id")} AS from_ep, ${EPK("x.to_episode_id")} AS to_ep, ${UNK("x.from_unit_id")} AS from_unit, ${UNK("x.to_unit_id")} AS to_unit, position FROM story_part_range x`, (r) => `${r.part}|${r.position}|${r.from_ep ?? r.from_unit}`, true],
+    ["viewing_order", "viewingOrders", `SELECT x.uid AS vorder, ${M("x")} AS uid, ${UID("franchise", "x.franchise_id")} AS franchise, name, kind, source, certainty, note, created_at FROM viewing_order x`, (r) => String(r.vorder), true],
+    ["viewing_order_item", "viewingOrderItems", `SELECT ${UID("viewing_order", "x.order_id")} AS vorder, position, ${M("x")} AS uid, ${SGK("x.segment_id")} AS seg, ${EPK("x.episode_id")} AS ep, ${UID("story_part", "x.part_id")} AS part, ${UNK("x.unit_id")} AS unit, note FROM viewing_order_item x`, (r) => `${r.vorder}|${r.position}`, true],
+    ["episode_meta", "episodeClassifications", `SELECT ${EPK("x.episode_id")} AS ep, canon, source, source_name, certainty, broadcast_on FROM episode_meta x`, (r) => String(r.ep), false],
+    ["episode_review", "episodeReviews", `SELECT ${EPK("x.episode_id")} AS ep, body, note, spoiler, created_at FROM episode_review x`, (r) => String(r.ep), false],
+    ["episode_rewatch", "episodeRewatches", `SELECT x.uid AS rewatch, ${EPK("x.episode_id")} AS ep, watched_on, rating, note, created_at FROM episode_rewatch x`, (r) => String(r.rewatch), false],
+    ["adaptation_map", "adaptationMappings", `SELECT x.uid AS mapping, ${M("x")} AS uid, ${EPK("x.episode_id")} AS ep, ${UID("story_part", "x.part_id")} AS part, ${MU("x.source_media_id")} AS source_uid, ${UNK("x.from_unit_id")} AS from_unit, ${UNK("x.to_unit_id")} AS to_unit, from_label, to_label, precision, source, anime_original, note, created_at FROM adaptation_map x`, (r) => String(r.mapping), true],
+    ["credit", "credits", `SELECT ${M("x")} AS uid, ${UID("character", "x.character_id")} AS character, person, role, language, source, position, favorite FROM credit x`, (r) => `${r.uid}|${r.role}|${r.person}|${r.character ?? ""}|${r.language ?? ""}|${r.position}`, true],
+    ["theme_song", "themeSongs", `SELECT x.uid AS theme, ${M("x")} AS uid, ${SGK("x.segment_id")} AS seg, kind, number, title, artist, episodes, rating, favorite, note, source, created_at FROM theme_song x`, (r) => String(r.theme), true],
+    ["media_pref", "languagePreferences", `SELECT ${M("x")} AS uid, audio, languages, note FROM media_pref x`, (r) => String(r.uid), true],
+    ["character_relation", "characterRelations", `SELECT ${UID("character", "x.character_id")} AS character, ${UID("character", "x.other_id")} AS other, relation, ${MU("x.media_id")} AS uid, ${EPK("x.reveal_episode_id")} AS reveal_ep, ${UNK("x.reveal_unit_id")} AS reveal_unit, note, created_at FROM character_relation x`, (r) => `${r.character}|${r.other}|${r.relation}|${r.created_at}`, false],
+    ["lore_entity", "loreEntities", `SELECT x.uid AS lore, ${UID("franchise", "x.franchise_id")} AS franchise, kind, name, aliases, description, image_url, ${MU("x.reveal_media_id")} AS reveal_uid, ${EPK("x.reveal_episode_id")} AS reveal_ep, ${UNK("x.reveal_unit_id")} AS reveal_unit, note, created_at FROM lore_entity x`, (r) => String(r.lore), false],
+    ["lore_link", "loreLinks", `SELECT ${UID("lore_entity", "x.entity_id")} AS lore, subject, ${SUBJ("x.subject", "x.subject_id")} AS ref, relation, ${EPK("x.reveal_episode_id")} AS reveal_ep, ${UNK("x.reveal_unit_id")} AS reveal_unit, note, created_at FROM lore_link x`, (r) => `${r.lore}|${r.subject}|${r.ref}|${r.relation}`, false],
+    ["subject_rating", "subjectRatings", `SELECT subject, ${SUBJ("x.subject", "x.subject_id")} AS ref, rating, review, favorite, created_at FROM subject_rating x`, (r) => `${r.subject}|${r.ref}`, false],
+    ["subject_score", "subjectScores", `SELECT subject, ${SUBJ("x.subject", "x.subject_id")} AS ref, criterion, score, note FROM subject_score x`, (r) => `${r.subject}|${r.ref}|${r.criterion}`, false],
+    ["rating_template", "ratingTemplates", `SELECT uid AS template, name, subject, kinds, criteria, is_default, created_at FROM rating_template`, (r) => String(r.template), false],
+    ["rating_history", "ratingHistory", `SELECT subject, ${SUBJ("x.subject", "x.subject_id")} AS ref, criterion, score, context, recorded_at, note FROM rating_history x`, (r) => `${r.subject}|${r.ref}|${r.criterion ?? ""}|${r.recorded_at}`, false],
+    ["game_item", "gameItems", `SELECT x.uid AS item, ${M("x")} AS uid, ${UID("run", "x.run_id")} AS run, ${UID("game_item", "x.parent_id")} AS parent, kind, title, position, optional, state, done_at, spoiler, note, source, created_at FROM game_item x`, (r) => String(r.item), true],
+    ["run_detail", "playthroughDetails", `SELECT ${UID("run", "x.run_id")} AS run, (SELECT ${M("r")} FROM run r WHERE r.id = x.run_id) AS uid, difficulty, mode, main_status, optional_percent, achievements_done, achievements_total, ending, platform, mods FROM run_detail x`, (r) => String(r.run), true],
+    ["moment", "moments", `SELECT x.uid AS moment, ${M("x")} AS uid, ${SGK("x.segment_id")} AS seg, ${EPK("x.episode_id")} AS ep, ${UNK("x.unit_id")} AS unit, ${UID("story_part", "x.part_id")} AS part, ${UID("game_item", "x.game_item_id")} AS item, position_label, timestamp_sec, kind, title, description, quote, rating, favorite, spoiler, tags, link_url, note, created_at FROM moment x`, (r) => String(r.moment), true],
+    ["moment_character", "momentCharacters", `SELECT ${UID("moment", "x.moment_id")} AS moment, ${UID("character", "x.character_id")} AS character FROM moment_character x`, (r) => `${r.moment}|${r.character}`, false],
+    ["moment_list", "momentCollections", `SELECT uid AS list, name, note, created_at FROM moment_list`, (r) => String(r.list), false],
+    ["moment_list_item", "momentCollectionItems", `SELECT ${UID("moment_list", "x.list_id")} AS list, ${UID("moment", "x.moment_id")} AS moment, position FROM moment_list_item x`, (r) => `${r.list}|${r.moment}`, false],
+    ["memory", "memories", `SELECT uid AS memory, title, body, kind, date_precision, on_day, to_day, place, favorite, share_ash, created_at FROM memory`, (r) => String(r.memory), false],
+    ["memory_link", "memoryLinks", `SELECT ${UID("memory", "x.memory_id")} AS memory, subject, ${SUBJ("x.subject", "x.subject_id")} AS ref FROM memory_link x`, (r) => `${r.memory}|${r.subject}|${r.ref}`, false],
+    ["wiki_note", "wikiNotes", `SELECT uid AS note, slug, title, body, kind, verification, subject, CASE WHEN x.subject IS NULL THEN NULL ELSE ${SUBJ("x.subject", "x.subject_id")} END AS ref, ${MU("x.reveal_media_id")} AS reveal_uid, ${EPK("x.reveal_episode_id")} AS reveal_ep, ${UNK("x.reveal_unit_id")} AS reveal_unit, tags, business_relevant, created_at FROM wiki_note x`, (r) => String(r.note), false],
+    ["wiki_link", "wikiLinks", `SELECT ${UID("wiki_note", "x.note_id")} AS note, subject, ${SUBJ("x.subject", "x.subject_id")} AS ref FROM wiki_link x`, (r) => `${r.note}|${r.subject}|${r.ref}`, false],
+    ["wiki_revision", "wikiRevisions", `SELECT ${UID("wiki_note", "x.note_id")} AS note, title, body, saved_at FROM wiki_revision x`, (r) => `${r.note}|${r.saved_at}`, false],
+    ["hall_of_fame", "hallOfFame", `SELECT uid AS entry, category, subject, ${SUBJ("x.subject", "x.subject_id")} AS ref, position, note, inducted_on, created_at FROM hall_of_fame x`, (r) => String(r.entry), false],
+    ["award_ceremony", "awardCeremonies", `SELECT uid AS ceremony, name, year, from_day, to_day, status, note, finalized_at, created_at FROM award_ceremony`, (r) => String(r.ceremony), false],
+    ["award_category", "awardCategories", `SELECT ${UID("award_ceremony", "x.ceremony_id")} AS ceremony, name, subject, kinds, position, note FROM award_category x`, (r) => `${r.ceremony}|${r.name}|${r.position}`, false],
+    ["award_nominee", "awardNominees", `SELECT (SELECT w.uid || '|' || c.name || '|' || c.position FROM award_category c JOIN award_ceremony w ON w.id = c.ceremony_id WHERE c.id = x.category_id) AS category, subject, ${SUBJ("x.subject", "x.subject_id")} AS ref, status, position, note, created_at FROM award_nominee x`, (r) => `${r.category}|${r.subject}|${r.ref}`, false],
+    ["review_dismissal", "metadataReviewDismissals", `SELECT key, dismissed_at FROM review_dismissal`, (r) => String(r.key), false],
+    ["import_batch", "importBatches", `SELECT uid AS batch, source, label, status, summary, created_at, applied_at, rolled_back_at FROM import_batch`, (r) => String(r.batch), false],
+    ["passkey", "passkeys", `SELECT credential_id, public_key, name, created_at, revoked_at FROM passkey`, (r) => String(r.credential_id), false],
+    ["push_subscription", "pushSubscriptions", `SELECT endpoint, label, created_at, revoked_at FROM push_subscription`, (r) => String(r.endpoint), false],
+    ["bridge_connection", "connectedApps", `SELECT uid AS connection, app, label, base_url, status, protocol_version, created_at, revoked_at FROM bridge_connection`, (r) => String(r.connection), false],
+    ["bridge_scope", "connectedAppScopes", `SELECT ${UID("bridge_connection", "x.connection_id")} AS connection, scope, direction, granted_at, revoked_at FROM bridge_scope x`, (r) => `${r.connection}|${r.scope}|${r.direction}`, false],
+    ["bridge_event", "syncHistory", `SELECT event_id, ${UID("bridge_connection", "x.connection_id")} AS connection, direction, type, resource, resource_id, origin_app, lineage, payload_hash, created_at FROM bridge_event x`, (r) => String(r.event_id), false],
+    ["bridge_record", "importedAppRecords", `SELECT origin_app, origin_id, kind, data, version, received_at, deleted_at FROM bridge_record`, (r) => `${r.origin_app}|${r.origin_id}|${r.kind}`, false],
+  ];
+  for (const [table, name, sql, key, perTitle] of S4) if (has(table)) domain(name, q(db, sql), key, perTitle ? (r) => (r.uid ? String(r.uid) : null) : undefined);
+  // Arena matches and board entries on subjects added in Sprint 04 (the older domains don't describe them).
+  if (has("story_part")) {
+    domain("arenaMatchesS4", q(db, `SELECT uid AS match, subject, scope, result, created_at, undone_at, ${SUBJ("x.subject", "x.left_id")} AS left_ref, ${SUBJ("x.subject", "x.right_id")} AS right_ref FROM arena_match x WHERE subject IN ('story_part','moment','game_item','lore')`), (r) => String(r.match));
+    domain("boardEntriesS4", q(db, `SELECT b.name AS board, b.created_at AS board_created, x.entity, x.tier, x.position, x.added_at, ${SUBJ("x.entity", "x.entity_id")} AS ref FROM board_entry x JOIN ranking_board b ON b.id = x.board_id WHERE x.entity IN ('story_part','moment','game_item','lore')`), (r) => `${r.board}|${r.board_created}|${r.entity}|${r.ref}`);
+  }
+  // Sprint 04 columns on older tables: only rows that use them, so an older library compares equal.
+  const hasCol = (t: string, c: string) => has(t) && q(db, `PRAGMA table_info(${t})`).some((x) => x.name === c);
+  if (hasCol("character", "aliases"))
+    domain("characterVersions", q(db, `SELECT uid AS character, aliases, version_label, ${UID("character", "x.version_of")} AS version_of, ${UID("franchise", "x.franchise_id")} AS franchise FROM character x WHERE aliases <> '[]' OR version_label IS NOT NULL OR version_of IS NOT NULL OR franchise_id IS NOT NULL`), (r) => String(r.character));
+  if (hasCol("character_role", "first_certainty"))
+    domain("characterFirstAppearances", q(db, `SELECT ${UID("character", "x.character_id")} AS character, ${M("x")} AS uid, ${SGK("x.first_segment_id")} AS seg, ${EPK("x.first_episode_id")} AS ep, ${UNK("x.first_unit_id")} AS unit, first_certainty, continuity FROM character_role x WHERE first_segment_id IS NOT NULL OR first_episode_id IS NOT NULL OR first_unit_id IS NOT NULL OR first_certainty <> 'unknown' OR continuity <> 'main'`), (r) => `${r.character}|${r.uid}`, (r) => String(r.uid));
+  if (hasCol("rating_criterion", "description"))
+    domain("criterionDescriptions", q(db, `SELECT key, description FROM rating_criterion WHERE description <> ''`), (r) => String(r.key));
+  if (hasCol("media_detail", "subtype"))
+    domain("titleSubtypes", q(db, `SELECT ${M("d")} AS uid, subtype, track_template FROM media_detail d WHERE subtype IS NOT NULL OR track_template IS NOT NULL`), (r) => String(r.uid), (r) => String(r.uid));
+  if (hasCol("media_access", "wishlist"))
+    domain("collectionOwnership", q(db, `SELECT uid AS access_uid, ${M("a")} AS uid, condition, price_cents, currency, acquired_on, wishlist, collector, shelf FROM media_access a WHERE condition IS NOT NULL OR price_cents IS NOT NULL OR currency IS NOT NULL OR acquired_on IS NOT NULL OR wishlist <> 0 OR collector <> 0 OR shelf IS NOT NULL`), (r) => String(r.access_uid), (r) => String(r.uid));
+  if (hasCol("goal", "kind"))
+    domain("challenges", q(db, `SELECT metric, period, period_key, title, kind, ref, starts_on, ends_on, completed_at, archived_at, note, created_at FROM goal WHERE title IS NOT NULL OR kind <> 'metric' OR ref IS NOT NULL OR starts_on IS NOT NULL OR ends_on IS NOT NULL OR completed_at IS NOT NULL OR archived_at IS NOT NULL OR note <> ''`), (r) => `${r.metric}|${r.period}|${r.period_key}|${r.created_at}`);
+  if (hasCol("import_record", "batch_id"))
+    domain("importRecordBatches", q(db, `SELECT source, external_id, ${UID("import_batch", "i.batch_id")} AS batch, fields FROM import_record i WHERE batch_id IS NOT NULL OR fields IS NOT NULL`), (r) => `${r.source}|${r.external_id}`);
+
   // New columns on old tables: only rows that use them, so an older library compares equal.
   if (has("list") && q(db, `PRAGMA table_info(list)`).some((c) => c.name === "kind"))
     domain("collectionDetails", q(db, `SELECT name, created_at, kind, rules, cover_url, favorite, note FROM list WHERE kind <> 'manual' OR rules IS NOT NULL OR cover_url IS NOT NULL OR favorite <> 0 OR note <> ''`), (r) => `${r.name}|${r.created_at}`);
