@@ -12,7 +12,7 @@ Each item below is marked with one of three labels:
 | TypeScript (`tsc --noEmit`) | 0 errors | `verification/tsc.txt` |
 | Unit and integration (vitest) | **1,009 / 1,009 passed**, 103 files (Sprint 04 report: 713) | `verification/vitest-full.txt` |
 | Bridge contract tests (s4-bridge, s5-bridge, s5-bridge-net) | 62 / 62 passed | `verification/bridge-contract-tests.txt` |
-| End to end (Playwright Chromium, production build) | **88 passed, 0 failed, 1 skipped** (89 total), plus 1 new Workflow C test run separately: passed | `verification/e2e-results.txt` |
+| End to end (Playwright Chromium, production build) | **89 passed, 0 failed, 1 skipped** (90 total, final run on the final code, including the new Workflow C test) | `verification/e2e-results.txt` |
 | Production build (`next build`) | exit 0 | — |
 | `npm audit` | 0 vulnerabilities | `verification/npm-audit.txt` |
 | Migration rehearsals (10 kinds) | all passed | `verification/migration-*.txt`, `MIGRATION_REPORT.md` |

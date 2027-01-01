@@ -129,7 +129,7 @@ The full inventory is in `FEATURES.md`; the honest gaps are in `LIMITATIONS.md`.
 |---|---|
 | TypeScript | 0 errors |
 | Unit and integration (vitest) | **1,009 passed**, 0 failed (Sprint 04: 713) |
-| End to end (Playwright Chromium, production build) | **89 passed, 0 failed, 1 skipped** (no WebKit) across the full suite plus the new Workflow C file. All of workflows **A–K** are covered (`TESTING_REPORT.md`). |
+| End to end (Playwright Chromium, production build) | **89 passed, 0 failed, 1 skipped** (no WebKit), 90 tests in the final run on the final code. All of workflows **A–K** are covered (`TESTING_REPORT.md`). |
 | Bridge contract tests | 62 / 62 |
 | Production build | succeeds |
 | `npm audit` | 0 vulnerabilities; no new runtime dependencies |

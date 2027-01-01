@@ -77,20 +77,18 @@ ok 76 - A1. capture offline â†’ interrupted sync (server applied, reply lost) â†
 ok 77 - A2. two devices mark the same episode offline: one saves, the other shows a conflict that stays until resolved; one record
 ok 78 - A3. session expires while changes are queued: the queue is kept, you sign in again, and it syncs
 ok 79 - A4. sign-out with an unsynced change: warned, export offered, then this device's queue and caches are cleared
-ok 80 - empty library: insufficient-data states everywhere
-ok 81 - seed a fictional library with a clear taste
-ok 82 - DNA dashboard shows enjoyment, frequency, completion and evidence; corrections are undoable
-ok 83 - recommendations: all ten modes answer, For You explains, feedback hides and undo restores
-ok 84 - arena: tap to vote on mobile, keyboard on desktop, undo, apply via preview + confirm, undo the apply
-ok 85 - home is a compact command centre with honest empty states
-ok 86 - insights charts are keyboard-reachable and have a table view
-ok 87 - wrapped shows only real records and links back to them
-ok 88 - week slots: schedule, refuse a duplicate without force, never touch history
-ok 89 - phone and tablet layouts don't scroll sideways
-# tests 89
-# pass 88
+ok 80 - C. anime franchise: explore, record progress, discover a spoiler-safe character, rate it, add a moment and a journal entry
+ok 81 - empty library: insufficient-data states everywhere
+ok 82 - seed a fictional library with a clear taste
+ok 83 - DNA dashboard shows enjoyment, frequency, completion and evidence; corrections are undoable
+ok 84 - recommendations: all ten modes answer, For You explains, feedback hides and undo restores
+ok 85 - arena: tap to vote on mobile, keyboard on desktop, undo, apply via preview + confirm, undo the apply
+ok 86 - home is a compact command centre with honest empty states
+ok 87 - insights charts are keyboard-reachable and have a table view
+ok 88 - wrapped shows only real records and links back to them
+ok 89 - week slots: schedule, refuse a duplicate without force, never touch history
+ok 90 - phone and tablet layouts don't scroll sideways
+# tests 90
+# pass 89
 # fail 0
 # skipped 1
-
-# Added after the full run (new file, run on its own against the same build):
-ok 1 - e2e/s5-workflows.test.mjs: C. anime franchise: explore, record progress, discover a spoiler-safe character, rate it, add a moment and a journal entry
