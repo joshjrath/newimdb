@@ -82,7 +82,7 @@ export function EpisodesSection({ mediaId, type, title, version: v0, initial, in
   };
 
   return (
-    <section className="panel" aria-labelledby="eps-h">
+    <section className="panel" id="episodes" aria-labelledby="eps-h">
       <div className="episodes-head">
         <h2 id="eps-h">Episodes</h2>
         {type !== "movie" && (

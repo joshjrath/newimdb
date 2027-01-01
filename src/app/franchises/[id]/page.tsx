@@ -7,6 +7,8 @@ import { FranchiseDetail } from "@/components/eco/social/FranchiseDetail";
 import { UniverseExplorer } from "@/components/s4/anime/UniverseExplorer";
 import { universeView } from "@/lib/s4/anime/universe";
 import { SubjectNotes } from "@/components/s4/memory/SubjectNotes";
+import { UniversePersonal } from "@/components/s5/ux/UniversePersonal";
+import { franchisePersonal, franchiseInsightsSlot } from "@/lib/s5/ux/universe";
 
 export const metadata = { title: "Franchise" };
 export const dynamic = "force-dynamic";
@@ -31,10 +33,12 @@ export default async function FranchisePage({ params }: { params: Promise<{ id: 
       } else if (!r.hidden && !related.has(r.other.id)) related.set(r.other.id, { ...r.other, via: m.title, relation: r.relation });
     }
   }
+  const v = universeView(f.id);
   return (
-    <Shell active="lists">
+    <Shell active="franchises">
       <FranchiseDetail initial={f} connections={[...connections.values()]} related={[...related.values()].slice(0, 24)} />
-      <UniverseExplorer v={universeView(f.id)} />
+      <UniversePersonal p={franchisePersonal(f.id)} completion={v.completion} insights={franchiseInsightsSlot(f.id)} franchiseId={f.id} />
+      <UniverseExplorer v={v} />
       <SubjectNotes subject="franchise" id={f.id} name={f.name} />
     </Shell>
   );

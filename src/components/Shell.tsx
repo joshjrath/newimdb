@@ -34,7 +34,7 @@ function deptOf(active?: string): DeptKey {
     case "movies": case "tv": case "anime": case "games": case "books": case "manga": case "comics": case "all": case "anime-hq": return "library";
     case "recommended": case "discover": return "discover";
     case "calendar": case "queue": case "challenges": return "calendar";
-    case "lists": case "collection": case "together": return "collections";
+    case "lists": case "collection": case "together": case "franchises": case "universe": return "collections";
     case "rankings": case "arena": case "characters": case "lore": case "lab": case "compare": case "hall": case "awards": case "drafts": case "tournaments": case "matchups": return "rankings";
     case "stats": case "dna": case "wrapped": case "insights": return "insights";
     case "history": case "journal": case "diary": case "moments": case "memories": case "wiki": return "history";

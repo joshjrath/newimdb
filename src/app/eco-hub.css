@@ -92,7 +92,7 @@
 .rel-list { display: grid; gap: 4px; }
 .rel-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 6px 0; min-height: var(--tap); border-bottom: 1px solid var(--glass-line); }
 .rel-list li.is-hidden { opacity: .55; }
-.rel-kind { font-size: var(--t-xs); font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--ink3); min-width: 96px; }
+.rel-list .rel-kind { position: static; padding: 0; background: none; box-shadow: none; border-radius: 0; font-size: var(--t-xs); font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--ink3); min-width: 96px; }
 .rel-add { display: flex; flex-wrap: wrap; gap: 8px; }
 .rel-add .grow { flex: 1 1 220px; }
 .combo { position: relative; display: block; }

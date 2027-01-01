@@ -1,4 +1,6 @@
 import { Fragment } from "react";
+import { NextUp, type NextUpTarget } from "@/components/s5/ux/NextUp";
+import { captureTitle } from "@/lib/s4/track/capture";
 import { AskBox } from "@/components/intel/assistant/AskBox";
 import { TitleExtensions } from "@/components/s4/TitleExtensions";
 import { redactSegmentsCounted } from "@/lib/spoiler/titlePanels";
@@ -65,6 +67,17 @@ export default async function DetailPage({ params, searchParams }: { params: Par
   const episodesRedacted = m.type === "tv" || m.type === "anime" ? redactSegmentsCounted(m.id, m.segments) : { segments: m.segments, hidden: 0 };
   const cat = TYPE_TO_CATEGORY[m.type];
   const about = aboutRows(m);
+  // One tap from the title page: the next episode/chapter (in progress or planned titles only).
+  let nextUp: NextUpTarget | null = null;
+  if (r.status !== "completed" && r.status !== "dropped" && m.type !== "movie" && m.type !== "game") {
+    try {
+      const n = captureTitle(m.id).next;
+      if (n?.action === "capture.nextEpisode" && n.args.episodeId) nextUp = { kind: "episode", mediaId: m.id, episodeId: Number(n.args.episodeId), label: n.label };
+      else if (n?.action === "capture.nextUnit" && n.args.unitId) nextUp = { kind: "unit", mediaId: m.id, unitId: Number(n.args.unitId), label: n.label };
+    } catch {
+      nextUp = null;
+    }
+  }
 
   const body = r.body.trim() ? (
     <div className="review-body">
@@ -100,6 +113,7 @@ export default async function DetailPage({ params, searchParams }: { params: Par
                 {r.featured && <span>Featured</span>}
               </div>
               {r.ratingLabel && <span className="label-text">{r.ratingLabel}</span>}
+              {nextUp && <NextUp target={nextUp} title={m.title} />}
               <AskBox context={{ kind: "title", mediaId: m.id }} compact />
               {m.imdb && (
                 <a className="imdb-badge big" href={m.imdbId ? `https://www.imdb.com/title/${m.imdbId}/` : undefined} target="_blank" rel="noopener noreferrer" title={m.imdb.votes ? `${m.imdb.votes.toLocaleString("en-GB")} votes on IMDb` : "IMDb rating"}>

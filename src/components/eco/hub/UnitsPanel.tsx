@@ -63,7 +63,7 @@ export function UnitsPanel({ mediaId, type, units, progress, nextId }: { mediaId
   const single = sel.size === 1 ? byId.get([...sel][0]) : undefined;
 
   return (
-    <section className="panel eco-panel" aria-labelledby={`units-h-${mediaId}`}>
+    <section className="panel eco-panel" id="chapters" aria-labelledby={`units-h-${mediaId}`}>
       <header className="eco-head">
         <h2 id={`units-h-${mediaId}`}>{type === "comic" ? "Issues" : type === "book" ? "Parts" : "Chapters"}</h2>
         <div className="unit-progress">

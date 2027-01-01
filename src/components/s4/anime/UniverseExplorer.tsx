@@ -4,6 +4,7 @@ import { UNIVERSE_RELATION_LABEL } from "@/lib/s4/anime/universe";
 import { UniverseGraph } from "./UniverseGraph";
 import { UniverseRelate } from "./UniverseRelate";
 import { DATE_LABEL_TEXT } from "@/lib/s4/anime/hq";
+import { OpenOnWide } from "@/components/s5/ux/OpenOnWide";
 
 /**
  * The Franchise Universe Explorer (server component) shown under a franchise's titles.
@@ -22,11 +23,14 @@ export function UniverseExplorer({ v }: { v: UniverseView }) {
           <span className="an-dim">{v.graph.nodes.length} titles · {v.graph.edges.length} connections{v.graph.hiddenNodes ? ` · ${v.graph.hiddenNodes} more not drawn` : ""}</span>
         </div>
         {v.graph.nodes.length > 1 ? (
-          <UniverseGraph nodes={v.graph.nodes} edges={v.graph.edges} width={v.graph.width} height={v.graph.height} />
+          <OpenOnWide className="an-details ux-uv-mapwrap" wide narrow={false}>
+            <summary>Map view<span className="an-dim"> · best on larger screens</span></summary>
+            <UniverseGraph nodes={v.graph.nodes} edges={v.graph.edges} width={v.graph.width} height={v.graph.height} />
+          </OpenOnWide>
         ) : (
           <p className="hint">Add titles and connect them (sequel, spin-off, adaptation, alternate timeline…) to draw the map.</p>
         )}
-        <details className="an-details" open={v.graph.edges.length > 0 && v.graph.edges.length <= 12}>
+        <OpenOnWide className="an-details" wide={v.graph.edges.length > 0 && v.graph.edges.length <= 12} narrow>
           <summary>Connections as a list</summary>
           {v.graph.edges.length ? (
             <ul className="an-list" role="list">
@@ -35,7 +39,7 @@ export function UniverseExplorer({ v }: { v: UniverseView }) {
               ))}
             </ul>
           ) : <p className="hint">No connections recorded.</p>}
-        </details>
+        </OpenOnWide>
         <UniverseRelate franchiseId={v.franchise.id} members={members.map((m) => ({ id: m.mediaId, title: m.title }))} relations={Object.entries(UNIVERSE_RELATION_LABEL).map(([k, label]) => ({ k, label }))} />
       </section>
 
