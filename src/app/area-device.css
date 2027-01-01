@@ -1,1 +1,121 @@
-/* Sprint 04 — device area styles (owned by that area). */
+/* Sprint 04 — device area styles (owned by that area): PWA, offline, passkeys, push, and the
+   iPhone/iPad mobile review. Mobile fixes are scoped by media query so desktop is unchanged. */
+
+/* ---------- viewport height: iOS Safari's 100vh includes the collapsing toolbars ---------- */
+@supports (height: 100dvh) {
+  body, .shell, .login { min-height: 100dvh; }
+  .rail { height: 100dvh; }
+  dialog.share-modal, .share-studio { max-height: calc(100dvh - 16px); }
+  dialog.want-sheet { max-height: calc(100dvh - 20px); }
+  .as-sheet { max-height: calc(100dvh - 40px); }
+  .sg { max-height: min(640px, calc(100dvh - 40px)); }
+  @media (min-width: 960px) { .share-studio { height: min(860px, calc(100dvh - 16px)); } }
+}
+@media (max-width: 860px) {
+  .rail { height: auto; }
+}
+
+/* ---------- touch devices ---------- */
+@media (pointer: coarse) {
+  /* iOS zooms into any focused field under 16px; keep fields at 16px on touch screens. */
+  .input, .select, .textarea, input[type="text"], input[type="search"], input[type="password"], input[type="email"], input[type="number"], input[type="date"], input[type="time"], select, textarea { font-size: max(16px, 1em); }
+  .select.small, .input.small { font-size: 16px; }
+  /* Comfortable touch targets for small buttons and chips. */
+  .btn.small, .chip, .seg button, .seg a { min-height: 40px; }
+  .btn { touch-action: manipulation; }
+  a, button { -webkit-tap-highlight-color: transparent; }
+  /* Long-press on artwork shouldn't pop the iOS image callout when the card has its own actions. */
+  .poster img, .card img { -webkit-touch-callout: none; }
+}
+
+/* ---------- phones: bottom bar, sheets and sticky bars clear the home indicator ---------- */
+@media (max-width: 860px) {
+  body { overscroll-behavior-y: none; }
+  main { padding-left: max(12px, env(safe-area-inset-left)); padding-right: max(12px, env(safe-area-inset-right)); }
+  .tabbar { padding-left: max(6px, env(safe-area-inset-left)); padding-right: max(6px, env(safe-area-inset-right)); }
+  .page-head { flex-wrap: wrap; gap: 10px; }
+  .page-head h1 { overflow-wrap: anywhere; }
+  pre, code { overflow-wrap: anywhere; }
+  img, video, svg { max-width: 100%; }
+}
+/* When the on-screen keyboard is up (VirtualKeyboard API where supported; harmless elsewhere). */
+@media (max-width: 860px) {
+  .tabbar { bottom: env(keyboard-inset-height, 0px); }
+}
+
+/* ---------- iPad and wide tablets: use the width ---------- */
+@media (min-width: 861px) and (max-width: 1180px) and (pointer: coarse) {
+  .shell { grid-template-columns: 220px minmax(0, 1fr); }
+  .rail { padding: 20px 12px; }
+}
+@media (min-width: 1024px) and (pointer: coarse) {
+  .dv-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+  .dv-grid > .dv-install, .dv-grid > .dv-sync { grid-column: 1 / -1; }
+}
+@media (min-width: 1100px) {
+  .dv-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+  .dv-grid > .dv-install, .dv-grid > .dv-sync { grid-column: 1 / -1; }
+}
+
+/* ---------- device runtime: update banner and sync chip ---------- */
+.dv-update {
+  position: fixed; z-index: 120; left: 50%; transform: translateX(-50%);
+  top: calc(10px + env(safe-area-inset-top, 0px));
+  display: flex; align-items: center; gap: 10px; padding: 8px 10px 8px 16px; border-radius: var(--r-pill);
+  background: rgba(22, 22, 26, .94); border: 1px solid var(--glass-line); box-shadow: 0 16px 40px -12px rgba(0, 0, 0, .7);
+  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); font-size: var(--t-sm);
+  transition: opacity 200ms var(--ease-out, ease), transform 200ms var(--ease-out, ease);
+}
+@starting-style { .dv-update { opacity: 0; transform: translate(-50%, -8px); } }
+.dv-chip {
+  position: fixed; z-index: 85; right: max(14px, env(safe-area-inset-right, 0px)); bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+  display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 14px; border-radius: var(--r-pill);
+  background: rgba(22, 22, 26, .92); border: 1px solid var(--glass-line); color: var(--ink2); font-size: var(--t-xs); font-weight: 600; text-decoration: none;
+  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+}
+.dv-chip .dv-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--info); }
+.dv-chip.off .dv-dot { background: var(--warn); }
+.dv-chip.auth .dv-dot { background: var(--late); }
+@media (max-width: 860px) { .dv-chip { bottom: calc(84px + env(safe-area-inset-bottom, 0px)); } }
+@media (prefers-reduced-motion: reduce) { .dv-update { transition: opacity 200ms ease; } }
+
+/* ---------- panels ---------- */
+.dv-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.dv-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
+.dv-msg { padding: 10px 12px; border-radius: var(--r-s); background: var(--glass); border: 1px solid var(--glass-line); font-size: var(--t-sm); }
+.dv-msg.ok { border-color: color-mix(in srgb, var(--ok) 40%, transparent); }
+.dv-msg.err { border-color: color-mix(in srgb, var(--late) 45%, transparent); }
+.dv-ops, .dv-keys, .dv-pick, .dv-titles, .dv-facts { list-style: none; padding: 0; margin: 10px 0 0; display: grid; gap: 8px; }
+.dv-op, .dv-keys > li { padding: 10px 12px; border-radius: var(--r-s); background: var(--glass); border: 1px solid var(--glass-line); display: grid; gap: 4px; }
+.dv-keys > li { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.dv-keys > li > .dv-reauth { grid-column: 1 / -1; }
+.dv-keys > li.revoked { opacity: .6; }
+.dv-op.s-conflict { border-color: color-mix(in srgb, var(--warn) 55%, transparent); }
+.dv-state { margin-left: 8px; }
+.dv-state.s-conflict { color: var(--warn); }
+.dv-state.s-synced { color: var(--ok); }
+.dv-state.s-rejected { color: var(--late); }
+.dv-reauth { display: grid; gap: 8px; margin-top: 8px; max-width: 420px; }
+.dv-check { display: flex; align-items: center; gap: 10px; min-height: var(--tap, 44px); }
+.dv-check input { width: 20px; height: 20px; accent-color: var(--accent); }
+.dv-check .hint { margin-left: auto; }
+.dv-steps { margin: 8px 0; padding-left: 20px; display: grid; gap: 6px; }
+.dv-facts li { line-height: 1.5; }
+.dv-history { margin-top: 10px; font-size: var(--t-sm); }
+.dv-history ul { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 4px; }
+
+/* quick capture list */
+.dv-title { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 12px; padding: 10px; border-radius: var(--r-m); background: var(--glass); border: 1px solid var(--glass-line); }
+.dv-title-main { display: grid; gap: 4px; min-width: 0; }
+.dv-title-main strong { overflow-wrap: anywhere; }
+.dv-art { width: 56px; height: 84px; border-radius: 10px; object-fit: cover; background: var(--card); }
+.dv-art-none { display: grid; place-items: center; font-family: var(--display); font-size: 24px; color: var(--ink3); }
+.dv-more { display: grid; gap: 10px; margin-top: 8px; padding-top: 10px; border-top: 1px solid var(--glass-line); }
+.dv-inline { display: flex; gap: 8px; align-items: center; }
+.dv-inline .input { max-width: 110px; }
+.dv-pk-signin { display: grid; gap: 8px; margin-top: 12px; }
+
+/* offline shell (no app chrome) */
+.dv-offline { max-width: 720px; margin: 0 auto; padding: calc(18px + env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) calc(32px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); display: grid; gap: 16px; }
+.dv-offline-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.dv-offline h1 { font-family: var(--display); font-size: var(--t-2xl); margin: 0; }
