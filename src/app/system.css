@@ -276,6 +276,11 @@ main { padding: 16px 28px 96px 20px; }
   @starting-style { body.nav-open .rail-rest { opacity: 0; transform: translateY(12px); } }
   .menu-scrim { z-index: 60; }
   body.nav-open .rail { z-index: 80; }
+  /* A backdrop-filter on .rail makes it the containing block of the fixed sheet (and the scrim), which
+     put the sheet above the top of the screen. While the menu is open the bar drops its blur, and the
+     sheet carries its own, above the scrim. */
+  body.nav-open .rail { backdrop-filter: none; -webkit-backdrop-filter: none; background: rgba(9, 9, 11, 0.96); }
+  body.nav-open .rail-rest { z-index: 61; backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); }
   .rail .dept { min-height: var(--tap); }
   .dept-sub { grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 4px 0 8px; padding: 0; border: 0; gap: 6px; }
   .rail .dept-sub a { justify-content: center; background: var(--glass); min-height: var(--tap); flex-wrap: wrap; gap: 4px 8px; }
