@@ -141,12 +141,14 @@ export function EpisodesSection({ mediaId, type, title, version: v0, initial, in
           type={type}
           segments={segments}
           version={version}
-          onChange={(segs, v) => {
+          onChange={(segs, v, hidden) => {
             setSegments(segs);
             if (v != null) setVersion(v);
+            if (hidden != null && !revealed) setWithheld(hidden);
             setGridKey((k) => k + 1);
           }}
           onDirty={() => {}}
+          reveal={revealed}
         />
       )}
       {withheld > 0 && (

@@ -78,6 +78,23 @@ export function redactEpisode<E extends { id: number; state: string; title: stri
   return { episode: { ...e, title: null, overview: null }, withheld: Boolean(e.title || e.overview) };
 }
 
+/**
+ * The explicit reveal parameter, `?spoilers=1` (the same one /characters and /lore use): the owner
+ * asked to see withheld data. Nothing else (a header, a body flag) reveals.
+ */
+export function revealRequested(req: Request): boolean {
+  try {
+    return new URL(req.url).searchParams.get("spoilers") === "1";
+  } catch {
+    return false;
+  }
+}
+
+/** Segments for an API response: redacted (with a count) unless the request explicitly asked to reveal. */
+export function segmentsForResponse(mediaId: number, segments: SegmentView[], req: Request, db: DB = getDb()): { segments: SegmentView[]; hidden: number } {
+  return revealRequested(req) ? { segments, hidden: 0 } : redactSegmentsCounted(mediaId, segments, db);
+}
+
 export function redactSegments(mediaId: number, segments: SegmentView[], db: DB = getDb()): SegmentView[] {
   return redactSegmentsCounted(mediaId, segments, db).segments;
 }
