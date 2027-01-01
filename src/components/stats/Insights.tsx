@@ -60,7 +60,7 @@ export function ActivityCalendar({ i }: { i: Insights }) {
   return (
     <section className="panel" aria-labelledby="cal-h">
       <header>
-        <h2 id="cal-h">Your year of watching</h2>
+        <h2 id="cal-h">Your year</h2>
         <span className="hint">{plural(active, "day", "days")} with something watched in the last 12 months</span>
       </header>
       <div className="stat-tiles small">
@@ -208,7 +208,7 @@ export function Habits({ i }: { i: Insights }) {
   return (
     <div className="stats-grid">
       <section className="panel" aria-labelledby="dec-h">
-        <header><h2 id="dec-h">Decades you watch</h2><span className="hint">By release year</span></header>
+        <header><h2 id="dec-h">Decades you return to</h2><span className="hint">By release year</span></header>
         <div className="vbars short" role="list">
           {i.decades.map((d) => (
             <div key={d.decade} className="vbar" role="listitem" tabIndex={0} aria-label={`${d.decade}s: ${d.count}`}>

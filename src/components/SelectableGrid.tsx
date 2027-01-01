@@ -136,9 +136,9 @@ export function SelectableGrid({ children, pageIds, people, genres, lists, statu
           <b>{what} selected</b>
           {people.length > 0 && (
             <div className="select-group">
-              <span className="label">Watched with</span>
+              <span className="label">Shared with</span>
               {people.map((p) => (
-                <button key={p.id} className="chip" disabled={busy} onClick={() => bulk("add_person", { personId: p.id }, `Watched with ${p.name}: ${what}.`)} title={`Add ${p.name} to all ${what}`}>
+                <button key={p.id} className="chip" disabled={busy} onClick={() => bulk("add_person", { personId: p.id }, `Shared with ${p.name}: ${what}.`)} title={`Add ${p.name} to all ${what}`}>
                   + {p.name}
                 </button>
               ))}

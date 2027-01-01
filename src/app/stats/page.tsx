@@ -184,7 +184,7 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
         {/* ── overview ─────────────────────────────────────────── */}
         <section id="overview" className="st-hero" aria-label="Totals">
           <div className="st-hero-main">
-            <span className="st-kicker">Time watched</span>
+            <span className="st-kicker">Screen time · films &amp; shows</span>
             <b className="st-huge">{formatMinutes(totalMinutes)}</b>
             <span className="st-sub">
               ≈ {plural(Math.round(totalMinutes / 1440), "day", "days")} of your life · {formatMinutes(lastYear)} in the last 12 months
@@ -297,7 +297,7 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
         <section id="rhythm" className="st-section">
           <header className="st-head">
             <h2>Your rhythm</h2>
-            <p className="hint">When you watch, and how much.</p>
+            <p className="hint">When you watch, play and read, and how much.</p>
           </header>
           <RhythmExplorer x={xp} />
           <Habits i={insights} />
@@ -363,7 +363,7 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
         {/* ── company ──────────────────────────────────────────── */}
         <section id="company" className="st-section">
           <header className="st-head">
-            <h2>Who you watch with</h2>
+            <h2>Who you share it with</h2>
             <p className="hint">By time spent together, and what you share in Together spaces.</p>
           </header>
           <TogetherExplorer x={xp} />

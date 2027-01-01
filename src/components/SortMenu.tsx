@@ -7,7 +7,7 @@ import { SORT_OPTIONS, naturalDir, sortLabel, type SortDir, type SortKey } from 
 
 const ICON: Record<SortKey, string> = { recent: "🕒", rating: "★", imdb: "IMDb", title: "Aa", year: "📅", added: "＋", progress: "▰", episodes: "#", rewatches: "↻" };
 
-/** Sort picker plus a direction arrow: Recently watched ↔ Oldest watched, and so on. */
+/** Sort picker plus a direction arrow: Latest activity ↔ Earliest activity, and so on. */
 export function SortMenu({ sort, dir, exclude = [] }: { sort: SortKey; dir?: SortDir; exclude?: SortKey[] }) {
   const router = useRouter();
   const pathname = usePathname();

@@ -11,6 +11,10 @@ import { listRecommendations } from "../recommend/job";
 import { currentRun } from "./eco/runs";
 import { nextUnit, unitProgress } from "./eco/units";
 import { runningTimers } from "./eco/sessions";
+import { plansBetween } from "./eco/plans";
+import { listQueue } from "./eco/queue";
+import { GOAL_LABEL, listGoals } from "./eco/prefs";
+import { addDays } from "../analytics/time";
 
 /** A card on the homepage: always a real title from your library (or a real pick). */
 export interface HomeCard {
@@ -51,6 +55,17 @@ export interface HomeData {
   /** `hours` = estimated screen hours; `recordedHours` = time you timed or logged. Never added together. */
   year: { year: number; movies: number; episodes: number; rewatches: number; hours: number; recordedHours: number; theater: number; books: number; games: number; chapters: number };
   empty: boolean;
+}
+
+/** The command-centre extras: today's plans, up next, the last 14 days, goals and shared spaces. */
+export interface HomeCommand {
+  today: string;
+  todayPlans: { id: number; title: string; startTime: string | null; durationMin: number | null; kind: string; href: string | null; done: boolean }[];
+  upNext: { mediaId: number; title: string; type: MediaType; href: string; remaining: string | null }[];
+  /** One point per local day, oldest first: how many records (any format). */
+  pulse: { day: string; entries: number }[];
+  goals: { id: number; label: string; current: number; target: number; period: string }[];
+  shared: { id: number; name: string; lastMark: string | null; active: number }[];
 }
 
 const today = () => todayIn(timeZoneOf(getDb()));
@@ -228,4 +243,38 @@ function otherInProgress(db: DB): { playing: HomeCard[]; reading: HomeCard[] } {
     reading.push({ ...base, verb: "read", line, progress });
   }
   return { playing: playing.slice(0, 12), reading: reading.slice(0, 12) };
+}
+
+/**
+ * The parts of Home that answer "what now?": today's plans from your calendar, the top of your
+ * queue, a 14-day pulse from the shared ledger, this period's goals and your Together spaces.
+ * Everything is read from your own records; nothing is suggested or written here.
+ */
+export function homeCommand(db: DB = getDb()): HomeCommand {
+  const tz = timeZoneOf(db);
+  const t = todayIn(tz);
+  const todayPlans = plansBetween(t, t, db).map((p) => ({
+    id: p.id, title: p.title, startTime: p.startTime, durationMin: p.durationMin, kind: p.kind, done: Boolean(p.doneAt),
+    href: p.mediaId && p.mediaType && p.mediaTitle ? mediaHref({ id: p.mediaId, type: p.mediaType as MediaType, title: p.mediaTitle }) : null,
+  }));
+  const upNext = listQueue(null, db)
+    .filter((q) => q.lane === "up_next" || q.lane === "high")
+    .slice(0, 5)
+    .map((q) => ({ mediaId: q.mediaId, title: q.title, type: q.type as MediaType, href: mediaHref({ id: q.mediaId, type: q.type as MediaType, title: q.title }), remaining: q.remaining && q.remaining.amount ? (q.remaining.unit === "percent" ? `${q.remaining.amount}% to go` : `${q.remaining.amount.toLocaleString()} ${q.remaining.unit} left`) : null }));
+  const from = addDays(t, -13);
+  const counts = new Map<string, number>();
+  for (const e of ledger(db, tz)) if (e.day && e.day >= from && e.day <= t) counts.set(e.day, (counts.get(e.day) ?? 0) + 1);
+  const pulse = Array.from({ length: 14 }, (_, i) => { const day = addDays(from, i); return { day, entries: counts.get(day) ?? 0 }; });
+  const goals = listGoals(db)
+    .filter((g) => g.periodKey === (g.period === "year" ? t.slice(0, 4) : t.slice(0, 7)))
+    .map((g) => ({ id: g.id, label: GOAL_LABEL[g.metric] ?? g.metric, current: g.current, target: g.target, period: g.period === "year" ? g.periodKey : "this month" }));
+  const shared = (db
+    .prepare(
+      `SELECT s.id, s.name,
+              (SELECT MAX(at) FROM (SELECT marked_at at FROM shared_episode WHERE space_id = s.id UNION ALL SELECT marked_at FROM shared_unit WHERE space_id = s.id)) lastMark,
+              (SELECT COUNT(*) FROM space_item i WHERE i.space_id = s.id AND i.list = 'active') active
+         FROM space s WHERE s.archived = 0 ORDER BY lastMark IS NULL, lastMark DESC, s.name LIMIT 4`,
+    )
+    .all() as { id: number; name: string; lastMark: string | null; active: number }[]).map((r) => ({ ...r, lastMark: r.lastMark ? r.lastMark.slice(0, 10) : null }));
+  return { today: t, todayPlans, upNext, pulse, goals, shared };
 }
