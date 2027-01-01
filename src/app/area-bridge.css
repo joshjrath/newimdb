@@ -56,7 +56,8 @@
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
 @media (max-width: 560px) {
-  .bx-item-head { flex-direction: column; }
+  .bx-item-head { flex-direction: column; align-items: stretch; }
+  .bx-item-head > div:first-child { flex: 0 0 auto; }
   .bx-decision { width: 100%; }
   .bx-decision select { width: 100%; }
 }

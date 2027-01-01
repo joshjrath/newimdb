@@ -16,7 +16,7 @@ function records(db: DB, kind: string): (Rec & { parsed: Record<string, unknown>
 }
 
 export function leisureWindows(db: DB = getDb()) {
-  return records(db, "leisure_window").filter((r) => !r.fromDisconnected).map((r) => ({ id: r.origin_id, origin: r.origin_app, ...(r.parsed as { weekday?: number | null; date?: string | null; start: string; end: string; tz: string; note?: string }), label: "From Ash HQ (suggestion)" }));
+  return records(db, "leisure_window").filter((r) => !r.fromDisconnected).map((r) => ({ id: r.origin_id, origin: r.origin_app, ...(r.parsed as { weekday?: number | null; date?: string | null; start: string; end: string; tz: string; note?: string }) }));
 }
 export function vacations(db: DB = getDb()) {
   return records(db, "vacation").filter((r) => !r.fromDisconnected).map((r) => ({ id: r.origin_id, origin: r.origin_app, ...(r.parsed as { from: string; to: string; label?: string }) }));

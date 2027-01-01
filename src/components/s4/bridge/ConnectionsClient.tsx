@@ -14,7 +14,7 @@ interface Conn {
 }
 interface Status { protocol: { version: string; status: string }; outboundKey: string; connections: Conn[] }
 interface HistoryItem { id: number; direction: string; type: string; resource: string; resource_id: string; status: string; error: string | null; created_at: string }
-interface Suggestions { leisureWindows: { id: string; weekday?: number | null; date?: string | null; start: string; end: string; tz: string }[]; vacations: { id: string; from: string; to: string; label?: string }[]; researchPriorities: { id: string; topic: string; priority?: string }[]; researchSuggestions: { key: string; franchise: string; title: string; release: string | null; precision: string; why: string }[] }
+interface Suggestions { leisureWindows: { id: string; origin: App; weekday?: number | null; date?: string | null; start: string; end: string; tz: string }[]; vacations: { id: string; origin: App; from: string; to: string; label?: string }[]; researchPriorities: { id: string; origin: App; topic: string; priority?: string }[]; researchSuggestions: { key: string; franchise: string; title: string; release: string | null; precision: string; why: string }[] }
 
 const APP_NAME: Record<App, string> = { ash_hq: "Ash HQ", specular_hq: "Specular HQ", mock: "Mock counterpart" };
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -82,13 +82,13 @@ export function ConnectionsClient({ initial, scopeDefs, lists, initialSuggestion
         <p className="hint">You get a token to paste into the other app. Nothing is shared until you switch on individual permissions below. All permissions are read-only.</p>
         <div className="bx-row bx-wrap">
           <label className="field"><span>App</span>
-            <select value={newApp} onChange={(e) => setNewApp(e.target.value as App)}>
+            <select className="select" value={newApp} onChange={(e) => setNewApp(e.target.value as App)}>
               <option value="ash_hq">Ash HQ (life OS)</option>
               <option value="specular_hq">Specular HQ (business)</option>
             </select>
           </label>
           <label className="field bx-grow"><span>Its address (optional, HTTPS)</span>
-            <input type="url" inputMode="url" placeholder="https://ash.example.com" value={newUrl} onChange={(e) => setNewUrl(e.target.value)} />
+            <input className="input" type="url" inputMode="url" placeholder="https://ash.example.com" value={newUrl} onChange={(e) => setNewUrl(e.target.value)} />
           </label>
           <button type="button" className="btn primary" disabled={busy} onClick={create}>Create connection</button>
         </div>
@@ -150,7 +150,7 @@ export function ConnectionsClient({ initial, scopeDefs, lists, initialSuggestion
                       <button type="button" className="btn small danger" onClick={() => { setKeep(true); setDisc(c); }}>Disconnect…</button>
                     </div>
                     <form className="bx-row bx-wrap" onSubmit={(e) => { e.preventDefault(); const v = (new FormData(e.currentTarget).get("t") as string) || null; run(() => eco("bridge.outboundToken", { id: c.id, token: v }), v ? "Token stored encrypted." : "Token removed."); e.currentTarget.reset(); }}>
-                      <label className="field bx-grow"><span>Token issued by {APP_NAME[c.app]} (for outbound notices; stored encrypted){c.hasOutboundToken ? " — set" : ""}</span><input name="t" type="password" autoComplete="off" minLength={20} /></label>
+                      <label className="field bx-grow"><span>Token issued by {APP_NAME[c.app]} (for outbound notices; stored encrypted){c.hasOutboundToken ? " — set" : ""}</span><input className="input" name="t" type="password" autoComplete="off" minLength={20} /></label>
                       <button type="submit" className="btn small">Save</button>
                     </form>
                   </>
@@ -183,9 +183,9 @@ export function ConnectionsClient({ initial, scopeDefs, lists, initialSuggestion
         <p className="hint">Read-only hints. Nothing is added to your plans, queue, goals or calendar unless you do it yourself.</p>
         {!sugg.leisureWindows.length && !sugg.vacations.length && !sugg.researchSuggestions.length && !sugg.researchPriorities.length ? <p className="hint">None yet.</p> : (
           <ul className="bx-rows">
-            {sugg.leisureWindows.map((w) => <li key={w.id}>Free time (Ash HQ): {w.date ?? (w.weekday != null ? DAYS[w.weekday] : "")} {w.start}–{w.end} {w.tz}</li>)}
-            {sugg.vacations.map((v) => <li key={v.id}>Vacation (Ash HQ): {v.from} → {v.to} {v.label ?? ""}</li>)}
-            {sugg.researchPriorities.map((r) => <li key={r.id}>Research topic (Specular HQ): {r.topic}{r.priority ? ` · ${r.priority}` : ""}</li>)}
+            {sugg.leisureWindows.map((w) => <li key={w.id}>Free time ({APP_NAME[w.origin] ?? w.origin}): {w.date ?? (w.weekday != null ? DAYS[w.weekday] : "")} {w.start}–{w.end} {w.tz}</li>)}
+            {sugg.vacations.map((v) => <li key={v.id}>Vacation ({APP_NAME[v.origin] ?? v.origin}): {v.from} → {v.to} {v.label ?? ""}</li>)}
+            {sugg.researchPriorities.map((r) => <li key={r.id}>Research topic ({APP_NAME[r.origin] ?? r.origin}): {r.topic}{r.priority ? ` · ${r.priority}` : ""}</li>)}
             {sugg.researchSuggestions.map((s) => <li key={s.key}>Research idea: {s.title} ({s.franchise}) — {s.release ?? "date TBA"}{s.precision !== "day" ? ` (${s.precision})` : ""}. {s.why} <em>Not an assignment.</em></li>)}
           </ul>
         )}

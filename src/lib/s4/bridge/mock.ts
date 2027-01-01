@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import { getDb, type DB } from "../../db";
-import { createConnection, setScope } from "./connections";
+import { createConnection, disconnect, setScope } from "./connections";
 import { handleEvents, handleFeed } from "./http";
 import { allowedScopes, PROTOCOL_VERSION, type CounterpartApp } from "./protocol";
 import { hashToken, sign } from "./tokens";
@@ -51,6 +51,8 @@ export const MOCK_EVENTS = {
  * in sync history. Never contacts anything outside this process.
  */
 export async function runSyntheticSync(db: DB = getDb()) {
+  // One synthetic connection at a time: retire earlier ones (their fictional copies are removed).
+  for (const { id } of db.prepare(`SELECT id FROM bridge_connection WHERE app = 'mock' AND status <> 'revoked'`).all() as { id: number }[]) disconnect(id, false, db);
   const { connection, token } = createConnection({ app: "mock", label: "Synthetic counterpart (mock)" }, db);
   for (const s of allowedScopes("mock").filter((s) => s.direction === "import" || s.resource === "stats")) setScope(connection.id, s.scope, true, db);
   const m = new MockCounterpart("mock", token);

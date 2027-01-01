@@ -188,7 +188,7 @@ export function ImportsClient({ sources, initialBatches }: { sources: Source[]; 
                     {isPreview ? (
                       <label className="field bx-decision">
                         <span>Action</span>
-                        <select value={d.action} onChange={(e) => setDecision(r, { action: e.target.value as "create" | "link" | "skip" })} disabled={r.duplicateInBatch}>
+                        <select className="select" value={d.action} onChange={(e) => setDecision(r, { action: e.target.value as "create" | "link" | "skip" })} disabled={r.duplicateInBatch}>
                           <option value="skip">Skip</option>
                           <option value="create">Create new</option>
                           {r.mediaId && <option value="link">Link to your title</option>}
