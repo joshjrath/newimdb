@@ -129,7 +129,9 @@ test("offline quick capture: keep a title offline, capture while offline, sync, 
   await p.waitForSelector(".dv-op .dv-state.s-pending, .dv-op .dv-state.s-failed");
   assert.match(await p.locator(".dv-chip").innerText(), /Offline · 1 waiting/);
   await ctx.setOffline(false);
-  await p.getByRole("button", { name: "Sync now" }).click();
+  // Coming back online syncs by itself; "Sync now" is only needed if that hasn't happened yet.
+  const syncNow = p.getByRole("button", { name: "Sync now" });
+  if (await syncNow.isEnabled()) await syncNow.click().catch(() => {});
   await p.waitForFunction(() => !document.querySelector(".dv-op .dv-state.s-pending, .dv-op .dv-state.s-failed"));
   const status = await p.locator(".dv-sync").innerText();
   const media = (await call("GET", `/api/media/${ids.show}`)).body.media;
@@ -149,7 +151,7 @@ test("offline quick capture: keep a title offline, capture while offline, sync, 
     item.next = { kind: "episode", id: ep2Id, label: "S1 · E2" };
     await new Promise((res) => { const t = db.transaction("library", "readwrite"); t.objectStore("library").put(item); t.oncomplete = res; });
   }, { id: ids.show, ep2Id: ep2.id });
-  const patch = await call("PATCH", `/api/media/${ids.show}/episodes/${ep2.id}`, { state: "watched", rating: 4.5, version: media.version });
+  const patch = await call("PATCH", `/api/media/${ids.show}/episodes/${ep2.id}`, { state: "watched", rating: 4.5 });
   assert.ok(patch.status < 300, `mark on server: ${patch.status} ${JSON.stringify(patch.body)}`);
   await p.reload();
   await p.getByRole("button", { name: "Watched S1 · E2" }).first().click();

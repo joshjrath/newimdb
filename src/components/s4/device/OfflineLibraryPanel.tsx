@@ -19,8 +19,11 @@ export function OfflineLibraryPanel({ candidates }: { candidates: { id: number; 
     if (est?.quota) setQuota({ usage: est.usage ?? 0, quota: est.quota });
   }, []);
   useEffect(() => void load(), [load]);
+  const [optimistic, setOptimistic] = useState<Map<number, boolean>>(new Map());
   const kept = new Set(items.map((i) => i.id));
+  const isKept = (id: number) => optimistic.get(id) ?? kept.has(id);
   const toggle = async (id: number, on: boolean) => {
+    setOptimistic((m) => new Map(m).set(id, on));
     setBusy(true);
     setMsg(null);
     try {
@@ -29,8 +32,13 @@ export function OfflineLibraryPanel({ candidates }: { candidates: { id: number; 
     } catch (e) {
       setMsg((e as Error).message);
     }
-    setBusy(false);
     await load();
+    setOptimistic((m) => {
+      const n = new Map(m);
+      n.delete(id);
+      return n;
+    });
+    setBusy(false);
   };
   return (
     <section className="panel dv-lib" aria-labelledby="dv-lib-h">
@@ -48,7 +56,7 @@ export function OfflineLibraryPanel({ candidates }: { candidates: { id: number; 
           {candidates.map((c) => (
             <li key={c.id}>
               <label className="dv-check">
-                <input type="checkbox" checked={kept.has(c.id)} disabled={busy} onChange={(e) => toggle(c.id, e.target.checked)} />
+                <input type="checkbox" checked={isKept(c.id)} disabled={busy} onChange={(e) => toggle(c.id, e.target.checked)} />
                 <span>{c.title}</span>
                 <span className="hint">{c.type}</span>
               </label>
