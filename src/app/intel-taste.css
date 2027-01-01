@@ -169,3 +169,8 @@ a.rx-title:hover { text-decoration: underline; }
   .ar-side, .rx-list { transition: none; }
   .ar-side:active:not(:disabled) { transform: none; }
 }
+/* Phones: the wide per-format tables scroll inside their card instead of widening the whole page. */
+@media (max-width: 640px) {
+  .dna-table { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .dna-table tbody th { min-width: 96px; }
+}
