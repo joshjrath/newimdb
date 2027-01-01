@@ -22,6 +22,13 @@ import "./area-device.css";
 import "./area-bridge.css";
 import "./area-home.css";
 import "./area-track.css";
+import "./area5-ux.css";
+import "./area5-data.css";
+import "./area5-journal.css";
+import "./area5-play.css";
+import "./area5-history.css";
+import "./area5-bridge.css";
+import "./area5-sync.css";
 import { ToastProvider } from "@/components/Toasts";
 
 // Everything is private and per-request; nothing is ever statically generated.

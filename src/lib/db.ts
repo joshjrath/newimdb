@@ -1732,6 +1732,283 @@ export const MIGRATIONS: readonly Migration[] = [
     nonce   TEXT PRIMARY KEY,
     seen_at TEXT NOT NULL
   );
+  `,  // 34 — Sprint 05: outgoing bridge events get explicit acknowledgement outcomes and can be
+  // cancelled or suspended when a permission is withdrawn (verified rebuild; every row must match).
+  {
+    kind: "rebuild",
+    description: "Sprint 05: bridge event outcomes (acknowledged, rejected, already applied, cancelled, suspended)",
+    tables: [
+      { name: "bridge_event", from: "CHECK (status IN ('pending','delivered','applied','skipped','failed','conflict'))", to: "CHECK (status IN ('pending','delivered','applied','skipped','failed','conflict','acknowledged','rejected','already_applied','cancelled','suspended'))" },
+    ],
+  },
+  // 35 — Sprint 05: Time Machine history, rating intelligence, drafts and tournaments, journal,
+  // profile and sharing, bridge reliability, offline-sync resolution, library health.
+  // Additive only: new tables, and new columns with defaults. Nothing existing is rewritten.
+  `
+  -- Offline sync: a conflicted or rejected op stays that way until you resolve it.
+  ALTER TABLE sync_receipt ADD COLUMN resolved_at TEXT;
+  ALTER TABLE sync_receipt ADD COLUMN resolution TEXT;
+  ALTER TABLE sync_receipt ADD COLUMN media_id INTEGER;
+
+  -- Time Machine: an append-only record of changes from now on. Nothing before Sprint 05 is
+  -- invented; history before this point shows as "not recorded".
+  CREATE TABLE history_event (
+    id          INTEGER PRIMARY KEY,
+    uid         TEXT NOT NULL UNIQUE,
+    occurred_at TEXT NOT NULL,
+    recorded_at TEXT NOT NULL,
+    kind        TEXT NOT NULL,
+    subject     TEXT NOT NULL,
+    subject_id  INTEGER,
+    media_id    INTEGER,
+    before_json TEXT,
+    after_json  TEXT,
+    source      TEXT NOT NULL DEFAULT 'recorded' CHECK (source IN ('recorded','correction','retrospective','import','sync')),
+    note        TEXT NOT NULL DEFAULT ''
+  );
+  CREATE INDEX history_event_time ON history_event(occurred_at);
+  CREATE INDEX history_event_subject ON history_event(subject, subject_id, occurred_at);
+  CREATE INDEX history_event_media ON history_event(media_id, occurred_at);
+  -- A snapshot of what was true when it was taken (favourites, top ranks, taste), never backfilled.
+  CREATE TABLE taste_snapshot (
+    id         INTEGER PRIMARY KEY,
+    period_key TEXT NOT NULL UNIQUE,
+    taken_at   TEXT NOT NULL,
+    data       TEXT NOT NULL
+  );
+
+  -- Rating intelligence: external audience ratings with provider, scale, date and provenance.
+  CREATE TABLE external_rating (
+    id           INTEGER PRIMARY KEY,
+    media_id     INTEGER NOT NULL REFERENCES media(id) ON DELETE CASCADE,
+    provider     TEXT NOT NULL,
+    value        REAL NOT NULL,
+    scale_max    REAL NOT NULL,
+    votes        INTEGER,
+    retrieved_at TEXT NOT NULL,
+    provenance   TEXT NOT NULL DEFAULT 'live' CHECK (provenance IN ('live','file','fixture','mock')),
+    UNIQUE (media_id, provider)
+  );
+  -- Your own reflections on how an opinion changed (nostalgia, rewatch), in your words.
+  CREATE TABLE rating_reflection (
+    id         INTEGER PRIMARY KEY,
+    uid        TEXT NOT NULL UNIQUE,
+    media_id   INTEGER NOT NULL REFERENCES media(id) ON DELETE CASCADE,
+    body       TEXT NOT NULL,
+    tags       TEXT NOT NULL DEFAULT '[]',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    deleted_at TEXT
+  );
+
+  -- Fantasy drafts.
+  CREATE TABLE draft (
+    id          INTEGER PRIMARY KEY,
+    uid         TEXT NOT NULL UNIQUE,
+    name        TEXT NOT NULL,
+    pool        TEXT NOT NULL DEFAULT 'character',
+    rules       TEXT NOT NULL DEFAULT '{}',
+    rounds      INTEGER NOT NULL DEFAULT 5 CHECK (rounds BETWEEN 1 AND 50),
+    order_mode  TEXT NOT NULL DEFAULT 'snake' CHECK (order_mode IN ('snake','linear')),
+    budget      INTEGER,
+    status      TEXT NOT NULL DEFAULT 'setup' CHECK (status IN ('setup','drafting','complete')),
+    copied_from INTEGER REFERENCES draft(id) ON DELETE SET NULL,
+    created_at  TEXT NOT NULL,
+    updated_at  TEXT NOT NULL,
+    deleted_at  TEXT
+  );
+  CREATE TABLE draft_participant (
+    id         INTEGER PRIMARY KEY,
+    draft_id   INTEGER NOT NULL REFERENCES draft(id) ON DELETE CASCADE,
+    name       TEXT NOT NULL,
+    position   INTEGER NOT NULL,
+    is_owner   INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE TABLE draft_pick (
+    id             INTEGER PRIMARY KEY,
+    draft_id       INTEGER NOT NULL REFERENCES draft(id) ON DELETE CASCADE,
+    participant_id INTEGER NOT NULL REFERENCES draft_participant(id) ON DELETE CASCADE,
+    pick_no        INTEGER NOT NULL,
+    entity         TEXT NOT NULL CHECK (entity IN ('media','character','franchise','faction','custom')),
+    entity_id      INTEGER,
+    custom_label   TEXT,
+    slot           TEXT,
+    cost           INTEGER,
+    created_at     TEXT NOT NULL,
+    UNIQUE (draft_id, pick_no)
+  );
+
+  -- Tournaments. Results never change your ratings, rankings or Awards.
+  CREATE TABLE tournament (
+    id           INTEGER PRIMARY KEY,
+    uid          TEXT NOT NULL UNIQUE,
+    name         TEXT NOT NULL,
+    entrant_kind TEXT NOT NULL DEFAULT 'mixed',
+    format       TEXT NOT NULL DEFAULT 'single' CHECK (format IN ('single','groups')),
+    seeding      TEXT NOT NULL DEFAULT 'manual' CHECK (seeding IN ('manual','random')),
+    status       TEXT NOT NULL DEFAULT 'setup' CHECK (status IN ('setup','active','complete')),
+    draft_id     INTEGER REFERENCES draft(id) ON DELETE SET NULL,
+    rules        TEXT NOT NULL DEFAULT '{}',
+    champion_id  INTEGER,
+    created_at   TEXT NOT NULL,
+    updated_at   TEXT NOT NULL,
+    completed_at TEXT,
+    deleted_at   TEXT
+  );
+  CREATE TABLE tournament_entrant (
+    id            INTEGER PRIMARY KEY,
+    tournament_id INTEGER NOT NULL REFERENCES tournament(id) ON DELETE CASCADE,
+    seed          INTEGER NOT NULL,
+    entity        TEXT NOT NULL CHECK (entity IN ('media','character','franchise','faction','custom')),
+    entity_id     INTEGER,
+    custom_label  TEXT,
+    group_label   TEXT
+  );
+  CREATE TABLE tournament_match (
+    id            INTEGER PRIMARY KEY,
+    tournament_id INTEGER NOT NULL REFERENCES tournament(id) ON DELETE CASCADE,
+    stage         TEXT NOT NULL DEFAULT 'bracket',
+    round         INTEGER NOT NULL,
+    slot          INTEGER NOT NULL,
+    a_id          INTEGER REFERENCES tournament_entrant(id) ON DELETE SET NULL,
+    b_id          INTEGER REFERENCES tournament_entrant(id) ON DELETE SET NULL,
+    winner_id     INTEGER REFERENCES tournament_entrant(id) ON DELETE SET NULL,
+    tiebreak      TEXT,
+    note          TEXT NOT NULL DEFAULT '',
+    decided_at    TEXT,
+    UNIQUE (tournament_id, stage, round, slot)
+  );
+  -- Every pick, undo and correction, so history survives undo.
+  CREATE TABLE tournament_log (
+    id            INTEGER PRIMARY KEY,
+    tournament_id INTEGER NOT NULL REFERENCES tournament(id) ON DELETE CASCADE,
+    match_id      INTEGER,
+    action        TEXT NOT NULL CHECK (action IN ('pick','undo','correct','seed','complete','reopen')),
+    winner_id     INTEGER,
+    detail        TEXT NOT NULL DEFAULT '{}',
+    at            TEXT NOT NULL
+  );
+  -- Character matchups: every factor is labelled documented / your rating / assumption / speculation.
+  CREATE TABLE matchup (
+    id              INTEGER PRIMARY KEY,
+    uid             TEXT NOT NULL UNIQUE,
+    title           TEXT NOT NULL,
+    a_character_id  INTEGER REFERENCES character(id) ON DELETE SET NULL,
+    b_character_id  INTEGER REFERENCES character(id) ON DELETE SET NULL,
+    a_version       TEXT NOT NULL DEFAULT '',
+    b_version       TEXT NOT NULL DEFAULT '',
+    conditions      TEXT NOT NULL DEFAULT '',
+    factors         TEXT NOT NULL DEFAULT '[]',
+    conclusion      TEXT NOT NULL DEFAULT '',
+    winner          TEXT CHECK (winner IN ('a','b','draw','undecided')),
+    created_at      TEXT NOT NULL,
+    updated_at      TEXT NOT NULL,
+    deleted_at      TEXT
+  );
+
+  -- Entertainment Journal: chronological reflections. Private unless an excerpt is approved.
+  CREATE TABLE journal_entry (
+    id             INTEGER PRIMARY KEY,
+    uid            TEXT NOT NULL UNIQUE,
+    title          TEXT NOT NULL DEFAULT '',
+    body           TEXT NOT NULL DEFAULT '',
+    entry_date     TEXT,
+    date_precision TEXT NOT NULL DEFAULT 'day' CHECK (date_precision IN ('day','month','year','approximate','unknown')),
+    moods          TEXT NOT NULL DEFAULT '[]',
+    favourite      INTEGER NOT NULL DEFAULT 0,
+    share_excerpt  TEXT,
+    share_approved_at TEXT,
+    prompt_key     TEXT,
+    created_at     TEXT NOT NULL,
+    updated_at     TEXT NOT NULL,
+    deleted_at     TEXT
+  );
+  CREATE INDEX journal_entry_date ON journal_entry(entry_date);
+  CREATE TABLE journal_link (
+    entry_id   INTEGER NOT NULL REFERENCES journal_entry(id) ON DELETE CASCADE,
+    subject    TEXT NOT NULL CHECK (subject IN ('media','franchise','character','moment','memory','wiki','review','award','ranking','tournament','draft')),
+    subject_id INTEGER NOT NULL,
+    PRIMARY KEY (entry_id, subject, subject_id)
+  );
+  CREATE INDEX journal_link_subject ON journal_link(subject, subject_id);
+  CREATE TABLE journal_revision (
+    id       INTEGER PRIMARY KEY,
+    entry_id INTEGER NOT NULL REFERENCES journal_entry(id) ON DELETE CASCADE,
+    title    TEXT NOT NULL,
+    body     TEXT NOT NULL,
+    saved_at TEXT NOT NULL
+  );
+  CREATE TABLE journal_attachment (
+    id         INTEGER PRIMARY KEY,
+    entry_id   INTEGER NOT NULL REFERENCES journal_entry(id) ON DELETE CASCADE,
+    url        TEXT NOT NULL,
+    caption    TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+  );
+  CREATE TABLE journal_prompt_dismissal (
+    prompt_key   TEXT PRIMARY KEY,
+    dismissed_at TEXT NOT NULL
+  );
+
+  -- Entertainment Profile (one, yours). Sharing is off until you turn it on.
+  CREATE TABLE profile (
+    id           INTEGER PRIMARY KEY CHECK (id = 1),
+    display_name TEXT NOT NULL DEFAULT '',
+    bio          TEXT NOT NULL DEFAULT '',
+    avatar_url   TEXT,
+    banner_url   TEXT,
+    accent       TEXT,
+    sections     TEXT NOT NULL DEFAULT '[]',
+    visibility   TEXT NOT NULL DEFAULT 'private' CHECK (visibility IN ('private','unlisted','public')),
+    allow_index  INTEGER NOT NULL DEFAULT 0,
+    updated_at   TEXT NOT NULL
+  );
+  CREATE TABLE profile_item (
+    id        INTEGER PRIMARY KEY,
+    section   TEXT NOT NULL,
+    entity    TEXT NOT NULL,
+    entity_id INTEGER NOT NULL,
+    position  INTEGER NOT NULL DEFAULT 0,
+    UNIQUE (section, entity, entity_id)
+  );
+  -- Unlisted links: only a hash of the token is stored; revoking is immediate.
+  CREATE TABLE profile_link (
+    id             INTEGER PRIMARY KEY,
+    token_hash     TEXT NOT NULL UNIQUE,
+    label          TEXT NOT NULL DEFAULT '',
+    created_at     TEXT NOT NULL,
+    revoked_at     TEXT,
+    last_viewed_at TEXT
+  );
+
+  -- Bridge reliability: a durable change log so edits to old records sync, plus delivery details.
+  CREATE TABLE bridge_change (
+    seq         INTEGER PRIMARY KEY AUTOINCREMENT,
+    resource    TEXT NOT NULL,
+    resource_id TEXT NOT NULL,
+    op          TEXT NOT NULL CHECK (op IN ('upsert','delete','reorder')),
+    changed_at  TEXT NOT NULL
+  );
+  CREATE INDEX bridge_change_resource ON bridge_change(resource, seq);
+  ALTER TABLE bridge_event ADD COLUMN scope TEXT;
+  ALTER TABLE bridge_event ADD COLUMN ack TEXT;
+  ALTER TABLE bridge_event ADD COLUMN next_attempt_at TEXT;
+  ALTER TABLE bridge_connection ADD COLUMN allowed_host TEXT;
+  ALTER TABLE bridge_connection ADD COLUMN retention TEXT NOT NULL DEFAULT 'keep' CHECK (retention IN ('keep','hide','delete'));
+  ALTER TABLE bridge_connection ADD COLUMN last_sync_at TEXT;
+  ALTER TABLE bridge_connection ADD COLUMN last_error TEXT;
+  ALTER TABLE bridge_cursor ADD COLUMN snapshot_complete INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE bridge_record ADD COLUMN scope TEXT;
+  ALTER TABLE bridge_record ADD COLUMN authorized INTEGER NOT NULL DEFAULT 1;
+
+  -- Library health: checks you've reviewed and dismissed (nothing is deleted automatically).
+  CREATE TABLE health_dismissal (
+    check_key    TEXT NOT NULL,
+    subject_id   TEXT NOT NULL,
+    dismissed_at TEXT NOT NULL,
+    note         TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (check_key, subject_id)
+  );
   `,
 ];
 
