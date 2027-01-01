@@ -255,6 +255,28 @@ export function exportEco(db: DB): EcoBackup {
       }
       out.push(o);
     }
+    if (t.table === "app_setting")
+      // Saved comparisons list subjects by id ("media:12,character:3"): keep them by stable reference.
+      for (const o of out) {
+        if (o.key !== "compare.saved") continue;
+        try {
+          const list = JSON.parse(String(o.value)) as { subjects: string }[];
+          for (const c of list)
+            c.subjects = c.subjects.split(",").map((p) => {
+              const [k, id] = p.split(":");
+              const ref = ENTITY_REF[k] ? enc(ENTITY_REF[k], Number(id)) : null;
+              return ref ? `${k}~${ref}` : p;
+            }).join(",");
+          o.value = JSON.stringify(list);
+        } catch { /* leave as is */ }
+      }
+    if (t.table === "goal")
+      // A challenge that follows a collection stores the list's id, which a restore can change: keep it by identity.
+      for (const o of out) {
+        const m = /^list:(\d+)(:all)?$/.exec(String(o.ref ?? ""));
+        const l = m ? (db.prepare(`SELECT name, created_at FROM list WHERE id = ?`).get(Number(m[1])) as { name: string; created_at: string } | undefined) : undefined;
+        if (m && l) o.ref = `listref:${l.name}${String.fromCharCode(31)}${l.created_at}${m[2] ?? ""}`;
+      }
     if (out.length) tables[t.table] = out;
   }
   const uidOf = enc;
@@ -355,6 +377,26 @@ export function importEco(db: DB, eco: EcoBackup, result: EcoImportResult = { in
       }
       if (t.table === "run" && !db.prepare(`SELECT 1 FROM run WHERE uid = ?`).get(o.uid) && db.prepare(`SELECT 1 FROM run WHERE media_id = ? AND number = ?`).get(o.media_id, o.number))
         o.number = Number((db.prepare(`SELECT MAX(number) + 1 n FROM run WHERE media_id = ?`).get(o.media_id) as { n: number }).n); // keep both playthroughs, renumbered
+      if (t.table === "app_setting" && o.key === "compare.saved") {
+        try {
+          const list = JSON.parse(String(o.value)) as { subjects: string }[];
+          for (const c of list)
+            c.subjects = c.subjects.split(",").map((p) => {
+              const i = p.indexOf("~");
+              if (i < 0) return p;
+              const k = p.slice(0, i);
+              const id = ENTITY_REF[k] ? dec(ENTITY_REF[k], p.slice(i + 1)) : null;
+              return id != null ? `${k}:${id}` : ""; // a subject that wasn't restored is dropped from the comparison
+            }).filter(Boolean).join(",");
+          o.value = JSON.stringify(list);
+        } catch { /* leave as is */ }
+      }
+      if (t.table === "goal" && typeof o.ref === "string" && o.ref.startsWith("listref:")) {
+        const all = o.ref.endsWith(":all");
+        const [name, created] = o.ref.slice(8, all ? -4 : undefined).split(S);
+        const l = db.prepare(`SELECT id FROM list WHERE name = ? AND created_at = ?`).get(name, created) as { id: number } | undefined;
+        o.ref = l ? `list:${l.id}${all ? ":all" : ""}` : o.ref; // unresolved: kept as written, shown as a missing collection
+      }
       const { cols, ins } = insFor(o);
       const changes = ins.run(...cols.map((c) => o[c] ?? (c === "note" ? "" : null))).changes;
       bump(changes ? result.inserted : result.kept, t.table);

@@ -47,6 +47,9 @@ export function sprint04Library(db: DB) {
   x(`UPDATE media_detail SET subtype = 'visual_novel', track_template = 'rpg' WHERE media_id = ?`, game.id);
   x(`UPDATE media_access SET condition = 'mint', price_cents = 5999, currency = 'USD', acquired_on = '2026-01-02', collector = 1, shelf = 'Shelf A' WHERE media_id = ?`, game.id);
   x(`INSERT INTO goal (metric, period, period_key, target, created_at, title, kind, ref, note) VALUES ('titles','year','2026',1,?,'Finish the universe','franchise',?,'no pressure')`, T, `franchise:${fr.uid}`);
+  const listId = x(`INSERT INTO list (name, created_at, updated_at) VALUES ('Watch these (fictional)', ?, ?)`, T, T);
+  x(`INSERT INTO goal (metric, period, period_key, target, created_at, title, kind, ref) VALUES ('titles','year','c:2',1,?,'Finish the list','collection',?)`, T, `list:${listId}:all`);
+  x(`INSERT INTO app_setting (key, value, updated_at) VALUES ('compare.saved', ?, ?)`, JSON.stringify([{ name: "Rivals", subjects: `character:${hero.id},character:${rival.id}`, savedAt: T }]), T);
   // structure
   const saga = x(`INSERT INTO story_part (uid, media_id, kind, name, position, created_at, updated_at) VALUES ('sp-saga', ?, 'saga', 'First Saga', 1, ?, ?)`, show.id, T, T);
   const arc = x(`INSERT INTO story_part (uid, media_id, parent_id, kind, name, position, canon, created_at, updated_at) VALUES ('sp-arc', ?, ?, 'arc', 'Opening Arc', 1, 'canon', ?, ?)`, show.id, saga, T, T);
@@ -139,6 +142,9 @@ describe("Sprint 04 records: fingerprints, backup and restore", () => {
     const after = buildInventory(getDb());
     expect(compareInventories(before, after).personal).toEqual([]);
     for (const d of S4_DOMAINS) expect(after.personal[d]?.sha256, d).toBe(before.personal[d]?.sha256);
+    const saved = JSON.parse((getDb().prepare(`SELECT value FROM app_setting WHERE key = 'compare.saved'`).get() as { value: string }).value);
+    const ids = saved[0].subjects.split(",").map((p: string) => Number(p.split(":")[1]));
+    expect(ids.map((id: number) => (getDb().prepare(`SELECT name FROM character WHERE id = ?`).get(id) as { name: string }).name)).toEqual(["Aster", "Vex"]);
     // a restored connection has no token: it must be paired again
     expect(getDb().prepare(`SELECT inbound_token_hash FROM bridge_connection`).get()).toEqual({ inbound_token_hash: null });
   });
