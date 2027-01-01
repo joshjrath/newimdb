@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import Database from "better-sqlite3";
 import { describe, expect, it } from "vitest";
-import { MIGRATIONS, openDatabase, setDbForTests } from "@/lib/db";
+import { MIGRATIONS, applyMigration, openDatabase, setDbForTests } from "@/lib/db";
 import { createMedia, getMediaDetail, setAssessment } from "@/lib/repo/media";
 import { createList } from "@/lib/repo/lists";
 import { setTopList } from "@/lib/repo/rankings";
@@ -21,8 +21,7 @@ describe("migration 25 on a v24 library", () => {
     old.pragma("journal_mode = WAL");
     old.pragma("foreign_keys = ON");
     old.exec(`CREATE TABLE schema_version (version INTEGER NOT NULL); INSERT INTO schema_version VALUES (0);`);
-    for (let i = 0; i < 24; i++) old.exec(MIGRATIONS[i]);
-    old.prepare(`UPDATE schema_version SET version = 24`).run();
+    for (let i = 0; i < 24; i++) applyMigration(old, MIGRATIONS[i], i + 1);
     setDbForTests(old as never);
     const film = createMedia({ type: "movie", metadata: { title: "Kept Film", imdbId: "tt7654321", tmdbId: 42 }, review: { rating: 4.5, body: "Words", status: "completed", watchedOn: "2024-01-02", watchedIn: "theater" } });
     const show = createMedia({

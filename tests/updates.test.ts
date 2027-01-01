@@ -1,8 +1,9 @@
 import fs from "node:fs";
+import Database from "better-sqlite3";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { openDatabase, setDbForTests, snapshotSync } from "@/lib/db";
+import { MIGRATIONS, applyMigration, openDatabase, setDbForTests, snapshotSync } from "@/lib/db";
 import { createMedia, countMedia } from "@/lib/repo/media";
 import { listReleases, markReleasesSeen, registerRelease, storageStatus, updatesSummary } from "@/lib/repo/releases";
 import { CHANGELOG } from "@/lib/changelog";
@@ -16,18 +17,27 @@ afterEach(() => {
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "watch-upd-"));
 
+/** A database exactly as schema `version` left it (built step by step, not wound back). */
+function olderLibrary(file: string, version: number) {
+  const db = new Database(file);
+  db.pragma("journal_mode = WAL");
+  db.pragma("foreign_keys = ON");
+  db.exec(`CREATE TABLE schema_version (version INTEGER NOT NULL); INSERT INTO schema_version VALUES (0);`);
+  for (let i = 0; i < version; i++) applyMigration(db, MIGRATIONS[i], i + 1);
+  return db;
+}
+const addKept = (db: Database.Database) =>
+  db.prepare(`INSERT INTO media (uid, type, title, created_at, updated_at) VALUES ('kept', 'movie', 'Kept', '2024-01-01', '2024-01-01')`).run();
+
 describe("updates never lose data", () => {
   it("keeps the library across restarts and backs up before a schema change", () => {
     const dir = tmp();
     const file = path.join(dir, "watch.db");
-    let db = openDatabase(file);
-    setDbForTests(db);
-    createMedia({ type: "movie", metadata: { title: "Kept" } }, {}, db);
-    // Undo the newest migration, as if this database came from the previous version.
-    db.exec(`ALTER TABLE recommendation DROP COLUMN person_id; DROP INDEX episode_favorite; ALTER TABLE episode_assessment DROP COLUMN favorite; ALTER TABLE episode_assessment DROP COLUMN solo; ALTER TABLE media DROP COLUMN watch_default; ALTER TABLE list DROP COLUMN sort_key; ALTER TABLE list DROP COLUMN position; ALTER TABLE media DROP COLUMN imdb_rating; ALTER TABLE media DROP COLUMN imdb_votes; ALTER TABLE media DROP COLUMN imdb_rating_at; DROP INDEX list_share_token; ALTER TABLE list DROP COLUMN share_token; ALTER TABLE list DROP COLUMN share_ratings; ALTER TABLE media DROP COLUMN release_date; UPDATE schema_version SET version = 9;`);
-    db.close();
+    const old = olderLibrary(file, 9);
+    addKept(old);
+    old.close();
 
-    db = openDatabase(file); // "the update"
+    const db = openDatabase(file); // "the update"
     expect(countMedia(db).total).toBe(1);
     const backups = fs.readdirSync(path.join(dir, "backups"));
     expect(backups.some((f) => f.includes("before-schema-10"))).toBe(true);
@@ -39,29 +49,36 @@ describe("updates never lose data", () => {
   it("a library from before Lists existed gets the list tables (the crash on Railway)", () => {
     const dir = tmp();
     const file = path.join(dir, "watch.db");
-    let db = openDatabase(file);
-    createMedia({ type: "movie", metadata: { title: "Kept" } }, {}, db);
+    const old = olderLibrary(file, 9);
+    addKept(old);
     // As it was on Railway: migration 8 ran before list tables were part of it.
-    db.exec(`DROP TABLE list_item; DROP TABLE list; ALTER TABLE recommendation DROP COLUMN person_id; DROP INDEX episode_favorite; ALTER TABLE episode_assessment DROP COLUMN favorite; ALTER TABLE episode_assessment DROP COLUMN solo; ALTER TABLE media DROP COLUMN watch_default; ALTER TABLE media DROP COLUMN imdb_rating; ALTER TABLE media DROP COLUMN imdb_votes; ALTER TABLE media DROP COLUMN imdb_rating_at; ALTER TABLE media DROP COLUMN release_date; UPDATE schema_version SET version = 9;`);
-    db.close();
-    db = openDatabase(file);
+    old.exec(`DROP TABLE list_item; DROP TABLE list;`);
+    old.close();
+    const db = openDatabase(file);
     setDbForTests(db);
     expect(db.prepare(`SELECT COUNT(*) n FROM list`).get()).toEqual({ n: 0 });
     expect(countMedia(db).total).toBe(1);
   });
 
-  it("still opens (and updates) your library when a backup can't be written, e.g. a full disk", () => {
+  it("refuses to update (and changes nothing) when the safety copy can't be written, e.g. a full disk", () => {
     const dir = tmp();
     const file = path.join(dir, "watch.db");
-    let db = openDatabase(file);
-    createMedia({ type: "movie", metadata: { title: "Kept" } }, {}, db);
-    db.exec(`DROP TABLE arc; ALTER TABLE media DROP COLUMN episode_view; ALTER TABLE recommendation DROP COLUMN person_id; DROP INDEX episode_favorite; ALTER TABLE episode_assessment DROP COLUMN favorite; ALTER TABLE episode_assessment DROP COLUMN solo; ALTER TABLE media DROP COLUMN watch_default; ALTER TABLE list DROP COLUMN sort_key; ALTER TABLE list DROP COLUMN position; ALTER TABLE media DROP COLUMN imdb_rating; ALTER TABLE media DROP COLUMN imdb_votes; ALTER TABLE media DROP COLUMN imdb_rating_at; DROP INDEX list_share_token; ALTER TABLE list DROP COLUMN share_token; ALTER TABLE list DROP COLUMN share_ratings; ALTER TABLE media DROP COLUMN release_date; UPDATE schema_version SET version = 8;`);
-    db.close();
+    const old = olderLibrary(file, 8);
+    addKept(old);
+    old.close();
     fs.rmSync(path.join(dir, "backups"), { recursive: true, force: true });
     fs.writeFileSync(path.join(dir, "backups"), "not a folder"); // the copy will fail
-    db = openDatabase(file);
+    expect(() => openDatabase(file)).toThrow(/Not updating the library from schema 8.*Nothing was changed/);
+    // Untouched: still schema 8, same title, no arc table added.
+    const raw = new Database(file, { readonly: true });
+    expect(raw.prepare(`SELECT version FROM schema_version`).get()).toEqual({ version: 8 });
+    expect(raw.prepare(`SELECT COUNT(*) n FROM media`).get()).toEqual({ n: 1 });
+    expect(raw.prepare(`SELECT 1 FROM sqlite_master WHERE name = 'arc'`).get()).toBeUndefined();
+    raw.close();
+    // Once the copy can be made, it updates normally.
+    fs.rmSync(path.join(dir, "backups"));
+    const db = openDatabase(file);
     expect(countMedia(db).total).toBe(1);
-    expect((db.prepare(`SELECT version FROM schema_version`).get() as { version: number }).version).toBeGreaterThanOrEqual(9);
   });
 
   it("prunes automatic backups to the newest five", () => {

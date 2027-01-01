@@ -14,8 +14,8 @@ export const metadata = { title: "Recommended" };
 export default async function RecommendedPage({ searchParams }: { searchParams: Promise<{ for?: string }> }) {
   await requireOwnerPage("/recommended");
   const tab = (await searchParams).for === "screen" ? "screen" : "anime";
-  startRecommendationsIfStale();
-  startCatalogIfStale();
+  startRecommendationsIfStale()?.catch(() => {});
+  startCatalogIfStale()?.catch(() => {});
   const rated = (getDb().prepare(`SELECT COUNT(*) n FROM review WHERE rating IS NOT NULL`).get() as { n: number }).n;
   return (
     <Shell active="recommended">

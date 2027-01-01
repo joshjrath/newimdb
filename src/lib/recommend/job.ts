@@ -458,7 +458,7 @@ export function startRecommendationsIfStale(db = getDb()) {
   if (last && Date.now() - Date.parse(last) < 24 * 3600_000) return;
   const rated = (db.prepare(`SELECT COUNT(*) n FROM review WHERE rating IS NOT NULL`).get() as { n: number }).n;
   if (!rated) return;
-  void runRecommendations();
+  return runRecommendations();
 }
 
 /** Refresh where-to-watch for one pick (used when you open it). */

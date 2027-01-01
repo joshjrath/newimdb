@@ -6,8 +6,15 @@ import { useAction } from "../useAction";
 import { plural } from "@/lib/domain/text";
 import type { MergeLogEntry } from "@/lib/repo/safeMerge";
 
-const SWITCHABLE = (c: MergeLogEntry["conflicts"][number]) => c.kind === "review" || (c.kind === "episode" && (c.field === "rating" || c.field === "watched_at"));
-const show = (v: unknown) => (v == null || v === "" ? "—" : typeof v === "string" && v.length > 80 ? `${v.slice(0, 80)}…` : String(v));
+const SWITCHABLE = (c: MergeLogEntry["conflicts"][number]) => c.switchable;
+const show = (v: unknown): string =>
+  v == null || v === ""
+    ? "—"
+    : typeof v === "object"
+      ? Object.entries(v as Record<string, unknown>).map(([k, x]) => `${k.replace(/_/g, " ")}: ${show(x)}`).join(" · ")
+      : typeof v === "string" && v.length > 80
+        ? `${v.slice(0, 80)}…`
+        : String(v);
 
 /**
  * Every merge and franchise fold, newest first. Values that differed are listed: the kept
@@ -57,7 +64,7 @@ export function MergeHistory({ initial }: { initial: MergeLogEntry[] }) {
                       <td>{c.field}{c.where ? <span className="hint"> · {c.where}</span> : null}</td>
                       <td>{show(c.kept)}</td>
                       <td>{show(c.other)}</td>
-                      <td>{m.keptMediaId && SWITCHABLE(c) ? <button className="btn small" disabled={busy} onClick={() => act(m.id, i, "use_other")}>Use saved value</button> : <span className="hint">kept on title</span>}</td>
+                      <td>{m.keptMediaId && SWITCHABLE(c) ? <button className="btn small" disabled={busy} onClick={() => act(m.id, i, "use_other")}>Use saved value</button> : <span className="hint">{c.resolved ? "reviewed" : "acknowledge below"}</span>}</td>
                     </tr>
                   ))}
                 </tbody>

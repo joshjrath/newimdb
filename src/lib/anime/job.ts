@@ -146,7 +146,10 @@ export async function runAnimeCheck(opts: { all?: boolean } = {}): Promise<Anime
 }
 
 /** For the background scheduler: start a run if anything is unchecked. */
-export function startAnimeCheck() {
-  if (state().running || !animeCandidates().length) return;
-  void runAnimeCheck().catch((e) => console.error("[anime] check failed:", e));
+/** Starts the check; the promise settles when it finishes (null: nothing to do). */
+export function startAnimeCheck(): Promise<unknown> | null {
+  if (state().running || !animeCandidates().length) return null;
+  const p = runAnimeCheck();
+  p.catch((e) => console.error("[anime] check failed:", e));
+  return p;
 }

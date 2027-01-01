@@ -9,6 +9,10 @@ export const POST = ownerApi<{ params: Promise<{ id: string }> }>(async (req, ct
   const id = Number((await ctx.params).id);
   if (!Number.isInteger(id)) throw new HttpError(400, "Bad id.");
   const { index, action } = await readJson(req, body);
-  resolveConflict(id, index, action);
+  try {
+    resolveConflict(id, index, action);
+  } catch (e) {
+    throw new HttpError(409, (e as Error).message); // nothing was changed or marked resolved
+  }
   return { merge: listMergeLog().find((m) => m.id === id) ?? null };
 });

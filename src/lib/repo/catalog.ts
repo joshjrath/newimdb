@@ -223,5 +223,5 @@ export function startCatalogIfStale(db = getDb()) {
   if (s.error && s.finishedAt && Date.now() - Date.parse(s.finishedAt) < 3_600_000) return;
   const last = (db.prepare(`SELECT MAX(fetched_at) t FROM anime_catalog`).get() as { t: string | null }).t;
   if (last && Date.now() - Date.parse(last) < WEEK && catalogSize(db) > 500) return;
-  void runCatalog();
+  return runCatalog();
 }

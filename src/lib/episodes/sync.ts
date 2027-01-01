@@ -13,7 +13,7 @@ import { runFillerCheck } from "../anime/filler";
 import { refreshImdbRatings } from "../imdb/ratingsJob";
 import { getDb } from "../db";
 import { announceFreeze } from "../freeze";
-import { jobAllowed, runJob } from "../jobs";
+import { backgroundJobsOff, jobAllowed, registerJobStep, runJob } from "../jobs";
 import { tvmazeEpisodesBySeason, tvmazeLookupImdb } from "../providers/tvmaze";
 import { tmdbConfigured, tmdbFindByImdb, tmdbTv } from "../providers/tmdb";
 import { fillEmptyMetadata } from "../repo/media";
@@ -134,11 +134,42 @@ export async function syncOneShow(mediaId: number): Promise<{ added: number; new
   }
 }
 
-/** Start the background schedule (called once at server start). */
+/** What each background job does. Registered so each can also be retried from Data health. */
+function registerSteps() {
+  registerJobStep("duplicates", () => autoMergeDuplicates()); // titles that share an id never stay twice
+  registerJobStep("cleanup", () => {
+    if (!repairDone()) return repairInflatedShows(); // once: fix shows the old sync inflated
+    const a = removePlaceholderSeasons(); // planned seasons IMDb lists as "Episode #2.1"… aren't real yet
+    const b = removeLeftoverEpisodes(); // undated leftovers after a long-finished season's finale
+    return (Number(a) || 0) + (Number(b) || 0);
+  });
+  registerJobStep("status", () => {
+    undoBetweenSeasonDrops(); // once: finished shows dropped only because of a newer season come back
+    dropStaleOnce(); // once: shows untouched for 6 months are set to Dropped
+    return applyAutoStatus(); // status follows progress (never over a status you picked)
+  });
+  registerJobStep("franchise", () => groupAnimeFranchises()); // anime films, OVAs and extra seasons go inside their series
+  registerJobStep("category", () => startAnimeCheck()); // anime filed under TV Shows or Movies moves to Anime
+  registerJobStep("posters", () => startPosterJob({ quiet: true })); // any title still missing a poster gets one
+  registerJobStep("recommendations", () => startRecommendationsIfStale()); // your Recommended page, refreshed daily
+  registerJobStep("catalog", () => startCatalogIfStale()); // the anime catalogue behind Discover, weekly
+  registerJobStep("imdb", () => refreshImdbRatings()); // IMDb rating on every title
+  registerJobStep("filler", () => runFillerCheck().then((r) => r.checked)); // filler from animefillerlist.com
+  registerJobStep("episodes", () => runEpisodeSync({ limit: 40 }).then((r) => r.checked));
+  registerJobStep("keywords", () => startKeywordJob({ quiet: true })); // newly added titles pick up keyword genres (e.g. Superhero) too
+}
+
+const ORDER = ["cleanup", "duplicates", "status", "franchise", "category", "posters", "recommendations", "catalog", "imdb", "filler", "episodes", "keywords"];
+
+/**
+ * Start the background schedule (called once at server start). BACKGROUND_JOBS=off stops it
+ * entirely; EPISODE_SYNC=off stops only the new-episode check.
+ */
 export function startEpisodeScheduler() {
-  if (g.__episodeTimer || process.env.EPISODE_SYNC === "off") return;
+  if (g.__episodeTimer || backgroundJobsOff()) return;
   getDb();
   announceFreeze();
+  registerSteps();
   try {
     upgradeGenreRules(); // e.g. a "Marvel" filter added by name gets the Marvel preset
   } catch (e) {
@@ -148,35 +179,11 @@ export function startEpisodeScheduler() {
     try {
       pruneDatasetCache(); // IMDb's big files go once they haven't been needed for a day
     } catch {}
-    // Each job has its own switch (Settings → System) and status. Jobs that can merge,
+    // Each job has its own switch and status (Studio → Data health). Jobs that can merge,
     // delete or rewrite your records never run while the data freeze is on (src/lib/jobs.ts,
-    // src/lib/freeze.ts). Metadata jobs keep running.
-    // Fix shows the old sync inflated before syncing anything else (once).
-    if (jobAllowed("cleanup") && !repairDone()) {
-      runJob("cleanup", () => repairInflatedShows());
-      return;
-    }
-    runJob("duplicates", () => autoMergeDuplicates()); // titles that share an id never stay twice
-    runJob("cleanup", () => {
-      removePlaceholderSeasons(); // planned seasons IMDb lists as "Episode #2.1"… aren't real yet
-      removeLeftoverEpisodes(); // undated leftovers after a long-finished season's finale
-    });
-    runJob("status", () => {
-      undoBetweenSeasonDrops(); // once: finished shows dropped only because of a newer season come back
-      dropStaleOnce(); // once: shows untouched for 6 months are set to Dropped
-      applyAutoStatus(); // status follows progress (never over a status you picked)
-    });
-    runJob("franchise", () => groupAnimeFranchises()); // anime films, OVAs and extra seasons go inside their series
-    runJob("category", () => startAnimeCheck()); // anime filed under TV Shows or Movies moves to Anime
-    runJob("posters", () => startPosterJob({ quiet: true })); // any title still missing a poster gets one
-    runJob("recommendations", () => startRecommendationsIfStale()); // your Recommended page, refreshed daily
-    runJob("catalog", () => startCatalogIfStale()); // the anime catalogue behind Discover, weekly
-    runJob("imdb", () => refreshImdbRatings()); // IMDb rating on every title
-    runJob("filler", () => runFillerCheck()); // filler from animefillerlist.com
-    runJob("episodes", () => runEpisodeSync({ limit: 40 }));
-    runJob("keywords", () => startKeywordJob({ quiet: true })); // newly added titles pick up keyword genres (e.g. Superhero) too
+    // src/lib/freeze.ts). Metadata jobs keep running. One job failing never stops the others.
+    for (const key of ORDER) runJob(key);
   };
-  // One failing step never stops the site or the later checks.
   const safeTick = () => {
     try {
       tick();
@@ -186,4 +193,9 @@ export function startEpisodeScheduler() {
   };
   setTimeout(safeTick, 30_000);
   g.__episodeTimer = setInterval(safeTick, 15 * 60_000);
+}
+
+/** For "Run now" in Data health when the schedule isn't running in this process. */
+export function ensureJobSteps() {
+  registerSteps();
 }

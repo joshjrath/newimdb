@@ -19,10 +19,17 @@ type DB = Database.Database;
 type Row = Record<string, unknown>;
 
 export const INVENTORY_FORMAT = "specular-watch-inventory";
-export const INVENTORY_VERSION = 1;
+export const INVENTORY_VERSION = 2;
 
 /** Tables whose contents are caches, logs or derived data: listed, but not personal. */
-export const VOLATILE_TABLES = new Set(["session", "audit_event", "release_cache", "recommendation", "anime_catalog", "app_flag", "release", "artwork_palette", "media_external_id"]);
+// Provider ids (media_external_id) are NOT volatile: they identify your titles.
+export const VOLATILE_TABLES = new Set(["session", "audit_event", "release_cache", "recommendation", "anime_catalog", "app_flag", "release", "artwork_palette", "availability", "provider_cache", "job_run"]);
+
+/**
+ * Domains that existed in inventory format 1. `perTitle` is built from these only, so an
+ * inventory made by older code can still be compared title by title.
+ */
+const LEGACY_DOMAINS = new Set(["titles", "reviews", "seasons", "episodeAssessments", "watchHistory", "listItems", "rankings", "rankingBoardEntries", "releaseRanks", "titleTags", "titleGenres", "arcs", "titlePeople", "aliases", "importRecords", "anticipation"]);
 
 const sha = (s: string) => crypto.createHash("sha256").update(s).digest("hex");
 const canon = (v: unknown): string =>
@@ -49,6 +56,8 @@ export interface Inventory {
   summary: Record<string, number | Record<string, number>>;
   personal: Record<string, { count: number; sha256: string }>;
   perTitle: Record<string, string>;
+  /** Per title, per domain (format 2): narrows a difference to the exact kind of record. */
+  perTitleDomains?: Record<string, Record<string, string>>;
   uploads: { referenced: string[] };
 }
 
@@ -83,10 +92,19 @@ export function buildInventory(db: DB, opts: { bytes?: number } = {}): Inventory
 
   const personal: Inventory["personal"] = {};
   const perTitleParts = new Map<string, string[]>();
+  const perTitleByDomain = new Map<string, Map<string, string[]>>();
   const addTitle = (uid: string, part: string, value: unknown) => {
-    const list = perTitleParts.get(uid) ?? [];
-    list.push(`${part}\t${canon(value)}`);
-    perTitleParts.set(uid, list);
+    const line = `${part}\t${canon(value)}`;
+    if (LEGACY_DOMAINS.has(part)) {
+      const list = perTitleParts.get(uid) ?? [];
+      list.push(line);
+      perTitleParts.set(uid, list);
+    }
+    const doms = perTitleByDomain.get(uid) ?? new Map<string, string[]>();
+    const l2 = doms.get(part) ?? [];
+    l2.push(line);
+    doms.set(part, l2);
+    perTitleByDomain.set(uid, doms);
   };
   const domain = (name: string, rows: Row[], key: (r: Row) => string, titleOf?: (r: Row) => string | null) => {
     personal[name] = fingerprint(rows.map((r) => [key(r), r]));
@@ -140,12 +158,86 @@ export function buildInventory(db: DB, opts: { bytes?: number } = {}): Inventory
     (r) => `${r.source}|${r.external_id}`, (r) => (r.uid ? String(r.uid) : null));
   domain("anticipation", q(db, `SELECT m.uid, a.added_at, a.release_date, a.digital_date, a.planned_in, a.priority, a.note, a.skipped_at FROM anticipation a JOIN media m ON m.id = a.media_id`),
     (r) => String(r.uid), (r) => String(r.uid));
-  if (has("merge_log")) domain("mergeHistory", q(db, `SELECT at, kind, kept_uid, removed_uid, removed_title, snapshot, conflicts FROM merge_log`), (r) => `${r.at}|${r.removed_uid}`);
+  if (has("merge_log")) domain("mergeHistory", q(db, `SELECT at, kind, kept_uid, removed_uid, removed_title, snapshot, conflicts, resolved_at FROM merge_log`), (r) => `${r.at}|${r.removed_uid}`);
   if (has("job_setting")) domain("jobSettings", q(db, `SELECT key, enabled FROM job_setting`), (r) => String(r.key));
+  if (has("media_external_id"))
+    domain("externalIds", q(db, `SELECT m.uid, x.provider, x.external_id, x.created_at FROM media_external_id x JOIN media m ON m.id = x.media_id`), (r) => `${r.uid}|${r.provider}|${r.external_id}`, (r) => String(r.uid));
+  // Values you typed into locked metadata fields are yours (a refresh never overwrites them).
+  {
+    const cols: Record<string, string> = { title: "title", originalTitle: "original_title", year: "year", releaseDate: "release_date", overview: "overview", posterUrl: "poster_url", backdropUrl: "backdrop_url", runtimeMin: "runtime_min", genres: "genres" };
+    const rows: Row[] = [];
+    for (const r of q(db, `SELECT * FROM media WHERE locked_fields IS NOT NULL AND locked_fields NOT IN ('', '[]')`)) {
+      let locked: string[] = [];
+      try { locked = JSON.parse(String(r.locked_fields)); } catch {}
+      for (const f of locked) if (cols[f] && cols[f] in r) rows.push({ uid: r.uid, field: f, value: r[cols[f]] });
+    }
+    domain("lockedFieldValues", rows, (r) => `${r.uid}|${r.field}`, (r) => String(r.uid));
+  }
+
+  // ---- Sprint 02: every new kind of personal record (each only where its table exists) ----
+  const M = (alias: string) => `(SELECT uid FROM media WHERE id = ${alias}.media_id)`;
+  const UNIT_KEY = (alias: string) => `(SELECT mm.uid FROM media mm WHERE mm.id = ${alias}.media_id) || '|' || ${alias}.kind || '|' || COALESCE(${alias}.continuity, '') || '|' || ${alias}.number`;
+  const optional: [string, string, string, ((r: Row) => string), boolean][] = [
+    ["media_detail", "titleDetails", `SELECT ${M("d")} AS uid, subtitle, series_name, series_position, publication_status, total_chapters, total_volumes, page_count, multiplayer, coop, completion_level, completion_label, order_note FROM media_detail d`, (r) => String(r.uid), true],
+    ["media_creator", "creators", `SELECT ${M("c")} AS uid, name, role, position FROM media_creator c`, (r) => `${r.uid}|${r.role}|${r.name}`, true],
+    ["edition", "editions", `SELECT e.uid AS edition, ${M("e")} AS uid, label, format, platform, publisher, isbn, released_on, page_count, duration_min, note, created_at FROM edition e`, (r) => String(r.edition), true],
+    ["service", "services", `SELECT uid AS service, name, category, cost_cents, currency, billing, renews_on, status, access, shared_with, region, color, note, created_at FROM service`, (r) => String(r.service), false],
+    ["media_access", "access", `SELECT a.uid AS access_uid, ${M("a")} AS uid, (SELECT uid FROM edition WHERE id = a.edition_id) AS edition, (SELECT uid FROM service WHERE id = a.service_id) AS service, access, platform, since, until, note, created_at FROM media_access a`, (r) => String(r.access_uid), true],
+    ["run", "runs", `SELECT r.uid AS run, ${M("r")} AS uid, (SELECT uid FROM edition WHERE id = r.edition_id) AS edition, number, label, started_on, finished_on, outcome, percent, position, position_unit, note, created_at FROM run r`, (r) => String(r.run), true],
+    ["activity_session", "sessions", `SELECT s.uid AS session, ${M("s")} AS uid, (SELECT uid FROM run WHERE id = s.run_id) AS run, kind, started_at, ended_at, duration_min, from_pos, to_pos, unit, note, (SELECT uid FROM space WHERE id = s.space_id) AS space, also_personal, source, created_at FROM activity_session s`, (r) => String(r.session), true],
+    ["milestone", "milestones", `SELECT x.uid AS milestone, ${M("x")} AS uid, kind, title, position, done_at, percent, spoiler, note, source, created_at FROM milestone x`, (r) => String(r.milestone), true],
+    ["reading_unit", "readingUnits", `SELECT ${UNIT_KEY("u")} AS unit, ${M("u")} AS uid, (SELECT p.kind || '|' || COALESCE(p.continuity, '') || '|' || p.number FROM reading_unit p WHERE p.id = u.parent_id) AS parent, sort_key, title, released_on, cover_url, pages, order_certain, created_at FROM reading_unit u`, (r) => String(r.unit), true],
+    ["reading_mark", "readingMarks", `SELECT ${UNIT_KEY("u")} AS unit, ${M("u")} AS uid, k.state, k.rating, k.favorite, k.read_at FROM reading_mark k JOIN reading_unit u ON u.id = k.unit_id`, (r) => String(r.unit), true],
+    ["collected_issue", "collectedIssues", `SELECT ${UNIT_KEY("c")} AS collected, ${UNIT_KEY("i")} AS issue, ${M("c")} AS uid, x.position FROM collected_issue x JOIN reading_unit c ON c.id = x.collected_id JOIN reading_unit i ON i.id = x.issue_id`, (r) => `${r.collected}>${r.issue}`, true],
+    ["rating_criterion", "ratingCriteria", `SELECT key, label, kinds, weight, position, hidden, builtin FROM rating_criterion`, (r) => String(r.key), false],
+    ["criterion_score", "criterionScores", `SELECT ${M("c")} AS uid, criterion, score, note FROM criterion_score c`, (r) => `${r.uid}|${r.criterion}`, true],
+    ["character", "characters", `SELECT uid AS character, name, image_url, description, provider, external_id, rating, favorite, note, created_at FROM character`, (r) => String(r.character), false],
+    ["character_role", "characterRoles", `SELECT (SELECT uid FROM character WHERE id = r.character_id) AS character, ${M("r")} AS uid, role, first_appearance, first_sort, source FROM character_role r`, (r) => `${r.character}|${r.uid}`, true],
+    ["franchise", "franchises", `SELECT uid AS franchise, name, kind, description, poster_url, rating, note, created_at FROM franchise`, (r) => String(r.franchise), false],
+    ["franchise_member", "franchiseMembers", `SELECT (SELECT uid FROM franchise WHERE id = f.franchise_id) AS franchise, ${M("f")} AS uid, order_position, order_source, continuity, note, source, added_at FROM franchise_member f`, (r) => `${r.franchise}|${r.uid}`, true],
+    ["media_relation", "relations", `SELECT (SELECT uid FROM media WHERE id = r.from_media_id) AS uid, (SELECT uid FROM media WHERE id = r.to_media_id) AS to_uid, relation, source, provider, hidden, note, created_at FROM media_relation r`, (r) => `${r.uid}|${r.to_uid}|${r.relation}|${r.source}`, true],
+    ["queue_item", "queue", `SELECT q.uid AS item, ${M("q")} AS uid, (SELECT uid FROM space WHERE id = q.space_id) AS space, lane, position, note, added_at FROM queue_item q`, (r) => String(r.item), true],
+    ["plan_event", "plans", `SELECT p.uid AS plan, (SELECT uid FROM media WHERE id = p.media_id) AS uid, title, kind, starts_on, start_time, duration_min, target, note, (SELECT uid FROM space WHERE id = p.space_id) AS space, done_at, created_at FROM plan_event p`, (r) => String(r.plan), true],
+    ["release_event", "releaseEvents", `SELECT e.uid AS event, ${M("e")} AS uid, kind, title, date, precision, status, previous_date, source, provider_ref, note, created_at FROM release_event e`, (r) => String(r.event), true],
+    ["space", "spaces", `SELECT uid AS space, name, color, note, archived, created_at FROM space`, (r) => String(r.space), false],
+    ["space_member", "spaceMembers", `SELECT (SELECT uid FROM space WHERE id = x.space_id) AS space, (SELECT name FROM person WHERE id = x.person_id) AS person FROM space_member x`, (r) => `${r.space}|${r.person}`, false],
+    ["space_item", "spaceItems", `SELECT (SELECT uid FROM space WHERE id = x.space_id) AS space, ${M("x")} AS uid, list, position, added_at FROM space_item x`, (r) => `${r.space}|${r.uid}`, true],
+    ["shared_episode", "sharedEpisodes", `SELECT (SELECT uid FROM space WHERE id = x.space_id) AS space, m.uid, ${SEG_KEY} AS seg, e.number, x.marked_at FROM shared_episode x JOIN episode e ON e.id = x.episode_id JOIN segment s ON s.id = e.segment_id JOIN media m ON m.id = s.media_id`, (r) => `${r.space}|${r.uid}|${r.seg}|${r.number}`, true],
+    ["shared_unit", "sharedUnits", `SELECT (SELECT uid FROM space WHERE id = x.space_id) AS space, ${UNIT_KEY("u")} AS unit, ${M("u")} AS uid, x.marked_at FROM shared_unit x JOIN reading_unit u ON u.id = x.unit_id`, (r) => `${r.space}|${r.unit}`, true],
+    ["shared_rating", "sharedRatings", `SELECT (SELECT uid FROM space WHERE id = x.space_id) AS space, ${M("x")} AS uid, rater, rating, note FROM shared_rating x`, (r) => `${r.space}|${r.uid}|${r.rater}`, true],
+    ["saved_filter", "savedFilters", `SELECT name, scope, query, position, created_at FROM saved_filter`, (r) => `${r.name}|${r.created_at}`, false],
+    ["goal", "goals", `SELECT metric, period, period_key, target, created_at FROM goal`, (r) => `${r.metric}|${r.period}|${r.period_key}`, false],
+    ["app_setting", "settings", `SELECT key, value FROM app_setting`, (r) => String(r.key), false],
+    ["activity_edit", "historyCorrections", `SELECT at, source, source_id, field, before, after, reverted_at FROM activity_edit`, (r) => `${r.at}|${r.source}|${r.source_id}|${r.field}`, false],
+    ["board_entry", "boardEntries", `SELECT b.name AS board, b.created_at AS board_created, x.entity, x.tier, x.position, x.added_at,
+        CASE x.entity
+          WHEN 'character' THEN (SELECT uid FROM character WHERE id = x.entity_id)
+          WHEN 'franchise' THEN (SELECT uid FROM franchise WHERE id = x.entity_id)
+          WHEN 'run' THEN (SELECT uid FROM run WHERE id = x.entity_id)
+          WHEN 'segment' THEN (SELECT m.uid || '|' || ${SEG_KEY} FROM segment s JOIN media m ON m.id = s.media_id WHERE s.id = x.entity_id)
+          WHEN 'episode' THEN (SELECT m.uid || '|' || ${SEG_KEY} || '|' || e.number FROM episode e JOIN segment s ON s.id = e.segment_id JOIN media m ON m.id = s.media_id WHERE e.id = x.entity_id)
+          WHEN 'arc' THEN (SELECT m.uid || '|' || a.name || '|' || a.first_ep FROM arc a JOIN media m ON m.id = a.media_id WHERE a.id = x.entity_id)
+          WHEN 'unit' THEN (SELECT ${UNIT_KEY("u")} FROM reading_unit u WHERE u.id = x.entity_id)
+        END AS ref
+      FROM board_entry x JOIN ranking_board b ON b.id = x.board_id`, (r) => `${r.board}|${r.board_created}|${r.entity}|${r.ref}`, false],
+  ];
+  for (const [table, name, sql, key, perTitle] of optional) if (has(table)) domain(name, q(db, sql), key, perTitle ? (r) => (r.uid ? String(r.uid) : null) : undefined);
+  // New columns on old tables: only rows that use them, so an older library compares equal.
+  if (has("list") && q(db, `PRAGMA table_info(list)`).some((c) => c.name === "kind"))
+    domain("collectionDetails", q(db, `SELECT name, created_at, kind, rules, cover_url, favorite, note FROM list WHERE kind <> 'manual' OR rules IS NOT NULL OR cover_url IS NOT NULL OR favorite <> 0 OR note <> ''`), (r) => `${r.name}|${r.created_at}`);
+  if (has("list_item") && q(db, `PRAGMA table_info(list_item)`).some((c) => c.name === "note"))
+    domain("collectionItemNotes", q(db, `SELECT l.name AS list, l.created_at AS list_created, m.uid, i.note FROM list_item i JOIN list l ON l.id = i.list_id JOIN media m ON m.id = i.media_id WHERE i.note <> ''`), (r) => `${r.list}|${r.list_created}|${r.uid}`, (r) => String(r.uid));
+  if (q(db, `PRAGMA table_info(arc)`).some((c) => c.name === "scope"))
+    domain("arcScopes", q(db, `SELECT m.uid, a.name, a.first_ep, a.scope FROM arc a JOIN media m ON m.id = a.media_id WHERE a.scope <> 'episode'`), (r) => `${r.uid}|${r.name}|${r.first_ep}`, (r) => String(r.uid));
+  if (has("ranking_board") && q(db, `PRAGMA table_info(ranking_board)`).some((c) => c.name === "subject"))
+    domain("boardSubjects", q(db, `SELECT name, created_at, subject FROM ranking_board WHERE subject <> 'media'`), (r) => `${r.name}|${r.created_at}`);
   domain("dismissedRecommendations", q(db, `SELECT key, title, dismissed_at FROM recommendation_dismissed`), (r) => String(r.key));
 
   const perTitle: Record<string, string> = {};
   for (const [uid, parts] of [...perTitleParts.entries()].sort(([a], [b]) => a.localeCompare(b))) perTitle[uid] = sha(parts.sort().join("\n"));
+  const perTitleDomains: Record<string, Record<string, string>> = {};
+  for (const [uid, doms] of [...perTitleByDomain.entries()].sort(([a], [b]) => a.localeCompare(b)))
+    perTitleDomains[uid] = Object.fromEntries([...doms.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([d, lines]) => [d, sha(lines.sort().join("\n"))]));
 
   const byType = Object.fromEntries((q(db, `SELECT type, COUNT(*) n FROM media GROUP BY type ORDER BY type`) as { type: string; n: number }[]).map((r) => [r.type, Number(r.n)]));
   const byStatus = Object.fromEntries((q(db, `SELECT COALESCE(status, 'none') s, COUNT(*) n FROM review GROUP BY s ORDER BY s`) as { s: string; n: number }[]).map((r) => [r.s, Number(r.n)]));
@@ -194,12 +286,35 @@ export function buildInventory(db: DB, opts: { bytes?: number } = {}): Inventory
     titlesWithMalId: n(db, `SELECT COUNT(*) n FROM media WHERE mal_id IS NOT NULL`),
     titlesWithAnilistId: n(db, `SELECT COUNT(*) n FROM media WHERE anilist_id IS NOT NULL`),
     titlesWithTvmazeId: n(db, `SELECT COUNT(*) n FROM media WHERE tvmaze_id IS NOT NULL`),
+    ...(has("activity_session")
+      ? {
+          sessions: n(db, `SELECT COUNT(*) n FROM activity_session`),
+          runs: n(db, `SELECT COUNT(*) n FROM run`),
+          editions: n(db, `SELECT COUNT(*) n FROM edition`),
+          readingUnits: n(db, `SELECT COUNT(*) n FROM reading_unit`),
+          readingUnitsRead: n(db, `SELECT COUNT(*) n FROM reading_mark WHERE state = 'read'`),
+          milestones: n(db, `SELECT COUNT(*) n FROM milestone`),
+          criterionScores: n(db, `SELECT COUNT(*) n FROM criterion_score`),
+          characters: n(db, `SELECT COUNT(*) n FROM character`),
+          franchises: n(db, `SELECT COUNT(*) n FROM franchise`),
+          relations: n(db, `SELECT COUNT(*) n FROM media_relation`),
+          queueItems: n(db, `SELECT COUNT(*) n FROM queue_item`),
+          plans: n(db, `SELECT COUNT(*) n FROM plan_event`),
+          releaseEvents: n(db, `SELECT COUNT(*) n FROM release_event`),
+          spaces: n(db, `SELECT COUNT(*) n FROM space`),
+          services: n(db, `SELECT COUNT(*) n FROM service`),
+        }
+      : {}),
+    externalIds: has("media_external_id") ? n(db, `SELECT COUNT(*) n FROM media_external_id`) : 0,
     titlesWithUploadedPoster: n(db, `SELECT COUNT(*) n FROM media WHERE poster_url LIKE '/api/uploads/%' OR backdrop_url LIKE '/api/uploads/%'`),
   };
 
   const referenced = [
     ...new Set(
-      (q(db, `SELECT poster_url u FROM media WHERE poster_url LIKE '/api/uploads/%' UNION SELECT backdrop_url FROM media WHERE backdrop_url LIKE '/api/uploads/%'`) as { u: string }[]).map((r) =>
+      (q(db, [
+        `SELECT poster_url u FROM media WHERE poster_url LIKE '/api/uploads/%' UNION SELECT backdrop_url FROM media WHERE backdrop_url LIKE '/api/uploads/%'`,
+        ...(has("character") ? [`SELECT image_url FROM character WHERE image_url LIKE '/api/uploads/%'`, `SELECT poster_url FROM franchise WHERE poster_url LIKE '/api/uploads/%'`, `SELECT cover_url FROM reading_unit WHERE cover_url LIKE '/api/uploads/%'`, `SELECT cover_url FROM list WHERE cover_url LIKE '/api/uploads/%'`] : []),
+      ].join(" UNION ")) as { u: string }[]).map((r) =>
         r.u.slice("/api/uploads/".length),
       ),
     ),
@@ -214,6 +329,7 @@ export function buildInventory(db: DB, opts: { bytes?: number } = {}): Inventory
     summary,
     personal,
     perTitle,
+    perTitleDomains,
     uploads: { referenced },
   };
 }
@@ -222,23 +338,35 @@ export interface InventoryDiff {
   identical: boolean;
   personalIdentical: boolean;
   personal: { domain: string; before: number | null; after: number | null }[];
+  /** Kinds of record the older database couldn't hold at all (new schema), now present. Not a loss. */
+  personalNew: { domain: string; after: number }[];
   tables: { table: string; before: number | null; after: number | null; volatile: boolean }[];
   titlesMissing: string[];
   titlesAdded: string[];
   titlesChanged: string[];
+  /** For changed titles (format 2 inventories): which kinds of record changed. */
+  titleDomainsChanged: Record<string, string[]>;
 }
 
 /**
  * Compare two inventories. `personalIdentical` is the bar a migration or restore must
  * meet: every personal fingerprint equal. Counts alone are never treated as proof.
+ * A domain the "before" inventory doesn't have at all came from a newer schema; it is
+ * listed in `personalNew`, never silently ignored, and never counted as a loss.
  */
 export function compareInventories(before: Inventory, after: Inventory): InventoryDiff {
   const personal: InventoryDiff["personal"] = [];
+  const personalNew: InventoryDiff["personalNew"] = [];
+  const newDomains = new Set<string>();
   for (const d of new Set([...Object.keys(before.personal), ...Object.keys(after.personal)])) {
     const a = before.personal[d], b = after.personal[d];
-    // A kind of record added by a newer schema, still empty, is not a difference.
-    if ((!a && b?.count === 0) || (!b && a?.count === 0)) continue;
-    if (a?.sha256 !== b?.sha256) personal.push({ domain: d, before: a?.count ?? null, after: b?.count ?? null });
+    if (!a) {
+      newDomains.add(d);
+      if (b && b.count > 0) personalNew.push({ domain: d, after: b.count });
+      continue;
+    }
+    if (!b && a.count === 0) continue;
+    if (a.sha256 !== b?.sha256) personal.push({ domain: d, before: a.count, after: b?.count ?? null });
   }
   const tables: InventoryDiff["tables"] = [];
   for (const t of new Set([...Object.keys(before.tables), ...Object.keys(after.tables)])) {
@@ -246,17 +374,40 @@ export function compareInventories(before: Inventory, after: Inventory): Invento
     if ((!a && b?.rows === 0) || (!b && a?.rows === 0)) continue;
     if (a?.sha256 !== b?.sha256) tables.push({ table: t, before: a?.rows ?? null, after: b?.rows ?? null, volatile: Boolean(a?.volatile ?? b?.volatile) });
   }
-  const bt = before.perTitle, at = after.perTitle;
-  const titlesMissing = Object.keys(bt).filter((u) => !(u in at));
-  const titlesAdded = Object.keys(at).filter((u) => !(u in bt));
-  const titlesChanged = Object.keys(bt).filter((u) => u in at && bt[u] !== at[u]);
+  let titlesMissing: string[], titlesAdded: string[], titlesChanged: string[];
+  const titleDomainsChanged: Record<string, string[]> = {};
+  const bd = before.perTitleDomains, ad = after.perTitleDomains;
+  if (bd && ad) {
+    // Compare only kinds of record both databases can hold.
+    const shared = (doms: Record<string, string>) => Object.entries(doms).filter(([d]) => !newDomains.has(d));
+    const present = (doms: Record<string, string> | undefined) => Boolean(doms && shared(doms).length);
+    titlesMissing = Object.keys(bd).filter((u) => present(bd[u]) && !present(ad[u]));
+    titlesAdded = Object.keys(ad).filter((u) => present(ad[u]) && !present(bd[u]));
+    titlesChanged = [];
+    for (const u of Object.keys(bd)) {
+      if (!ad[u]) continue;
+      const changed = [...new Set([...shared(bd[u]).map(([d]) => d), ...shared(ad[u]).map(([d]) => d)])].filter((d) => bd[u][d] !== ad[u][d]);
+      if (changed.length) {
+        titlesChanged.push(u);
+        titleDomainsChanged[u] = changed.sort();
+      }
+    }
+  } else {
+    // An inventory made by older code: compare the format-1 per-title fingerprints.
+    const bt = before.perTitle, at = after.perTitle;
+    titlesMissing = Object.keys(bt).filter((u) => !(u in at));
+    titlesAdded = Object.keys(at).filter((u) => !(u in bt));
+    titlesChanged = Object.keys(bt).filter((u) => u in at && bt[u] !== at[u]);
+  }
   return {
     identical: personal.length === 0 && tables.length === 0,
     personalIdentical: personal.length === 0 && !titlesMissing.length && !titlesChanged.length && !titlesAdded.length,
     personal,
+    personalNew,
     tables,
     titlesMissing,
     titlesAdded,
     titlesChanged,
+    titleDomainsChanged,
   };
 }

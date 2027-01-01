@@ -1,4 +1,5 @@
 import Database from "better-sqlite3";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -10,9 +11,25 @@ import path from "node:path";
 
 export type DB = Database.Database;
 
+/**
+ * A schema step that rebuilds tables (SQLite can't change a CHECK constraint in place).
+ * Runs with foreign keys off (so dropping the old table can never cascade-delete children),
+ * inside one transaction, and is verified before it commits: every table's rows identical,
+ * indexes recreated, no foreign-key violations, integrity ok. Any failure rolls it all back.
+ */
+export interface RebuildMigration {
+  kind: "rebuild";
+  description: string;
+  /** Replace `from` with `to` in each table's CREATE statement. Already `to`: skipped. */
+  tables: { name: string; from: string; to: string }[];
+  /** Extra checks inside the transaction, after the rebuild (throw to roll back). */
+  verify?: (db: DB) => void;
+}
+export type Migration = string | RebuildMigration;
+
 /** Forward-only. NEVER edit one that has shipped: add a new one (see 10). */
 /** Forward-only schema steps. Exported read-only so tests can build older databases. */
-export const MIGRATIONS: readonly string[] = [
+export const MIGRATIONS: readonly Migration[] = [
   // 1 — initial schema
   `
   CREATE TABLE media (
@@ -509,6 +526,474 @@ export const MIGRATIONS: readonly string[] = [
     computed_at TEXT NOT NULL
   );
   `,
+  // 26 — games, books, manga and comics become real kinds. SQLite can't widen a CHECK
+  // constraint in place, so media and ranking_item are rebuilt with the verified procedure
+  // (foreign keys off, one transaction, every table checked identical before commit). Ids,
+  // uids, columns, indexes and every row are kept exactly.
+  {
+    kind: "rebuild",
+    description: "Allow game, book, manga and comic titles",
+    tables: [
+      { name: "media", from: "CHECK (type IN ('movie','tv','anime'))", to: "CHECK (type IN ('movie','tv','anime','game','book','manga','comic'))" },
+      { name: "ranking_item", from: "CHECK (kind IN ('movie', 'tv', 'anime'))", to: "CHECK (kind IN ('movie', 'tv', 'anime', 'game', 'book', 'manga', 'comic'))" },
+    ],
+  },
+  // 27 — the entertainment ecosystem. Additive only: new tables and new columns with defaults.
+  `
+  -- Kind-specific facts about a title (games, books, manga, comics). Optional, one row per title.
+  CREATE TABLE media_detail (
+    media_id           INTEGER PRIMARY KEY REFERENCES media(id) ON DELETE CASCADE,
+    subtitle           TEXT,
+    series_name        TEXT,
+    series_position    REAL,
+    publication_status TEXT CHECK (publication_status IS NULL OR publication_status IN ('announced','ongoing','hiatus','finished','cancelled')),
+    total_chapters     INTEGER,
+    total_volumes      INTEGER,
+    page_count         INTEGER,
+    multiplayer        INTEGER,
+    coop               INTEGER,
+    completion_level   TEXT CHECK (completion_level IS NULL OR completion_level IN ('main_story','full')),
+    completion_label   TEXT,
+    order_note         TEXT,
+    updated_at         TEXT NOT NULL
+  );
+  -- Developers, publishers, authors, artists, illustrators, narrators, translators.
+  CREATE TABLE media_creator (
+    id       INTEGER PRIMARY KEY,
+    media_id INTEGER NOT NULL REFERENCES media(id) ON DELETE CASCADE,
+    name     TEXT NOT NULL,
+    role     TEXT NOT NULL,
+    position INTEGER NOT NULL DEFAULT 0,
+    UNIQUE (media_id, name, role)
+  );
+  -- A work vs its editions: a book's hardcover/ebook/audiobook, a game's platform version.
+  CREATE TABLE edition (
+    id           INTEGER PRIMARY KEY,
+    uid          TEXT NOT NULL UNIQUE,
+    media_id     INTEGER NOT NULL REFERENCES media(id) ON DELETE CASCADE,
+    label        TEXT NOT NULL,
+    format       TEXT NOT NULL CHECK (format IN ('physical','digital','hardcover','paperback','ebook','audiobook','collected','omnibus','other')),
+    platform     TEXT,
+    publisher    TEXT,
+    isbn         TEXT,
+    released_on  TEXT,
+    page_count   INTEGER CHECK (page_count IS NULL OR page_count > 0),
+    duration_min INTEGER CHECK (duration_min IS NULL OR duration_min > 0),
+    note         TEXT NOT NULL DEFAULT '',
+    created_at   TEXT NOT NULL
+  );
+  CREATE INDEX edition_media ON edition(media_id);
+  -- Services and platforms you pay for or use.
+  CREATE TABLE service (
+    id          INTEGER PRIMARY KEY,
+    uid         TEXT NOT NULL UNIQUE,
+    name        TEXT NOT NULL,
+    category    TEXT NOT NULL CHECK (category IN ('streaming','gaming','platform','reading','cinema','music','other')),
+    cost_cents  INTEGER CHECK (cost_cents IS NULL OR cost_cents >= 0),
+    currency    TEXT,
+    billing     TEXT CHECK (billing IS NULL OR billing IN ('weekly','monthly','quarterly','yearly','once','free')),
+    renews_on   TEXT,
+    status      TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','trial','paused','cancelled')),
+    access      TEXT NOT NULL DEFAULT 'subscription' CHECK (access IN ('subscription','owned','shared','free')),
+    shared_with TEXT,
+    region      TEXT,
+    color       TEXT,
+    note        TEXT NOT NULL DEFAULT '',
+    created_at  TEXT NOT NULL,
+    updated_at  TEXT NOT NULL
+  );
+  -- How you can get at a title: owned outright is different from playable on a subscription.
+  CREATE TABLE media_access (
+    id         INTEGER PRIMARY KEY,
+    uid        TEXT NOT NULL UNIQUE,
+    media_id   INTEGER NOT NULL REFERENCES media(id) ON DELETE CASCADE,
+    edition_id INTEGER REFERENCES edition(id) ON DELETE SET NULL,
+    service_id INTEGER REFERENCES service(id) ON DELETE SET NULL,
+    access     TEXT NOT NULL CHECK (access IN ('owned','subscription','borrowed','library','rental','free','shared')),
+    platform   TEXT,
+    since      TEXT,
+    until      TEXT,
+    note       TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+  );
+  CREATE INDEX media_access_media ON media_access(media_id);
+  -- Playthroughs and read-throughs. Several per title; a new one never overwrites an old one.
+  CREATE TABLE run (
+    id            INTEGER PRIMARY KEY,
+    uid           TEXT NOT NULL UNIQUE,
+    media_id      INTEGER NOT NULL REFERENCES media(id) ON DELETE CASCADE,
+    edition_id    INTEGER REFERENCES edition(id) ON DELETE SET NULL,
+    number        INTEGER NOT NULL CHECK (number >= 1),
+    label         TEXT,
+    started_on    TEXT,
+    finished_on   TEXT,
+    outcome       TEXT NOT NULL DEFAULT 'active' CHECK (outcome IN ('active','paused','finished','main_story','full','abandoned')),
+    percent       REAL CHECK (percent IS NULL OR (percent >= 0 AND percent <= 100)),
+    position      REAL CHECK (position IS NULL OR position >= 0),
+    position_unit TEXT CHECK (position_unit IS NULL OR position_unit IN ('page','minute','chapter','percent','location')),
+    note          TEXT NOT NULL DEFAULT '',
+    created_at    TEXT NOT NULL,
+    updated_at    TEXT NOT NULL,
+    UNIQUE (media_id, number)
+  );
+  -- Together spaces: you and a partner (or a group), owner-managed and private.
+  CREATE TABLE space (
+    id         INTEGER PRIMARY KEY,
+    uid        TEXT NOT NULL UNIQUE,
+    name       TEXT NOT NULL,
+    color      TEXT,
+    note       TEXT NOT NULL DEFAULT '',
+    archived   INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+  CREATE TABLE space_member (
+    space_id  INTEGER NOT NULL REFERENCES space(id) ON DELETE CASCADE,
+    person_id INTEGER NOT NULL REFERENCES person(id) ON DELETE CASCADE,
+    PRIMARY KEY (space_id, person_id)
+  );
+  CREATE TABLE space_item (
+    space_id INTEGER NOT NULL REFERENCES space(id) ON DELETE CASCADE,
+    media_id INTEGER NOT NULL REFERENCES media(id) ON DELETE CASCADE,
+    list     TEXT NOT NULL DEFAULT 'watchlist' CHECK (list IN ('watchlist','active','done')),
+    position INTEGER NOT NULL,
+    added_at TEXT NOT NULL,
+    PRIMARY KEY (space_id, media_id)
+  );
+  -- Sessions: time actually spent playing, reading or listening (recorded, never estimated).
+  -- ended_at NULL with source 'timer' is a running timer.
+  CREATE TABLE activity_session (
+    id            INTEGER PRIMARY KEY,
+    uid           TEXT NOT NULL UNIQUE,
+    media_id      INTEGER NOT NULL REFERENCES media(id) ON DELETE CASCADE,
+    run_id        INTEGER REFERENCES run(id) ON DELETE SET NULL,
+    kind          TEXT NOT NULL CHECK (kind IN ('play','read','listen','watch')),
+    started_at    TEXT,
+    ended_at      TEXT,
+    duration_min  REAL CHECK (duration_min IS NULL OR duration_min >= 0),
+    from_pos      REAL,
+    to_pos        REAL,
+    unit          TEXT,
+    note          TEXT NOT NULL DEFAULT '',
+    space_id      INTEGER REFERENCES space(id) ON DELETE SET NULL,
+    also_personal INTEGER NOT NULL DEFAULT 1,
+    source        TEXT NOT NULL DEFAULT 'manual' CHECK (source IN ('manual','timer','import','backup')),
+    created_at    TEXT NOT NULL,
+    updated_at    TEXT NOT NULL
+  );
+  CREATE INDEX activity_session_media ON activity_session(media_id);
+  CREATE INDEX activity_session_time ON activity_session(started_at);
+  -- Game campaign checklists, missions, DLC, achievements.
+  CREATE TABLE milestone (
+    id         INTEGER PRIMARY KEY,
+    uid        TEXT NOT NULL UNIQUE,
+    media_id   INTEGER NOT NULL REFERENCES media(id) ON DELETE CASCADE,
+    kind       TEXT NOT NULL CHECK (kind IN ('milestone','chapter','mission','dlc','achievement')),
+    title      TEXT NOT NULL,
+    position   INTEGER NOT NULL,
+    done_at    TEXT,
+    percent    REAL CHECK (percent IS NULL OR (percent >= 0 AND percent <= 100)),
+    spoiler    INTEGER NOT NULL DEFAULT 0,
+    note       TEXT NOT NULL DEFAULT '',
+    source     TEXT NOT NULL DEFAULT 'manual',
+    created_at TEXT NOT NULL
+  );
+  CREATE INDEX milestone_media ON milestone(media_id, position);
+  -- Volumes, chapters, issues and collected editions. Numbers are text ("10.5", "Annual 1");
+  -- sort_key orders them; order_certain = 0 keeps "reading order unknown" visible.
+  CREATE TABLE reading_unit (
+    id            INTEGER PRIMARY KEY,
+    media_id      INTEGER NOT NULL REFERENCES media(id) ON DELETE CASCADE,
+    kind          TEXT NOT NULL CHECK (kind IN ('volume','chapter','issue','collected','part')),
+    parent_id     INTEGER REFERENCES reading_unit(id) ON DELETE SET NULL,
+    number        TEXT NOT NULL,
+    sort_key      REAL NOT NULL,
+    title         TEXT,
+    released_on   TEXT,
+    cover_url     TEXT,
+    continuity    TEXT,
+    pages         INTEGER,
+    order_certain INTEGER NOT NULL DEFAULT 1,
+    created_at    TEXT NOT NULL
+  );
+  CREATE UNIQUE INDEX reading_unit_identity ON reading_unit(media_id, kind, COALESCE(continuity, ''), number);
+  CREATE INDEX reading_unit_order ON reading_unit(media_id, sort_key);
+  CREATE TABLE reading_mark (
+    unit_id    INTEGER PRIMARY KEY REFERENCES reading_unit(id) ON DELETE CASCADE,
+    state      TEXT NOT NULL DEFAULT 'unread' CHECK (state IN ('unread','read','skipped')),
+    rating     REAL CHECK (rating IS NULL OR (rating >= 0.5 AND rating <= 5 AND rating * 2 = CAST(rating * 2 AS INTEGER))),
+    favorite   INTEGER NOT NULL DEFAULT 0,
+    read_at    TEXT,
+    updated_at TEXT NOT NULL,
+    CHECK (rating IS NULL OR state = 'read')
+  );
+  CREATE TABLE collected_issue (
+    collected_id INTEGER NOT NULL REFERENCES reading_unit(id) ON DELETE CASCADE,
+    issue_id     INTEGER NOT NULL REFERENCES reading_unit(id) ON DELETE CASCADE,
+    position     INTEGER NOT NULL,
+    PRIMARY KEY (collected_id, issue_id)
+  );
+  -- Arcs can now span chapters or issues as well as episodes.
+  ALTER TABLE arc ADD COLUMN scope TEXT NOT NULL DEFAULT 'episode';
+  -- Detailed ratings: optional criteria, scored on the same half-star scale. The overall rating
+  -- stays in review.rating and is never computed from these.
+  CREATE TABLE rating_criterion (
+    key        TEXT PRIMARY KEY,
+    label      TEXT NOT NULL,
+    kinds      TEXT NOT NULL DEFAULT '[]',
+    weight     REAL NOT NULL DEFAULT 1 CHECK (weight >= 0),
+    position   INTEGER NOT NULL DEFAULT 0,
+    hidden     INTEGER NOT NULL DEFAULT 0,
+    builtin    INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+  );
+  CREATE TABLE criterion_score (
+    media_id   INTEGER NOT NULL REFERENCES media(id) ON DELETE CASCADE,
+    criterion  TEXT NOT NULL,
+    score      REAL NOT NULL CHECK (score IS NULL OR (score >= 0.5 AND score <= 5 AND score * 2 = CAST(score * 2 AS INTEGER))),
+    note       TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (media_id, criterion)
+  );
+  -- Characters.
+  CREATE TABLE character (
+    id          INTEGER PRIMARY KEY,
+    uid         TEXT NOT NULL UNIQUE,
+    name        TEXT NOT NULL,
+    image_url   TEXT,
+    description TEXT,
+    provider    TEXT,
+    external_id TEXT,
+    rating      REAL CHECK (rating IS NULL OR (rating >= 0.5 AND rating <= 5 AND rating * 2 = CAST(rating * 2 AS INTEGER))),
+    favorite    INTEGER NOT NULL DEFAULT 0,
+    note        TEXT NOT NULL DEFAULT '',
+    created_at  TEXT NOT NULL,
+    updated_at  TEXT NOT NULL
+  );
+  CREATE UNIQUE INDEX character_external ON character(provider, external_id) WHERE external_id IS NOT NULL;
+  CREATE TABLE character_role (
+    character_id     INTEGER NOT NULL REFERENCES character(id) ON DELETE CASCADE,
+    media_id         INTEGER NOT NULL REFERENCES media(id) ON DELETE CASCADE,
+    role             TEXT NOT NULL DEFAULT 'supporting' CHECK (role IN ('protagonist','antagonist','supporting','minor','other')),
+    first_appearance TEXT,
+    first_sort       REAL,
+    source           TEXT NOT NULL DEFAULT 'manual',
+    PRIMARY KEY (character_id, media_id)
+  );
+  -- Boards can rank characters, seasons, episodes, arcs, chapters and franchises.
+  ALTER TABLE ranking_board ADD COLUMN subject TEXT NOT NULL DEFAULT 'media';
+  CREATE TABLE board_entry (
+    board_id   INTEGER NOT NULL REFERENCES ranking_board(id) ON DELETE CASCADE,
+    entity     TEXT NOT NULL CHECK (entity IN ('character','segment','episode','arc','franchise','unit','run')),
+    entity_id  INTEGER NOT NULL,
+    tier       TEXT,
+    position   INTEGER NOT NULL,
+    added_at   TEXT NOT NULL,
+    PRIMARY KEY (board_id, entity, entity_id)
+  );
+  -- Franchises, universes and relationships between works. Related works are linked,
+  -- never merged. Provider relationships are kept apart from yours; hiding one is a correction.
+  CREATE TABLE franchise (
+    id          INTEGER PRIMARY KEY,
+    uid         TEXT NOT NULL UNIQUE,
+    name        TEXT NOT NULL,
+    kind        TEXT NOT NULL DEFAULT 'franchise' CHECK (kind IN ('franchise','universe','series')),
+    description TEXT NOT NULL DEFAULT '',
+    poster_url  TEXT,
+    rating      REAL CHECK (rating IS NULL OR (rating >= 0.5 AND rating <= 5 AND rating * 2 = CAST(rating * 2 AS INTEGER))),
+    note        TEXT NOT NULL DEFAULT '',
+    created_at  TEXT NOT NULL,
+    updated_at  TEXT NOT NULL
+  );
+  CREATE TABLE franchise_member (
+    franchise_id   INTEGER NOT NULL REFERENCES franchise(id) ON DELETE CASCADE,
+    media_id       INTEGER NOT NULL REFERENCES media(id) ON DELETE CASCADE,
+    order_position INTEGER,
+    order_source   TEXT CHECK (order_source IS NULL OR order_source IN ('user','provider')),
+    continuity     TEXT,
+    note           TEXT NOT NULL DEFAULT '',
+    source         TEXT NOT NULL DEFAULT 'user' CHECK (source IN ('user','provider')),
+    added_at       TEXT NOT NULL,
+    PRIMARY KEY (franchise_id, media_id)
+  );
+  CREATE TABLE media_relation (
+    id            INTEGER PRIMARY KEY,
+    from_media_id INTEGER NOT NULL REFERENCES media(id) ON DELETE CASCADE,
+    to_media_id   INTEGER NOT NULL REFERENCES media(id) ON DELETE CASCADE,
+    relation      TEXT NOT NULL CHECK (relation IN ('sequel','prequel','spin_off','adaptation','source','remake','reboot','shared_universe','alternate','side_story','related')),
+    source        TEXT NOT NULL DEFAULT 'user' CHECK (source IN ('user','provider')),
+    provider      TEXT,
+    hidden        INTEGER NOT NULL DEFAULT 0,
+    note          TEXT NOT NULL DEFAULT '',
+    created_at    TEXT NOT NULL,
+    UNIQUE (from_media_id, to_media_id, relation, source),
+    CHECK (from_media_id <> to_media_id)
+  );
+  -- Collections: smart (rule-based) as well as curated, with covers, notes and favourites.
+  ALTER TABLE list ADD COLUMN kind TEXT NOT NULL DEFAULT 'manual';
+  ALTER TABLE list ADD COLUMN rules TEXT;
+  ALTER TABLE list ADD COLUMN cover_url TEXT;
+  ALTER TABLE list ADD COLUMN favorite INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE list ADD COLUMN note TEXT NOT NULL DEFAULT '';
+  ALTER TABLE list_item ADD COLUMN note TEXT NOT NULL DEFAULT '';
+  -- The queue: what to do next, in priority lanes. space_id set = a shared queue.
+  CREATE TABLE queue_item (
+    id         INTEGER PRIMARY KEY,
+    uid        TEXT NOT NULL UNIQUE,
+    media_id   INTEGER NOT NULL REFERENCES media(id) ON DELETE CASCADE,
+    space_id   INTEGER REFERENCES space(id) ON DELETE CASCADE,
+    lane       TEXT NOT NULL DEFAULT 'normal' CHECK (lane IN ('up_next','high','normal','someday')),
+    position   INTEGER NOT NULL,
+    note       TEXT NOT NULL DEFAULT '',
+    added_at   TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+  CREATE UNIQUE INDEX queue_item_unique ON queue_item(media_id, COALESCE(space_id, 0));
+  -- Three separate dates, never mixed: official releases (release_event), when you intend to
+  -- do something (plan_event) and when you actually did it (sessions, marks, reviews).
+  -- Plans store the local date and time as written, so they never shift with time zones.
+  CREATE TABLE plan_event (
+    id           INTEGER PRIMARY KEY,
+    uid          TEXT NOT NULL UNIQUE,
+    media_id     INTEGER REFERENCES media(id) ON DELETE SET NULL,
+    title        TEXT NOT NULL,
+    kind         TEXT NOT NULL CHECK (kind IN ('watch','play','read','listen','together','cinema','other')),
+    starts_on    TEXT NOT NULL,
+    start_time   TEXT,
+    duration_min INTEGER CHECK (duration_min IS NULL OR duration_min > 0),
+    target       TEXT,
+    note         TEXT NOT NULL DEFAULT '',
+    space_id     INTEGER REFERENCES space(id) ON DELETE SET NULL,
+    done_at      TEXT,
+    created_at   TEXT NOT NULL,
+    updated_at   TEXT NOT NULL
+  );
+  CREATE INDEX plan_event_day ON plan_event(starts_on);
+  CREATE TABLE release_event (
+    id            INTEGER PRIMARY KEY,
+    uid           TEXT NOT NULL UNIQUE,
+    media_id      INTEGER NOT NULL REFERENCES media(id) ON DELETE CASCADE,
+    kind          TEXT NOT NULL CHECK (kind IN ('release','cinema','digital','premiere','episode','finale','launch','dlc','publication','volume','chapter','issue','other')),
+    title         TEXT,
+    date          TEXT,
+    precision     TEXT NOT NULL DEFAULT 'day' CHECK (precision IN ('day','month','quarter','year','unknown')),
+    status        TEXT NOT NULL DEFAULT 'scheduled' CHECK (status IN ('scheduled','delayed','released','cancelled','tba')),
+    previous_date TEXT,
+    source        TEXT NOT NULL DEFAULT 'manual',
+    provider_ref  TEXT,
+    note          TEXT NOT NULL DEFAULT '',
+    created_at    TEXT NOT NULL,
+    updated_at    TEXT NOT NULL
+  );
+  CREATE INDEX release_event_date ON release_event(date);
+  -- Shared progress is its own record: watching an episode alone never marks it watched together.
+  CREATE TABLE shared_episode (
+    space_id   INTEGER NOT NULL REFERENCES space(id) ON DELETE CASCADE,
+    episode_id INTEGER NOT NULL REFERENCES episode(id) ON DELETE CASCADE,
+    marked_at  TEXT,
+    PRIMARY KEY (space_id, episode_id)
+  );
+  CREATE TABLE shared_unit (
+    space_id  INTEGER NOT NULL REFERENCES space(id) ON DELETE CASCADE,
+    unit_id   INTEGER NOT NULL REFERENCES reading_unit(id) ON DELETE CASCADE,
+    marked_at TEXT,
+    PRIMARY KEY (space_id, unit_id)
+  );
+  CREATE TABLE shared_rating (
+    space_id   INTEGER NOT NULL REFERENCES space(id) ON DELETE CASCADE,
+    media_id   INTEGER NOT NULL REFERENCES media(id) ON DELETE CASCADE,
+    rater      TEXT NOT NULL DEFAULT 'together',
+    rating     REAL CHECK (rating IS NULL OR (rating >= 0.5 AND rating <= 5 AND rating * 2 = CAST(rating * 2 AS INTEGER))),
+    note       TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (space_id, media_id, rater)
+  );
+  -- Where to get a title, as last verified by a provider (a cache: refreshed, not personal).
+  CREATE TABLE availability (
+    media_id     INTEGER NOT NULL REFERENCES media(id) ON DELETE CASCADE,
+    source       TEXT NOT NULL,
+    service_name TEXT NOT NULL,
+    offer        TEXT NOT NULL,
+    region       TEXT NOT NULL DEFAULT '',
+    url          TEXT,
+    verified_at  TEXT NOT NULL,
+    PRIMARY KEY (media_id, source, service_name, offer, region)
+  );
+  CREATE TABLE saved_filter (
+    id         INTEGER PRIMARY KEY,
+    name       TEXT NOT NULL,
+    scope      TEXT NOT NULL DEFAULT 'library',
+    query      TEXT NOT NULL,
+    position   INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+  );
+  CREATE TABLE goal (
+    id         INTEGER PRIMARY KEY,
+    metric     TEXT NOT NULL CHECK (metric IN ('books','pages','games','titles','episodes','chapters','minutes_read','minutes_played')),
+    period     TEXT NOT NULL CHECK (period IN ('year','month')),
+    period_key TEXT NOT NULL,
+    target     REAL NOT NULL CHECK (target > 0),
+    created_at TEXT NOT NULL,
+    UNIQUE (metric, period, period_key)
+  );
+  CREATE TABLE app_setting (
+    key        TEXT PRIMARY KEY,
+    value      TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+  -- Corrections to history keep the original value, so an edit can always be reversed.
+  CREATE TABLE activity_edit (
+    id        INTEGER PRIMARY KEY,
+    at        TEXT NOT NULL,
+    source    TEXT NOT NULL,
+    source_id TEXT NOT NULL,
+    field     TEXT NOT NULL,
+    before    TEXT,
+    after     TEXT,
+    reverted_at TEXT
+  );
+  -- Background job status survives restarts (volatile, not personal).
+  CREATE TABLE job_run (
+    key        TEXT PRIMARY KEY,
+    last_start TEXT,
+    last_end   TEXT,
+    last_ok    TEXT,
+    last_error TEXT,
+    outcome    TEXT,
+    runs       INTEGER NOT NULL DEFAULT 0,
+    failures   INTEGER NOT NULL DEFAULT 0
+  );
+  -- Provider ids stay in step with the title's id columns (older ids are kept as history).
+  INSERT OR IGNORE INTO media_external_id (media_id, provider, external_id, created_at)
+    SELECT id, 'tmdb:' || CASE type WHEN 'movie' THEN 'movie' ELSE 'tv' END, CAST(tmdb_id AS TEXT), created_at FROM media WHERE tmdb_id IS NOT NULL AND type IN ('movie','tv','anime')
+    UNION ALL SELECT id, 'imdb', imdb_id, created_at FROM media WHERE imdb_id IS NOT NULL AND imdb_id <> ''
+    UNION ALL SELECT id, 'mal', CAST(mal_id AS TEXT), created_at FROM media WHERE mal_id IS NOT NULL
+    UNION ALL SELECT id, 'anilist', CAST(anilist_id AS TEXT), created_at FROM media WHERE anilist_id IS NOT NULL
+    UNION ALL SELECT id, 'tvmaze', CAST(tvmaze_id AS TEXT), created_at FROM media WHERE tvmaze_id IS NOT NULL
+    UNION ALL SELECT id, 'letterboxd', letterboxd_url, created_at FROM media WHERE letterboxd_url IS NOT NULL AND letterboxd_url <> '';
+  CREATE TRIGGER media_external_ids_insert AFTER INSERT ON media BEGIN
+    INSERT OR IGNORE INTO media_external_id (media_id, provider, external_id, created_at)
+      SELECT NEW.id, p, v, NEW.created_at FROM (
+        SELECT CASE WHEN NEW.type = 'movie' THEN 'tmdb:movie' WHEN NEW.type IN ('tv','anime') THEN 'tmdb:tv' ELSE 'tmdb:' || NEW.type END AS p, CAST(NEW.tmdb_id AS TEXT) AS v
+        UNION ALL SELECT 'imdb', NEW.imdb_id UNION ALL SELECT 'mal', CAST(NEW.mal_id AS TEXT) UNION ALL SELECT 'anilist', CAST(NEW.anilist_id AS TEXT)
+        UNION ALL SELECT 'tvmaze', CAST(NEW.tvmaze_id AS TEXT) UNION ALL SELECT 'letterboxd', NEW.letterboxd_url
+      ) WHERE v IS NOT NULL AND v <> '';
+  END;
+  CREATE TRIGGER media_external_ids_update AFTER UPDATE OF tmdb_id, imdb_id, mal_id, anilist_id, tvmaze_id, letterboxd_url, type ON media BEGIN
+    INSERT OR IGNORE INTO media_external_id (media_id, provider, external_id, created_at)
+      SELECT NEW.id, p, v, NEW.updated_at FROM (
+        SELECT CASE WHEN NEW.type = 'movie' THEN 'tmdb:movie' WHEN NEW.type IN ('tv','anime') THEN 'tmdb:tv' ELSE 'tmdb:' || NEW.type END AS p, CAST(NEW.tmdb_id AS TEXT) AS v
+        UNION ALL SELECT 'imdb', NEW.imdb_id UNION ALL SELECT 'mal', CAST(NEW.mal_id AS TEXT) UNION ALL SELECT 'anilist', CAST(NEW.anilist_id AS TEXT)
+        UNION ALL SELECT 'tvmaze', CAST(NEW.tvmaze_id AS TEXT) UNION ALL SELECT 'letterboxd', NEW.letterboxd_url
+      ) WHERE v IS NOT NULL AND v <> '';
+  END;
+  CREATE TABLE provider_cache (
+    key        TEXT PRIMARY KEY,
+    body       TEXT NOT NULL,
+    fetched_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL
+  );
+  `,
 ];
 
 /** Whether the database was created just now (no earlier data), per connection. */
@@ -516,50 +1001,164 @@ export const freshDatabases = new WeakSet<DB>();
 
 const MAX_AUTO_SNAPSHOTS = 5;
 
+/** Snapshots taken before a schema update are kept forever: they are recovery points. */
+const isPermanentSnapshot = (f: string) => f.includes("before-schema") || f.includes("-permanent-");
+
 /**
  * A consistent copy of the whole database, written synchronously (VACUUM INTO).
- * Automatic copies are pruned to the newest few; manual ones are never touched.
+ * Older automatic copies are pruned to the newest few, but only after the new copy exists,
+ * and never the permanent pre-update ones. Manual copies are never touched.
  */
 export function snapshotSync(db: DB, file: string, label: string): string | null {
   if (file === ":memory:") return null;
   const dir = ensureDir(path.join(path.dirname(path.resolve(file)), "backups"));
   const out = path.join(dir, `watch-${new Date().toISOString().replace(/[:.]/g, "-")}-auto-${label}.db`);
-  // Make room first (oldest automatic copies go), so a full disk doesn't stop the copy.
-  const autos = fs.readdirSync(dir).filter((f) => f.includes("-auto-")).sort();
-  for (const old of autos.slice(0, Math.max(0, autos.length - (MAX_AUTO_SNAPSHOTS - 1)))) fs.rmSync(path.join(dir, old), { force: true });
   try {
     db.exec(`VACUUM INTO '${out.replace(/'/g, "''")}'`);
   } catch (e) {
     fs.rmSync(out, { force: true }); // never leave a half-written copy taking up space
     throw e;
   }
+  const autos = fs.readdirSync(dir).filter((f) => f.includes("-auto-") && !isPermanentSnapshot(f)).sort();
+  for (const old of autos.slice(0, Math.max(0, autos.length - MAX_AUTO_SNAPSHOTS))) fs.rmSync(path.join(dir, old), { force: true });
   return out;
 }
 
-function migrate(db: DB, file: string) {
+const tableNames = (db: DB) =>
+  (db.prepare(`SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name`).all() as { name: string }[]).map((r) => r.name);
+
+/**
+ * Open a snapshot read-only and check it really is a complete copy: integrity ok, same schema
+ * version, same tables, same row count in every table. Throws (and deletes it) if not.
+ */
+export function verifySnapshot(db: DB, snapshot: string): void {
+  let copy: DB | null = null;
+  try {
+    copy = new Database(snapshot, { readonly: true, fileMustExist: true });
+    const integrity = copy.pragma("integrity_check", { simple: true });
+    if (integrity !== "ok") throw new Error(`integrity check: ${integrity}`);
+    const v = (d: DB) => (d.prepare(`SELECT version FROM schema_version`).get() as { version: number } | undefined)?.version;
+    if (v(copy) !== v(db)) throw new Error(`schema version ${v(copy)} ≠ ${v(db)}`);
+    const a = tableNames(db), b = tableNames(copy);
+    if (a.join() !== b.join()) throw new Error("table list differs");
+    for (const t of a) {
+      const n = (d: DB) => Number((d.prepare(`SELECT COUNT(*) n FROM "${t}"`).get() as { n: number }).n);
+      if (n(db) !== n(copy)) throw new Error(`table ${t}: ${n(copy)} rows in the copy, ${n(db)} in the library`);
+    }
+  } catch (e) {
+    copy?.close();
+    copy = null;
+    fs.rmSync(snapshot, { force: true });
+    throw new Error(`The backup copy failed verification (${(e as Error).message}).`);
+  } finally {
+    copy?.close();
+  }
+}
+
+/** Row count and an exact content hash of every table (primary-key order). */
+function tableDigests(db: DB): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const name of tableNames(db)) {
+    const cols = db.prepare(`PRAGMA table_info("${name}")`).all() as { name: string; pk: number }[];
+    const pk = cols.filter((c) => c.pk > 0).sort((x, y) => x.pk - y.pk).map((c) => `"${c.name}"`);
+    const order = pk.length ? pk.join(", ") : "rowid";
+    const h = crypto.createHash("sha256");
+    let rows = 0;
+    for (const r of db.prepare(`SELECT * FROM "${name}" ORDER BY ${order}`).iterate()) {
+      h.update(JSON.stringify(r, (_k, x) => (typeof x === "bigint" ? x.toString() : Buffer.isBuffer(x) ? x.toString("base64") : x)));
+      h.update("\n");
+      rows++;
+    }
+    out.set(name, `${rows}:${h.digest("hex")}`);
+  }
+  return out;
+}
+
+const indexesOf = (db: DB, table: string) =>
+  db.prepare(`SELECT type, name, sql FROM sqlite_master WHERE tbl_name = ? AND type IN ('index', 'trigger') AND sql IS NOT NULL ORDER BY name`).all(table) as { type: string; name: string; sql: string }[];
+
+/** SQLite's documented 12-step table change, for one table. Caller: foreign keys off, in a transaction. */
+function rebuildTable(db: DB, name: string, from: string, to: string) {
+  const row = db.prepare(`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?`).get(name) as { sql: string } | undefined;
+  if (!row) throw new Error(`No table ${name} to rebuild.`);
+  if (row.sql.includes(to)) return; // already in the new form
+  if (!row.sql.includes(from)) throw new Error(`Rebuild of ${name}: the expected definition wasn't found, so nothing was changed.`);
+  const next = row.sql.replace(from, to);
+  const tmp = `${name}__rebuild`;
+  const createTmp = next.replace(/^CREATE TABLE\s+("?)[A-Za-z_]+\1/, `CREATE TABLE "${tmp}"`);
+  if (createTmp === next) throw new Error(`Couldn't rename ${name} in its CREATE statement.`);
+  const indexes = indexesOf(db, name);
+  const cols = (db.prepare(`PRAGMA table_info("${name}")`).all() as { name: string }[]).map((c) => `"${c.name}"`).join(", ");
+  db.exec(createTmp);
+  db.exec(`INSERT INTO "${tmp}" (${cols}) SELECT ${cols} FROM "${name}"`);
+  db.exec(`DROP TABLE "${name}"`);
+  db.exec(`ALTER TABLE "${tmp}" RENAME TO "${name}"`);
+  for (const ix of indexes) db.exec(ix.sql);
+  const after = indexesOf(db, name).map((i) => `${i.type}:${i.name}`).join();
+  if (after !== indexes.map((i) => `${i.type}:${i.name}`).join()) throw new Error(`Indexes on ${name} weren't all recreated.`);
+}
+
+/** Apply one migration. Throws (leaving the database exactly as it was) if anything fails. */
+export function applyMigration(db: DB, m: Migration, toVersion: number) {
+  const setVersion = () => db.prepare(`UPDATE schema_version SET version = ?`).run(toVersion);
+  if (typeof m === "string") {
+    db.transaction(() => {
+      db.exec(m);
+      setVersion();
+    })();
+    return;
+  }
+  const before = tableDigests(db);
+  db.pragma("foreign_keys = OFF"); // only possible outside a transaction
+  try {
+    db.transaction(() => {
+      for (const t of m.tables) rebuildTable(db, t.name, t.from, t.to);
+      m.verify?.(db);
+      const violations = db.pragma("foreign_key_check") as unknown[];
+      if (violations.length) throw new Error(`${violations.length} foreign-key violations after rebuilding.`);
+      const after = tableDigests(db);
+      for (const [t, d] of before) if (after.get(t) !== d) throw new Error(`Table ${t} changed during the rebuild.`);
+      if (after.size !== before.size) throw new Error("The set of tables changed during the rebuild.");
+      const integrity = db.pragma("integrity_check", { simple: true });
+      if (integrity !== "ok") throw new Error(`Integrity check after rebuild: ${integrity}`);
+      setVersion();
+    })();
+  } finally {
+    db.pragma("foreign_keys = ON");
+  }
+}
+
+/**
+ * Bring a database up to date. Before changing an existing library it takes a copy and
+ * verifies it; if the copy can't be made or verified, NOTHING is changed and opening fails
+ * with an explanation (free some space, or take a backup, then restart).
+ */
+export function runMigrations(db: DB, file: string, migrations: readonly Migration[] = MIGRATIONS) {
   db.exec(`CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL)`);
   const row = db.prepare(`SELECT version FROM schema_version`).get() as { version: number } | undefined;
   let current = row?.version ?? 0;
   if (!row) db.prepare(`INSERT INTO schema_version (version) VALUES (0)`).run();
+  if (current > migrations.length) throw new Error(`This library is at schema ${current}, newer than this version of the app (${migrations.length}). Refusing to open it.`);
   if (current === 0) freshDatabases.add(db);
-  // An update that changes the schema first copies the database, so nothing can be lost.
-  else if (current < MIGRATIONS.length) {
-    // If the copy can't be made (e.g. the volume is full), the update still goes ahead:
-    // migrations only ever add, and a failed copy must never stop your library opening.
+  else if (current < migrations.length && file !== ":memory:") {
     try {
-      snapshotSync(db, file, `before-schema-${current + 1}`);
+      const copy = snapshotSync(db, file, `before-schema-${current + 1}`);
+      if (copy) verifySnapshot(db, copy);
     } catch (e) {
-      console.error(`[db] couldn't save a backup before updating (continuing): ${(e as Error).message}`);
+      throw new Error(
+        `Not updating the library from schema ${current}: the safety copy couldn't be made or verified (${(e as Error).message}). ` +
+          `Nothing was changed. Free some space in the data folder (or take a backup) and restart.`,
+      );
     }
   }
-  while (current < MIGRATIONS.length) {
-    const sql = MIGRATIONS[current];
-    db.transaction(() => {
-      db.exec(sql);
-      db.prepare(`UPDATE schema_version SET version = ?`).run(current + 1);
-    })();
+  while (current < migrations.length) {
+    applyMigration(db, migrations[current], current + 1);
     current++;
   }
+}
+
+function migrate(db: DB, file: string) {
+  runMigrations(db, file);
 }
 
 const madeDirs = new Set<string>();

@@ -6,6 +6,7 @@ import { JobsPanel } from "@/components/studio/JobsPanel";
 import { SessionsPanel } from "@/components/studio/SessionsPanel";
 import { listMergeLog } from "@/lib/repo/safeMerge";
 import { listJobs } from "@/lib/jobs";
+import { ensureJobSteps } from "@/lib/episodes/sync";
 import { dataFreezeActive } from "@/lib/freeze";
 
 export const metadata = { title: "Data health" };
@@ -13,6 +14,7 @@ export const metadata = { title: "Data health" };
 /** Everything about the safety of your records: merges to review, duplicates, jobs and devices. */
 export default async function HealthPage() {
   await requireOwnerPage("/studio/health");
+  ensureJobSteps();
   return (
     <Shell active="health">
       <header className="page-head">

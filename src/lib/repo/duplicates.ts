@@ -4,7 +4,7 @@ import { normalizeTitle } from "../domain/text";
 import { baseTitle } from "../domain/animeSeasons";
 import type { MediaType, ReviewSource } from "../domain/types";
 import { audit } from "./audit";
-import { mergeEntries, type MergeReport } from "./safeMerge";
+import { mergeEntries, sameFormatFamily, type MergeReport } from "./safeMerge";
 
 /**
  * The same film or show imported twice (e.g. once from Letterboxd, once from IMDb).
@@ -57,7 +57,10 @@ export function findDuplicates(db = getDb()): DuplicateGroup[] {
   // IMDb ids each group already holds: two different IMDb ids are two different titles, whatever the name.
   const imdbOf = new Map(rows.map((r) => [r.id, new Set(r.imdb_id ? [r.imdb_id] : [])]));
   const weak = new Set<number>(); // groups joined at least once by name rather than by id
+  const typeOf = new Map(rows.map((r) => [r.id, r.type as string]));
   const join = (a: number, b: number, byId = false) => {
+    // A book and its film, a manga and its anime: related works, never duplicates.
+    if (!sameFormatFamily(typeOf.get(a)!, typeOf.get(b)!)) return;
     const [ra, rb] = [find(a), find(b)];
     if (ra === rb) {
       if (!byId) weak.add(ra);
@@ -77,7 +80,8 @@ export function findDuplicates(db = getDb()): DuplicateGroup[] {
     else seen.set(k, id);
   };
   // A movie can match an anime film, a show can match an anime series, but a movie never matches a show.
-  const families: Record<MediaType, string[]> = { movie: ["film"], tv: ["series"], anime: ["film", "series"] };
+  // Games, books, manga and comics only ever match their own kind.
+  const families: Record<string, string[]> = { movie: ["film"], tv: ["series"], anime: ["film", "series"], game: ["game"], book: ["book"], manga: ["manga"], comic: ["comic"] };
   for (const r of rows) {
     link(r.imdb_id ? `imdb:${r.imdb_id}` : null, r.id, true);
     // TMDB numbers movies and shows separately, so only compare within the same kind.
@@ -88,7 +92,7 @@ export function findDuplicates(db = getDb()): DuplicateGroup[] {
   // disagree on the year by one (festival vs. release). An entry with no year matches a lone namesake.
   const byName = new Map<string, Row[]>();
   for (const r of rows)
-    for (const f of families[r.type])
+    for (const f of families[r.type] ?? [r.type])
       for (const t of new Set([key(r.title), key(r.original_title)]))
         if (t) byName.set(`${f}:${t}`, [...(byName.get(`${f}:${t}`) ?? []), r]);
   for (const list of byName.values()) {
