@@ -81,5 +81,5 @@ export interface RollbackData {
   reviews: { mediaId: number; before: Record<string, unknown> | null; after: Record<string, unknown> | null }[];
   externalIds: { mediaId: number; provider: string; externalId: string }[];
   importRecords: { source: string; externalId: string; before: Record<string, unknown> | null }[];
-  createdStamps: { mediaId: number; updatedAt: string; version: number }[];
+  createdStamps: { mediaId: number; updatedAt: string; version: number; reviewAt?: string | null }[];
 }

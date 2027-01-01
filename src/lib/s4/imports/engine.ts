@@ -212,8 +212,8 @@ export function applyImport(batchId: number, decisions: Decision[] = [], db: DB 
         );
         if (p.item.fields.creator && p.item.kind === "book") db.prepare(`INSERT INTO media_creator (media_id, name, role, position) VALUES (?, ?, 'author', 0)`).run(mediaId, p.item.fields.creator.slice(0, 200));
         rb.created.push(mediaId);
-        const st = db.prepare(`SELECT updated_at, version FROM media WHERE id = ?`).get(mediaId) as { updated_at: string; version: number };
-        rb.createdStamps.push({ mediaId, updatedAt: st.updated_at, version: st.version });
+        const st = db.prepare(`SELECT m.updated_at, m.version, r.updated_at AS r_at FROM media m LEFT JOIN review r ON r.media_id = m.id WHERE m.id = ?`).get(mediaId) as { updated_at: string; version: number; r_at: string | null };
+        rb.createdStamps.push({ mediaId, updatedAt: st.updated_at, version: st.version, reviewAt: st.r_at });
         filled = FILLABLE.filter((k) => f[k] != null && f[k] !== "");
         res.created++;
       } else {
@@ -261,7 +261,9 @@ export function rollbackImport(batchId: number, db: DB = getDb()) {
     const edited: string[] = [];
     for (const s of rb.createdStamps) {
       const cur = db.prepare(`SELECT m.title, m.updated_at, m.version, r.updated_at AS r_at FROM media m LEFT JOIN review r ON r.media_id = m.id WHERE m.id = ?`).get(s.mediaId) as { title: string; updated_at: string; version: number; r_at: string | null } | undefined;
-      if (cur && (cur.version !== s.version || cur.updated_at !== s.updatedAt || (cur.r_at && cur.r_at > s.updatedAt))) edited.push(cur.title);
+      // Compare with the exact stamps taken at import time (not "later than": both can share a millisecond or differ by one).
+      const reviewEdited = s.reviewAt !== undefined ? cur?.r_at !== s.reviewAt : Boolean(cur?.r_at && cur.r_at > s.updatedAt);
+      if (cur && (cur.version !== s.version || cur.updated_at !== s.updatedAt || reviewEdited)) edited.push(cur.title);
     }
     for (const r of rb.reviews) if (!sameRow(reviewRow(db, r.mediaId), r.after)) edited.push((db.prepare(`SELECT title FROM media WHERE id = ?`).get(r.mediaId) as { title: string } | undefined)?.title ?? `#${r.mediaId}`);
     if (edited.length) throw new RepoError("conflict", `You've changed ${edited.length} of these titles since importing (${edited.slice(0, 3).join(", ")}${edited.length > 3 ? "…" : ""}), so nothing was rolled back. Undo those edits or remove the titles yourself.`);
