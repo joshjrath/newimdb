@@ -2,6 +2,8 @@ import { requireOwnerPage } from "@/lib/guard";
 import { Shell } from "@/components/Shell";
 import { listServices, monthlyCost, upcomingRenewals } from "@/lib/repo/eco/services";
 import { ServicesBoard } from "@/components/eco/social/ServicesBoard";
+import { servicesInsight } from "@/lib/intel/services";
+import { ServicesIntel } from "@/components/intel/services/ServicesIntel";
 
 export const metadata = { title: "Services" };
 
@@ -16,6 +18,7 @@ export default async function ServicesPage() {
         </div>
       </header>
       <ServicesBoard initial={listServices()} monthly={monthlyCost()} renewals={upcomingRenewals(30).map((s) => ({ id: s.id, name: s.name, renewsOn: s.renewsOn!, costCents: s.costCents, currency: s.currency }))} />
+      <ServicesIntel insight={servicesInsight()} />
     </Shell>
   );
 }

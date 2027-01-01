@@ -14,6 +14,7 @@ import { refreshImdbRatings } from "../imdb/ratingsJob";
 import { getDb } from "../db";
 import { announceFreeze } from "../freeze";
 import { backgroundJobsOff, jobAllowed, registerJobStep, runJob } from "../jobs";
+import { registerNotificationJob } from "../intel/notify/job";
 import { tvmazeEpisodesBySeason, tvmazeLookupImdb } from "../providers/tvmaze";
 import { tmdbConfigured, tmdbFindByImdb, tmdbTv } from "../providers/tmdb";
 import { fillEmptyMetadata } from "../repo/media";
@@ -157,9 +158,10 @@ function registerSteps() {
   registerJobStep("filler", () => runFillerCheck().then((r) => r.checked)); // filler from animefillerlist.com
   registerJobStep("episodes", () => runEpisodeSync({ limit: 40 }).then((r) => r.checked));
   registerJobStep("keywords", () => startKeywordJob({ quiet: true })); // newly added titles pick up keyword genres (e.g. Superhero) too
+  registerNotificationJob(); // opt-in in-app reminders and briefing (src/lib/intel/notify)
 }
 
-const ORDER = ["cleanup", "duplicates", "status", "franchise", "category", "posters", "recommendations", "catalog", "imdb", "filler", "episodes", "keywords"];
+const ORDER = ["cleanup", "duplicates", "status", "franchise", "category", "posters", "recommendations", "catalog", "imdb", "filler", "episodes", "keywords", "notifications"];
 
 /**
  * Start the background schedule (called once at server start). BACKGROUND_JOBS=off stops it
