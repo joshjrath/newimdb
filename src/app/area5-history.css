@@ -3,6 +3,9 @@
 .tm-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .tm-head .eyebrow a, .page-head .eyebrow a { color: inherit; }
 .tm-head-links { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+@media (max-width: 620px) { .tm-head-links { gap: 4px; } .tm-head-links .btn { padding: 6px 10px; font-size: 12.5px; } }
+.tm-legend-wrap summary { cursor: pointer; font-size: 12.5px; color: var(--ink3); }
+.tm-legend-wrap[open] summary { margin-bottom: 8px; }
 
 /* controls */
 .tm-controls { display: grid; gap: 12px; margin: 8px 0 18px; }
@@ -41,7 +44,7 @@
 .tm-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 360px); gap: 22px; align-items: start; }
 @media (max-width: 980px) { .tm-layout { grid-template-columns: minmax(0, 1fr); } }
 .tm-side { display: grid; gap: 16px; }
-.tm-card { padding: 18px 20px; border-radius: var(--r-m); background: var(--card); }
+.tm-card { display: block; padding: 18px 20px; border-radius: var(--r-m); background: var(--card); }
 .tm-card h2 { font-size: 19px; margin-bottom: 10px; }
 .tm-card h3 { font-size: 14px; margin: 14px 0 6px; color: var(--ink2); }
 .tm-card h4 { font-size: 13px; margin: 10px 0 6px; color: var(--ink2); }
@@ -103,7 +106,8 @@
 .tm-table tbody th { font-weight: 600; }
 .tm-up { color: var(--green-soft); }
 .tm-down { color: var(--red-soft); }
-@media (max-width: 620px) { .tm-table { display: block; overflow-x: auto; } }
+.tm-card:has(> .tm-table) { overflow-x: auto; }
+@media (max-width: 620px) { .tm-table th, .tm-table td { padding: 6px 5px; } }
 
 .tm-empty { padding: 28px 22px; border-radius: var(--r-m); background: var(--card); border: 1px dashed var(--line); text-align: center; color: var(--ink2); }
 .tm-empty strong { display: block; font: 700 16px var(--display); color: var(--ink); margin-bottom: 4px; }

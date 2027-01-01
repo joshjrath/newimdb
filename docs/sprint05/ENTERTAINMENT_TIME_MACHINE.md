@@ -78,7 +78,18 @@ Moments are checked with the same `visibleMask` rule as the Moments page (`posit
 
 ## Performance
 
-Measured on a copy of the 6,002-title rehearsal library (the copy was migrated on open; the original was never opened). See the numbers in the completion report for this area. The timeline queries each source with date bounds (±1 day for time zones) and builds only the current page.
+Measured on a copy of the 6,002-title rehearsal library (migrated to v35 on open; the original file was never opened), production build, `next start`, full page response time with curl, five requests each (the first includes building the activity ledger once):
+
+| Page | Requests (seconds) |
+| --- | --- |
+| `/history` (month) | 0.89 (first), 0.40, 0.25, 0.21, 0.19 |
+| `/history?zoom=week` | 0.23, 0.26, 0.19, 0.21, 0.22 |
+| `/history?zoom=year` | 0.16, 0.12, 0.13, 0.15, 0.15 |
+| `/history?zoom=lifetime` | 0.38, 0.30, 0.27, 0.25, 0.26 |
+| `/history/compare` | 0.11, 0.10, 0.09, 0.09, 0.08 |
+| `/insights/ratings` | 0.20, 0.13, 0.12, 0.14, 0.12 |
+
+How: each source is queried with date bounds (±1 day for time zones); entries are built cheaply, then titles, posters and moment spoiler checks are resolved only for the page shown; the library and the forecast model are memoised per connection, keyed by SQLite's change counters (any write invalidates them), like the activity ledger.
 
 ## Links for the UX area
 

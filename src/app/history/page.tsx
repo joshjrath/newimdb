@@ -88,11 +88,14 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
           {cov.ratingHistorySince ? <> Rating Lab history since {fmtDay(cov.ratingHistorySince)}.</> : null}
           {cov.undated ? <> {cov.undated} record{cov.undated === 1 ? " has" : "s have"} no date and can&apos;t be placed on the timeline.</> : null}
         </p>
-        <ul className="tm-legend" aria-label="Labels">
-          {(["recorded", "derived", "correction", "retrospective", "current"] as const).map((b) => (
-            <li key={b}><BasisChip basis={b} /> <span className="muted">{BASIS_TEXT[b].help}</span></li>
-          ))}
-        </ul>
+        <details className="tm-legend-wrap">
+          <summary>What the labels mean</summary>
+          <ul className="tm-legend" aria-label="Labels">
+            {(["recorded", "derived", "correction", "retrospective", "current"] as const).map((b) => (
+              <li key={b}><BasisChip basis={b} /> <span className="muted">{BASIS_TEXT[b].help}</span></li>
+            ))}
+          </ul>
+        </details>
       </section>
 
       {view.buckets.length > 1 ? (
