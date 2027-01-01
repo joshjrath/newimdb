@@ -11,8 +11,11 @@ export const dynamic = "force-dynamic";
 export default async function AwardsPage() {
   await requireOwnerPage("/awards");
   const list = listCeremonies();
-  const year = new Date().getUTCFullYear();
-  const suggested = list.some((c) => c.year === year) ? year : list.some((c) => c.year === year - 1) ? year : year - 1;
+  const today = new Date();
+  const year = today.getUTCFullYear();
+  // Early in the year (January–February) the year that just ended is the natural one to look back
+  // on, unless it already has a ceremony; otherwise the current year. Always editable.
+  const suggested = today.getUTCMonth() <= 1 && !list.some((c) => c.year === year - 1) ? year - 1 : year;
   const drafts = list.filter((c) => c.status === "draft");
   const archive = list.filter((c) => c.status === "final");
   const Row = ({ c }: { c: (typeof list)[number] }) => (
@@ -34,7 +37,7 @@ export default async function AwardsPage() {
       {drafts.length > 0 && (
         <section className="panel dp-section" aria-labelledby="dr-h"><h2 id="dr-h">In progress</h2><ul className="dp-list">{drafts.map((c) => <Row key={c.id} c={c} />)}</ul></section>
       )}
-      <NewCeremony suggestedYear={suggested} />
+      <NewCeremony suggestedYear={suggested} currentYear={year} />
       <section className="panel dp-section" aria-labelledby="ar-h">
         <h2 id="ar-h">Archive</h2>
         {archive.length === 0 ? <p className="muted">Finalized ceremonies are kept here permanently.</p> : <ul className="dp-list">{archive.map((c) => <Row key={c.id} c={c} />)}</ul>}

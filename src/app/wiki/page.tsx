@@ -45,7 +45,7 @@ export default async function WikiIndex({ searchParams }: { searchParams: Promis
             <li key={n.id}>
               <Link href={`/wiki/${encodeURIComponent(n.slug)}`}><strong>{n.title}</strong></Link>
               <span className={`wk-badge v-${n.verification}`}>{VERIFICATION_LABEL[n.verification]}</span>
-              <small className="sub">{n.kind}{n.subject ? ` · about ${n.subject.title}` : ""} · edited {n.updatedAt.slice(0, 10)}</small>
+              <small className="sub">{n.kind}{n.subject ? ` · about ${n.subject.title}` : ""} · <span className="wk-nowrap">edited {n.updatedAt.slice(0, 10)}</span></small>
             </li>
           ))}
         </ul>

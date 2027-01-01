@@ -12,7 +12,7 @@ import { SubjectChip, SubjectPicker } from "./ui";
 type View = ReturnType<typeof ceremonyView>;
 const STATUS_LABEL: Record<NomineeStatus, string> = { nominee: "Nominee", shortlist: "Shortlist", winner: "Winner", honorable: "Honourable mention" };
 
-export function NewCeremony({ suggestedYear }: { suggestedYear: number }) {
+export function NewCeremony({ suggestedYear, currentYear }: { suggestedYear: number; currentYear?: number }) {
   const [mode, setMode] = useState<"year" | "custom">("year");
   const [year, setYear] = useState(String(suggestedYear));
   const [from, setFrom] = useState("");
@@ -36,7 +36,7 @@ export function NewCeremony({ suggestedYear }: { suggestedYear: number }) {
         <button type="button" className="chip" aria-pressed={mode === "custom"} onClick={() => setMode("custom")}>Custom period</button>
       </div>
       {mode === "year" ? (
-        <label className="field"><span>Year</span><input className="input" inputMode="numeric" value={year} onChange={(e) => setYear(e.target.value.replace(/\D/g, "").slice(0, 4))} /></label>
+        <label className="field"><span>Year</span><input className="input" inputMode="numeric" value={year} onChange={(e) => setYear(e.target.value.replace(/\D/g, "").slice(0, 4))} aria-describedby="nc-year-hint" /><small id="nc-year-hint" className="muted dp-small">{currentYear != null && suggestedYear < currentYear ? `Suggested: ${suggestedYear}, the year that just ended. Type any year.` : "Type any year."}</small></label>
       ) : (
         <div className="dp-row">
           <label className="field"><span>From</span><input className="input" type="date" value={from} onChange={(e) => setFrom(e.target.value)} required /></label>
