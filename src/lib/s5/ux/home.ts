@@ -42,7 +42,7 @@ export function homeMemories(db: DB = getDb(), limit = 6): { items: HomeMemoryIt
   }
   if (has(db, "journal_entry"))
     for (const r of db.prepare(`SELECT id, title, body, entry_date, created_at FROM journal_entry WHERE deleted_at IS NULL ORDER BY COALESCE(entry_date, substr(created_at, 1, 10)) DESC, id DESC LIMIT 4`).all() as { id: number; title: string; body: string; entry_date: string | null; created_at: string }[])
-      out.push({ kind: "journal", title: r.title.trim() || (r.body.trim().slice(0, 60) + (r.body.trim().length > 60 ? "…" : "")) || "Untitled entry", line: `Journal${r.entry_date ? ` · ${r.entry_date}` : ""}`, href: `/journal?entry=${r.id}`, at: r.entry_date ?? r.created_at, posterUrl: null });
+      out.push({ kind: "journal", title: r.title.trim() || (r.body.trim().slice(0, 60) + (r.body.trim().length > 60 ? "…" : "")) || "Untitled entry", line: `Journal${r.entry_date ? ` · ${r.entry_date}` : ""}`, href: `/journal/${r.id}`, at: r.entry_date ?? r.created_at, posterUrl: null });
   if (has(db, "history_event"))
     for (const r of db
       .prepare(`SELECT h.id, h.kind, h.occurred_at, h.media_id, m.title, m.type, m.poster_url FROM history_event h LEFT JOIN media m ON m.id = h.media_id WHERE h.kind IN ('completed','franchise_milestone','award_finalized','challenge_completed') AND h.source IN ('recorded','import','sync') ORDER BY h.occurred_at DESC LIMIT 4`)

@@ -18,9 +18,9 @@ const OPEN_EVENT = "palette:open";
 const CAPTURE = "#capture";
 const ACTIONS: { label: string; sub: string; href: string; icon: string; words: string }[] = [
   { label: "Quick capture", sub: "Mark an episode, log a film, a chapter, a session, a rating or a moment", href: CAPTURE, icon: "M12 5v14 M5 12h14", words: "capture log mark watched episode chapter session rate rating moment note quick today" },
-  { label: "Write in your journal", sub: "A new journal entry", href: "/journal?new=1", icon: "M6 3h11a2 2 0 012 2v16H8a2 2 0 01-2-2z M10 7h6 M10 11h6", words: "journal write entry reflection new" },
-  { label: "Start a tournament", sub: "A bracket of titles, characters or franchises", href: "/arena/tournaments?new=1", icon: "M8 4h8v6a4 4 0 01-8 0z M12 14v3 M8 20h8", words: "tournament bracket new start" },
-  { label: "Start a draft", sub: "A fantasy draft", href: "/arena/drafts?new=1", icon: "M8 4h8v6a4 4 0 01-8 0z M12 14v3 M8 20h8", words: "draft fantasy new start" },
+  { label: "Write in your journal", sub: "A new journal entry", href: "/journal/new", icon: "M6 3h11a2 2 0 012 2v16H8a2 2 0 01-2-2z M10 7h6 M10 11h6", words: "journal write entry reflection new" },
+  { label: "Start a tournament", sub: "A bracket of titles, characters or franchises", href: "/arena/tournaments", icon: "M8 4h8v6a4 4 0 01-8 0z M12 14v3 M8 20h8", words: "tournament bracket new start" },
+  { label: "Start a draft", sub: "A fantasy draft", href: "/arena/drafts", icon: "M8 4h8v6a4 4 0 01-8 0z M12 14v3 M8 20h8", words: "draft fantasy new start" },
   { label: "Find something to watch", sub: "Recommendations from your ratings", href: "/recommended", icon: "M12 3a9 9 0 100 18 9 9 0 000-18z M15.5 8.5l-2 5-5 2 2-5z", words: "watch tonight recommend what should i watch find something" },
   { label: "Add a title", sub: "Movie, show, anime, game, book, manga or comic", href: "/studio/new", icon: "M12 5v14 M5 12h14", words: "add new create log" },
   { label: "Import & backup", sub: "Letterboxd, IMDb, JSON backup, full backup", href: "/studio/import", icon: "M12 4v12 M7 11l5 5 5-5 M5 20h14", words: "import export backup restore letterboxd imdb" },

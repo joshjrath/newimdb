@@ -5,7 +5,7 @@ import { openDatabase, setDbForTests, type DB } from "@/lib/db";
 import { createMedia } from "@/lib/repo/media";
 import { addCharacter, setFirstAppearance } from "@/lib/repo/eco/ratings";
 import { search, rebuildSearchIndex, SEARCH_KINDS, KIND_LABEL } from "@/lib/s4/search";
-import { registerBridgeSearchProvider } from "@/lib/s4/search/bridge";
+import { registerBridgeSearchProvider, authorizedBridgeSearch } from "@/lib/s4/search/bridge";
 import { recordHistory } from "@/lib/s5/history/record";
 
 // ALL DATA IS FICTIONAL.
@@ -15,7 +15,7 @@ beforeEach(() => {
   db = openDatabase(":memory:");
   setDbForTests(db);
 });
-afterEach(() => registerBridgeSearchProvider(null));
+afterEach(() => registerBridgeSearchProvider(authorizedBridgeSearch));
 
 function show(n: number, title: string) {
   const eps = Array.from({ length: n }, (_, i) => ({ number: i + 1, title: `Ep ${i + 1}`, airDate: null, overview: null, providerRef: null }));
@@ -42,7 +42,7 @@ describe("Search 2.0 indexes the Sprint 05 records", () => {
     const r = search("lighthouse");
     const j = r.hits.filter((h) => h.kind === "journal");
     expect(j.map((h) => h.id)).toEqual([id]);
-    expect(j[0].href).toBe(`/journal?entry=${id}`);
+    expect(j[0].href).toBe(`/journal/${id}`);
     expect(JSON.stringify(r)).not.toContain("secret draft");
     // soft-deleting later removes it at the next search (fingerprint changes)
     db.prepare(`UPDATE journal_entry SET deleted_at = ? WHERE id = ?`).run(NOW, id);
@@ -115,6 +115,22 @@ describe("Search 2.0 indexes the Sprint 05 records", () => {
       throw new Error("provider failure");
     });
     expect(kinds("moonwell")).toEqual([]); // fails closed
+  });
+
+  it("wired to authorizedBridgeRecords: only granted, active, authorised kinds; mock data says so", () => {
+    const conn = db.prepare(`INSERT INTO bridge_connection (uid, app, label, status, created_at, updated_at) VALUES ('c1', 'mock', 'Mock', 'active', ?, ?) RETURNING id`).get(NOW, NOW) as { id: number };
+    db.prepare(`INSERT INTO bridge_scope (connection_id, scope, direction, granted_at) VALUES (?, 'life.interests.read', 'import', ?), (?, 'life.shared_interests.read', 'import', ?)`).run(conn.id, NOW, conn.id, NOW);
+    const rec = db.prepare(`INSERT INTO bridge_record (connection_id, origin_app, origin_id, kind, data, version, received_at, updated_at, scope) VALUES (?, 'mock', ?, ?, ?, '1', ?, ?, ?)`);
+    rec.run(conn.id, "i1", "interest", JSON.stringify({ title: "Zephyrine sea shanties" }), NOW, NOW, "life.interests.read");
+    rec.run(conn.id, "s1", "shared_interest", JSON.stringify({ title: "Zephyrine with Alex" }), NOW, NOW, "life.shared_interests.read");
+    const hits = search("zephyrine").hits;
+    expect(hits.map((h) => [h.kind, h.title])).toEqual([["bridge", "Zephyrine sea shanties"]]);
+    expect(JSON.stringify(hits)).toContain("(mock data)");
+    db.prepare(`UPDATE bridge_connection SET status = 'paused' WHERE id = ?`).run(conn.id);
+    expect(kinds("zephyrine")).toEqual([]);
+    db.prepare(`UPDATE bridge_connection SET status = 'active' WHERE id = ?`).run(conn.id);
+    db.prepare(`UPDATE bridge_scope SET revoked_at = ? WHERE scope = 'life.interests.read'`).run(NOW);
+    expect(kinds("zephyrine")).toEqual([]);
   });
 
   it("older kinds still work alongside (titles, characters within progress)", () => {

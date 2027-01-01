@@ -112,8 +112,8 @@ export function UniversePersonal({ p, completion, insights, franchiseId }: { p: 
         <div className="ux-uv-empty">
           <p>Rate titles, favourite characters, capture moments or write in your journal about this universe and it all gathers here.</p>
           <div className="toolbar">
-            <Link className="btn small" href={`/journal?new=1&franchise=${franchiseId}`}>Write about it</Link>
-            <Link className="btn small ghost" href="/arena/tournaments?new=1">Start a tournament</Link>
+            <Link className="btn small" href={`/journal/new?franchise=${franchiseId}`}>Write about it</Link>
+            <Link className="btn small ghost" href="/arena/tournaments">Start a tournament</Link>
           </div>
         </div>
       )}

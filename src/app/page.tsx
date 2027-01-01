@@ -21,6 +21,8 @@ import { listChallenges } from "@/lib/s4/track/challenges";
 import { CaptureStrip, QuickCapture } from "@/components/s4/capture/QuickCapture";
 import { HomeCustomizer } from "@/components/s4/home/HomeCustomizer";
 import { connectedSuggestions, homeMemories } from "@/lib/s5/ux/home";
+import { currentJournalPrompt } from "@/lib/s5/journal/prompts";
+import { JournalPrompt } from "@/components/s5/journal/JournalPrompt";
 
 export const metadata = { title: "Home" };
 
@@ -103,6 +105,7 @@ export default async function HomePage() {
   const challenges = safe(() => listChallenges().active.filter((c) => c.kind !== "metric").slice(0, 4), []);
   const mem = hiddenSet.has("memories") ? { items: [], hiddenMoments: 0, onThisDay: [] } : safe(() => homeMemories(), { items: [], hiddenMoments: 0, onThisDay: [] });
   const connected = hiddenSet.has("connected") ? [] : safe(() => connectedSuggestions(), []);
+  const journalPrompt = hiddenSet.has("memories") ? null : safe(() => currentJournalPrompt(), null);
   const sections: Record<HomeSection, React.ReactNode> = {
     capture: (
       <>
@@ -340,9 +343,10 @@ export default async function HomePage() {
               ))}
             </ul>
           ) : (
-            <p className="cmd-pending">Moments you loved, memories and journal entries gather here. <Link href="/journal?new=1">Write in your journal</Link> or capture a moment from any title.</p>
+            <p className="cmd-pending">Moments you loved, memories and journal entries gather here. <Link href="/journal/new">Write in your journal</Link> or capture a moment from any title.</p>
           )}
           {mem.hiddenMoments > 0 && <p className="cmd-note">{mem.hiddenMoments} recent moment{mem.hiddenMoments === 1 ? " is" : "s are"} hidden until you reach {mem.hiddenMoments === 1 ? "it" : "them"}.</p>}
+          {journalPrompt && <JournalPrompt prompt={journalPrompt} compact />}
           {mem.onThisDay.length > 0 && (
             <p className="cmd-otd">On this day: {mem.onThisDay.map((o, i) => <span key={o.href}>{i ? ", " : ""}<Link href={o.href}>{o.title}</Link> ({o.yearsAgo} year{o.yearsAgo === 1 ? "" : "s"} ago)</span>)}</p>
           )}

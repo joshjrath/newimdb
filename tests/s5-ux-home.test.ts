@@ -99,7 +99,7 @@ describe("navigation: ten departments, every page reachable", () => {
   });
   it("every static page route belongs to a department and is in the palette (or is a detail/auth page)", () => {
     const places = new Set(allPlaces().map((p) => p.href));
-    const exempt = new Set(["/login", "/offline", "/watch", "/wiki/new", "/anime/season"]);
+    const exempt = new Set(["/login", "/offline", "/watch", "/wiki/new", "/anime/season", "/u" /* public profile: never in owner nav */]);
     for (const p of pages().filter((x) => !x.includes("["))) {
       if (exempt.has(p)) continue;
       expect(places.has(p) || [...places].some((h) => p.startsWith(h + "/")), `${p} is reachable from the palette`).toBe(true);

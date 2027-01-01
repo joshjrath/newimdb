@@ -79,7 +79,7 @@ export function franchisePersonal(franchiseId: number, db: DB = getDb()): Franch
   const journal = has(db, "journal_link")
     ? (db
         .prepare(`SELECT DISTINCT j.id, j.title, j.body, j.entry_date FROM journal_entry j JOIN journal_link l ON l.entry_id = j.id WHERE j.deleted_at IS NULL AND ((l.subject = 'franchise' AND l.subject_id = ?) OR (l.subject = 'media' AND l.subject_id IN (SELECT value FROM json_each(?)))) ORDER BY COALESCE(j.entry_date, j.created_at) DESC LIMIT 8`)
-        .all(franchiseId, J) as { id: number; title: string; body: string; entry_date: string | null }[]).map((r) => ({ id: r.id, title: r.title.trim() || r.body.trim().slice(0, 60) || "Untitled entry", href: `/journal?entry=${r.id}`, day: r.entry_date }))
+        .all(franchiseId, J) as { id: number; title: string; body: string; entry_date: string | null }[]).map((r) => ({ id: r.id, title: r.title.trim() || r.body.trim().slice(0, 60) || "Untitled entry", href: `/journal/${r.id}`, day: r.entry_date }))
     : [];
 
   // ---- adaptation comparisons: adaptation/source pairs inside the universe, with your ratings ---

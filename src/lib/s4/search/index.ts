@@ -39,7 +39,7 @@ const WEIGHT: Record<SearchKind, number> = {
  * Journal, Play and History areas ship).
  */
 export const S5_SEARCH_HREFS = {
-  journal: (id: number) => `/journal?entry=${id}`,
+  journal: (id: number) => `/journal/${id}`,
   draft: (id: number) => `/arena/drafts/${id}`,
   tournament: (id: number) => `/arena/tournaments/${id}`,
   matchup: (id: number) => `/arena/matchups/${id}`,

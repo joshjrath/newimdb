@@ -17,7 +17,7 @@ export default async function ProfilePage() {
   const preview = publicProfileProjection("/profile");
   const state = profile.visibility === "private" ? "Private — only you can see this." : profile.visibility === "unlisted" ? "Unlisted — visible to people with one of your links." : "Public — visible to anyone at /u.";
   return (
-    <Shell active="stats">
+    <Shell active="profile">
       <header className="page-head">
         <div>
           <h1>Entertainment Profile</h1>
