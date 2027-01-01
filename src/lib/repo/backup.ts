@@ -2,7 +2,7 @@ import path from "node:path";
 import { z } from "zod";
 import { dataSubdir, getDb, nowIso, type DB } from "../db";
 import { REVIEW_SOURCES } from "../domain/types";
-import { ECO_STANDALONE, exportEco, importEco, type EcoImportResult } from "./ecoBackup";
+import { ECO_STANDALONE, LEGACY_STANDALONE, exportEco, importEco, type EcoImportResult } from "./ecoBackup";
 import { backupSegmentSchema, metadataSchema, mediaTypeSchema, reviewSchema } from "../schemas";
 import { audit } from "./audit";
 import { getMediaDetail, insertMedia, metadataOf, restoreAssessments } from "./media";
@@ -122,6 +122,7 @@ export const backupSchema = z.object({
   ecosystem: z
     .object({
       tables: z.record(z.string().max(40), z.array(z.record(z.string().max(40), z.unknown())).max(500000)),
+      covers: z.array(z.string().max(40)).max(200).optional(),
       listExtras: z.array(z.object({ name: z.string(), createdAt: z.string(), kind: z.string().max(20), rules: z.string().max(20000).nullable(), coverUrl: z.string().max(2000).nullable(), favorite: z.boolean(), note: z.string().max(4000), itemNotes: z.array(z.object({ uid: z.string(), note: z.string().max(4000) })).max(20000) })).max(5000),
       boardSubjects: z.array(z.object({ name: z.string(), createdAt: z.string(), subject: z.string().max(20) })).max(5000),
       arcScopes: z.array(z.object({ uid: z.string(), name: z.string(), firstEp: z.number().int(), scope: z.string().max(20) })).max(20000),
@@ -340,8 +341,11 @@ export async function restoreBackup(b: Backup, mode: "merge" | "replace", db = g
       db.prepare(`DELETE FROM media`).run();
       if (b.lists) db.prepare(`DELETE FROM list`).run();
       if (b.boards) db.prepare(`DELETE FROM ranking_board`).run();
-      // Standalone records are only cleared when the backup carries its own copy of them.
-      if (b.ecosystem) for (const t of ECO_STANDALONE) if (db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?`).get(t)) db.prepare(`DELETE FROM ${t}`).run();
+      // Standalone records are only cleared when the backup carries its own copy of them: a backup
+      // made before a table existed (no `covers` entry for it) leaves that table untouched.
+      if (b.ecosystem)
+        for (const t of ECO_STANDALONE)
+          if ((b.ecosystem.covers ? b.ecosystem.covers.includes(t) : LEGACY_STANDALONE.includes(t)) && db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?`).get(t)) db.prepare(`DELETE FROM ${t}`).run();
     }
     // Genre filters first, so restored titles are tagged as they go in. Existing ones keep their rules.
     const have = new Set(listGenres(db).map((g) => g.name.toLowerCase()));
@@ -442,6 +446,12 @@ export async function restoreBackup(b: Backup, mode: "merge" | "replace", db = g
     if (b.releaseOrder) restoreReleaseOrder(b.releaseOrder, db);
     if (b.rewatches) restoreRewatches(b.rewatches, db);
     if (b.anticipation) restoreAnticipation(b.anticipation, db);
+    // Arena matches point at titles/episodes by id (not a foreign key). A rebuilt title has new ids,
+    // so the library's matches are re-resolved from their stable references.
+    if (libraryEco?.tables.arena_match?.length) {
+      const del = db.prepare(`DELETE FROM arena_match WHERE uid = ?`);
+      for (const r of libraryEco.tables.arena_match) del.run(r.uid);
+    }
     if (b.ecosystem) eco = importEco(db, b.ecosystem);
     if (libraryEco) eco = importEco(db, libraryEco, eco ?? undefined);
     audit(db, "restore_backup", "library", null, { mode, ...counts, snapshot: path.basename(snapshot) });

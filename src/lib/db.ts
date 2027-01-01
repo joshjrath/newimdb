@@ -1006,6 +1006,104 @@ export const MIGRATIONS: readonly Migration[] = [
   );
   CREATE INDEX undo_entry_created ON undo_entry(created_at);
   `,
+  // 29 — Sprint 03 intelligence (additive only: new tables, nothing existing is touched).
+  `
+  -- Ranking Arena: every head-to-head choice you make. Ratings are derived from these (rebuildable)
+  -- and are kept apart from your manual rankings and star ratings.
+  CREATE TABLE arena_match (
+    id         INTEGER PRIMARY KEY,
+    uid        TEXT NOT NULL UNIQUE,
+    subject    TEXT NOT NULL CHECK (subject IN ('media','character','franchise','segment','episode','arc','unit')),
+    scope      TEXT NOT NULL DEFAULT 'all',
+    left_id    INTEGER NOT NULL,
+    right_id   INTEGER NOT NULL,
+    result     TEXT NOT NULL CHECK (result IN ('left','right','tie','skip')),
+    created_at TEXT NOT NULL,
+    undone_at  TEXT,
+    CHECK (left_id <> right_id)
+  );
+  CREATE INDEX arena_match_scope ON arena_match(subject, scope, created_at);
+  -- Recommendation feedback. Subjects are stable keys ('media:<uid>' or '<provider>:<id>').
+  CREATE TABLE rec_feedback (
+    id          INTEGER PRIMARY KEY,
+    uid         TEXT NOT NULL UNIQUE,
+    subject_key TEXT NOT NULL,
+    title       TEXT NOT NULL DEFAULT '',
+    kind        TEXT NOT NULL CHECK (kind IN ('interested','not_interested','experienced','less_like_this','save','dismiss')),
+    mode        TEXT,
+    features    TEXT,
+    created_at  TEXT NOT NULL,
+    undone_at   TEXT
+  );
+  CREATE INDEX rec_feedback_subject ON rec_feedback(subject_key, kind);
+  -- Your corrections to Entertainment DNA. They steer the profile; they never edit history.
+  CREATE TABLE taste_adjustment (
+    id         INTEGER PRIMARY KEY,
+    uid        TEXT NOT NULL UNIQUE,
+    dimension  TEXT NOT NULL CHECK (dimension IN ('genre','theme','kind','creator','franchise','period','character')),
+    value      TEXT NOT NULL,
+    stance     TEXT NOT NULL CHECK (stance IN ('more','less','not_me','hide')),
+    note       TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    UNIQUE (dimension, value)
+  );
+  -- Your own length estimates (games, books…), kept apart from verified runtimes.
+  CREATE TABLE duration_estimate (
+    media_id   INTEGER PRIMARY KEY REFERENCES media(id) ON DELETE CASCADE,
+    minutes    REAL NOT NULL CHECK (minutes > 0),
+    scope      TEXT NOT NULL DEFAULT 'main' CHECK (scope IN ('main','full','per_unit')),
+    note       TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL
+  );
+  -- Exchange rates you set (1 currency = rate × base). Without one, currencies are never summed.
+  CREATE TABLE currency_rate (
+    currency   TEXT PRIMARY KEY CHECK (length(currency) = 3),
+    base       TEXT NOT NULL CHECK (length(base) = 3),
+    rate       REAL NOT NULL CHECK (rate > 0),
+    updated_at TEXT NOT NULL
+  );
+  -- Notifications (opt-in). dedup_key stops the same reminder twice; sources say where it came from.
+  CREATE TABLE notification (
+    id            INTEGER PRIMARY KEY,
+    uid           TEXT NOT NULL UNIQUE,
+    category      TEXT NOT NULL,
+    dedup_key     TEXT NOT NULL UNIQUE,
+    title         TEXT NOT NULL,
+    body          TEXT NOT NULL DEFAULT '',
+    href          TEXT,
+    sources       TEXT NOT NULL DEFAULT '[]',
+    created_at    TEXT NOT NULL,
+    due_at        TEXT,
+    read_at       TEXT,
+    dismissed_at  TEXT,
+    snoozed_until TEXT
+  );
+  CREATE INDEX notification_inbox ON notification(dismissed_at, created_at);
+  -- Changes the Assistant proposed: nothing happens until you confirm the exact preview.
+  CREATE TABLE assistant_proposal (
+    token      TEXT PRIMARY KEY,
+    action     TEXT NOT NULL,
+    args       TEXT NOT NULL,
+    summary    TEXT NOT NULL,
+    preview    TEXT NOT NULL,
+    status     TEXT NOT NULL DEFAULT 'proposed' CHECK (status IN ('proposed','applied','cancelled','expired','failed')),
+    result     TEXT,
+    created_at TEXT NOT NULL,
+    decided_at TEXT
+  );
+  -- When a Together space is usually free (for scheduling suggestions).
+  CREATE TABLE together_slot (
+    id         INTEGER PRIMARY KEY,
+    space_id   INTEGER NOT NULL REFERENCES space(id) ON DELETE CASCADE,
+    weekday    INTEGER NOT NULL CHECK (weekday BETWEEN 0 AND 6),
+    start_min  INTEGER NOT NULL CHECK (start_min BETWEEN 0 AND 1439),
+    end_min    INTEGER NOT NULL CHECK (end_min BETWEEN 1 AND 1440),
+    note       TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    CHECK (end_min > start_min)
+  );
+  CREATE INDEX together_slot_space ON together_slot(space_id, weekday);
+  `,
 ];
 
 /** Whether the database was created just now (no earlier data), per connection. */

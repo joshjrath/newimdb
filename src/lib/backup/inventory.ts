@@ -23,7 +23,7 @@ export const INVENTORY_VERSION = 2;
 
 /** Tables whose contents are caches, logs or derived data: listed, but not personal. */
 // Provider ids (media_external_id) are NOT volatile: they identify your titles.
-export const VOLATILE_TABLES = new Set(["session", "audit_event", "release_cache", "recommendation", "anime_catalog", "app_flag", "release", "artwork_palette", "availability", "provider_cache", "undo_entry", "job_run"]);
+export const VOLATILE_TABLES = new Set(["session", "audit_event", "release_cache", "recommendation", "anime_catalog", "app_flag", "release", "artwork_palette", "availability", "provider_cache", "undo_entry", "notification", "assistant_proposal", "job_run"]);
 
 /**
  * Domains that existed in inventory format 1. `perTitle` is built from these only, so an
@@ -176,6 +176,16 @@ export function buildInventory(db: DB, opts: { bytes?: number } = {}): Inventory
 
   // ---- Sprint 02: every new kind of personal record (each only where its table exists) ----
   const M = (alias: string) => `(SELECT uid FROM media WHERE id = ${alias}.media_id)`;
+  // A stable reference for an arena/board entity (by subject), never an internal id.
+  const ENT = (col: string) => `CASE x.subject
+          WHEN 'media' THEN (SELECT uid FROM media WHERE id = x.${col})
+          WHEN 'character' THEN (SELECT uid FROM character WHERE id = x.${col})
+          WHEN 'franchise' THEN (SELECT uid FROM franchise WHERE id = x.${col})
+          WHEN 'segment' THEN (SELECT m.uid || '|' || s.position FROM segment s JOIN media m ON m.id = s.media_id WHERE s.id = x.${col})
+          WHEN 'episode' THEN (SELECT m.uid || '|' || s.position || '|' || e.number FROM episode e JOIN segment s ON s.id = e.segment_id JOIN media m ON m.id = s.media_id WHERE e.id = x.${col})
+          WHEN 'arc' THEN (SELECT m.uid || '|' || a.name || '|' || a.first_ep FROM arc a JOIN media m ON m.id = a.media_id WHERE a.id = x.${col})
+          WHEN 'unit' THEN (SELECT m.uid || '|' || u.kind || '|' || COALESCE(u.continuity, '') || '|' || u.number FROM reading_unit u JOIN media m ON m.id = u.media_id WHERE u.id = x.${col})
+        END`;
   const UNIT_KEY = (alias: string) => `(SELECT mm.uid FROM media mm WHERE mm.id = ${alias}.media_id) || '|' || ${alias}.kind || '|' || COALESCE(${alias}.continuity, '') || '|' || ${alias}.number`;
   const optional: [string, string, string, ((r: Row) => string), boolean][] = [
     ["media_detail", "titleDetails", `SELECT ${M("d")} AS uid, subtitle, series_name, series_position, publication_status, total_chapters, total_volumes, page_count, multiplayer, coop, completion_level, completion_label, order_note FROM media_detail d`, (r) => String(r.uid), true],
@@ -208,6 +218,13 @@ export function buildInventory(db: DB, opts: { bytes?: number } = {}): Inventory
     ["saved_filter", "savedFilters", `SELECT name, scope, query, position, created_at FROM saved_filter`, (r) => `${r.name}|${r.created_at}`, false],
     ["goal", "goals", `SELECT metric, period, period_key, target, created_at FROM goal`, (r) => `${r.metric}|${r.period}|${r.period_key}`, false],
     ["app_setting", "settings", `SELECT key, value FROM app_setting`, (r) => String(r.key), false],
+    ["arena_match", "arenaMatches", `SELECT uid AS match, subject, scope, result, created_at, undone_at,
+        ${ENT("left_id")} AS left_ref, ${ENT("right_id")} AS right_ref FROM arena_match x`, (r) => String(r.match), false],
+    ["rec_feedback", "recommendationFeedback", `SELECT uid AS feedback, subject_key, title, kind, mode, features, created_at, undone_at FROM rec_feedback`, (r) => String(r.feedback), false],
+    ["taste_adjustment", "tasteAdjustments", `SELECT uid AS adjustment, dimension, value, stance, note, created_at FROM taste_adjustment`, (r) => String(r.adjustment), false],
+    ["duration_estimate", "durationEstimates", `SELECT ${M("d")} AS uid, minutes, scope, note FROM duration_estimate d`, (r) => String(r.uid), true],
+    ["currency_rate", "currencyRates", `SELECT currency, base, rate FROM currency_rate`, (r) => String(r.currency), false],
+    ["together_slot", "togetherSlots", `SELECT (SELECT uid FROM space WHERE id = t.space_id) AS space, weekday, start_min, end_min, note, created_at FROM together_slot t`, (r) => `${r.space}|${r.weekday}|${r.start_min}|${r.end_min}`, false],
     ["activity_edit", "historyCorrections", `SELECT at, source, source_id, field, before, after, reverted_at FROM activity_edit`, (r) => `${r.at}|${r.source}|${r.source_id}|${r.field}`, false],
     ["board_entry", "boardEntries", `SELECT b.name AS board, b.created_at AS board_created, x.entity, x.tier, x.position, x.added_at,
         CASE x.entity

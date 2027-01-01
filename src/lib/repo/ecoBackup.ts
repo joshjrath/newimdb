@@ -60,13 +60,25 @@ export const ECO_TABLES: Spec[] = [
   { table: "saved_filter", cols: ["name", "scope", "query", "position", "created_at"], manualKey: ["name", "scope", "created_at"] },
   { table: "goal", cols: ["metric", "period", "period_key", "target", "created_at"] },
   { table: "app_setting", cols: ["key", "value", "updated_at"] },
+  // Sprint 03
+  { table: "arena_match", cols: ["uid", "subject", "scope", "left_id", "right_id", "result", "created_at", "undone_at"] },
+  { table: "rec_feedback", cols: ["uid", "subject_key", "title", "kind", "mode", "features", "created_at", "undone_at"] },
+  { table: "taste_adjustment", cols: ["uid", "dimension", "value", "stance", "note", "created_at"] },
+  { table: "duration_estimate", cols: ["media_id", "minutes", "scope", "note", "updated_at"], refs: { media_id: "media" } },
+  { table: "currency_rate", cols: ["currency", "base", "rate", "updated_at"] },
+  { table: "notification", cols: ["uid", "category", "dedup_key", "title", "body", "href", "sources", "created_at", "due_at", "read_at", "dismissed_at", "snoozed_until"] },
+  { table: "together_slot", cols: ["space_id", "weekday", "start_min", "end_min", "note", "created_at"], refs: { space_id: "space" }, manualKey: ["space_id", "weekday", "start_min", "end_min"] },
   { table: "activity_edit", cols: ["at", "source", "source_id", "field", "before", "after", "reverted_at"], manualKey: ["at", "source", "source_id", "field"] },
   { table: "merge_log", cols: ["at", "kind", "kept_media_id", "kept_uid", "kept_title", "removed_uid", "removed_title", "snapshot", "conflicts", "resolved_at"], refs: { kept_media_id: "media" }, manualKey: ["at", "kept_uid", "removed_uid"] },
 ];
-const ENTITY_REF: Record<string, Ref> = { character: "character", franchise: "franchise", run: "run", unit: "unit", segment: "segment", episode: "episode" };
+const ENTITY_REF: Record<string, Ref> = { media: "media", character: "character", franchise: "franchise", run: "run", unit: "unit", segment: "segment", episode: "episode" };
+/** Tables whose rows point at an entity chosen by another column (board entries, arena matches). */
+const ENTITY_COLS: Record<string, { kind: string; ids: string[] }> = { board_entry: { kind: "entity", ids: ["entity_id"] }, arena_match: { kind: "subject", ids: ["left_id", "right_id"] } };
 
 export type EcoBackup = {
   tables: Record<string, Row[]>;
+  /** Tables this backup describes (present even when empty). Absent in older backups. */
+  covers?: string[];
   /** Extras on v2 structures: collection kind/rules/cover/favourite/note, list item notes, board subject, arc scope. */
   listExtras: { name: string; createdAt: string; kind: string; rules: string | null; coverUrl: string | null; favorite: boolean; note: string; itemNotes: { uid: string; note: string }[] }[];
   boardSubjects: { name: string; createdAt: string; subject: string }[];
@@ -144,16 +156,20 @@ export function exportEco(db: DB): EcoBackup {
         if (v === undefined) continue rows; // dangling reference: nothing to keep
         o[c] = v;
       }
-      if (t.table === "board_entry") {
-        const ref = ENTITY_REF[String(r.entity)];
-        if (ref) {
-          const v = enc(ref, r.entity_id);
-          if (v == null) continue;
-          o.entity_id = v;
-        } else if (r.entity === "arc") {
-          const a = db.prepare(`SELECT m.uid, a.name, a.first_ep FROM arc a JOIN media m ON m.id = a.media_id WHERE a.id = ?`).get(r.entity_id) as { uid: string; name: string; first_ep: number } | undefined;
-          if (!a) continue;
-          o.entity_id = [a.uid, a.name, a.first_ep].join(String.fromCharCode(31));
+      const ec = ENTITY_COLS[t.table];
+      if (ec) {
+        const kind = String(r[ec.kind]);
+        const ref = ENTITY_REF[kind];
+        for (const col of ec.ids) {
+          if (ref) {
+            const v = enc(ref, r[col]);
+            if (v == null) continue rows;
+            o[col] = v;
+          } else if (kind === "arc") {
+            const a = db.prepare(`SELECT m.uid, a.name, a.first_ep FROM arc a JOIN media m ON m.id = a.media_id WHERE a.id = ?`).get(r[col]) as { uid: string; name: string; first_ep: number } | undefined;
+            if (!a) continue rows;
+            o[col] = [a.uid, a.name, a.first_ep].join(String.fromCharCode(31));
+          }
         }
       }
       out.push(o);
@@ -164,6 +180,7 @@ export function exportEco(db: DB): EcoBackup {
   const lists = hasTable(db, "list") && (db.prepare(`SELECT 1 FROM pragma_table_info('list') WHERE name = 'kind'`).get() ? true : false);
   return {
     tables,
+    covers: ECO_TABLES.map((t) => t.table).filter((t) => hasTable(db, t)),
     listExtras: lists
       ? (db.prepare(`SELECT id, name, created_at, kind, rules, cover_url, favorite, note FROM list`).all() as Row[]).map((l) => ({
           name: String(l.name), createdAt: String(l.created_at), kind: String(l.kind), rules: (l.rules as string) ?? null, coverUrl: (l.cover_url as string) ?? null, favorite: Boolean(l.favorite), note: String(l.note ?? ""),
@@ -211,16 +228,20 @@ export function importEco(db: DB, eco: EcoBackup, result: EcoImportResult = { in
           else bad = true;
         } else o[c] = id;
       }
-      if (t.table === "board_entry" && !bad) {
-        const ref = ENTITY_REF[String(r.entity)];
-        let id: number | null = null;
-        if (ref) id = dec(ref, r.entity_id);
-        else if (r.entity === "arc") {
-          const [uid, name, first] = String(r.entity_id).split(S);
-          id = (db.prepare(`SELECT a.id FROM arc a JOIN media m ON m.id = a.media_id WHERE m.uid = ? AND a.name = ? AND a.first_ep = ?`).get(uid, name, Number(first)) as { id: number } | undefined)?.id ?? null;
+      const ec = ENTITY_COLS[t.table];
+      if (ec && !bad) {
+        const kind = String(r[ec.kind]);
+        const ref = ENTITY_REF[kind];
+        for (const col of ec.ids) {
+          let id: number | null = null;
+          if (ref) id = dec(ref, r[col]);
+          else if (kind === "arc") {
+            const [uid, name, first] = String(r[col]).split(S);
+            id = (db.prepare(`SELECT a.id FROM arc a JOIN media m ON m.id = a.media_id WHERE m.uid = ? AND a.name = ? AND a.first_ep = ?`).get(uid, name, Number(first)) as { id: number } | undefined)?.id ?? null;
+          }
+          if (id == null) bad = true;
+          else o[col] = id;
         }
-        if (id == null) bad = true;
-        else o.entity_id = id;
       }
       if (bad) {
         bump(result.unresolved, t.table);
@@ -267,5 +288,8 @@ export function importEco(db: DB, eco: EcoBackup, result: EcoImportResult = { in
 }
 
 /** Tables a "replace" restore empties (the rest go with their titles). */
-export const ECO_STANDALONE = ["service", "space", "rating_criterion", "character", "franchise", "plan_event", "saved_filter", "goal", "app_setting", "activity_edit"];
+/** Tables a "replace" restore empties first, when the backup covers them. */
+export const ECO_STANDALONE = ["service", "space", "rating_criterion", "character", "franchise", "plan_event", "saved_filter", "goal", "app_setting", "activity_edit", "arena_match", "rec_feedback", "taste_adjustment", "currency_rate", "notification"];
+/** What backups made before `covers` existed (Sprint 02) carried. */
+export const LEGACY_STANDALONE = ["service", "space", "rating_criterion", "character", "franchise", "plan_event", "saved_filter", "goal", "app_setting", "activity_edit"];
 export const ecoStamp = nowIso;
