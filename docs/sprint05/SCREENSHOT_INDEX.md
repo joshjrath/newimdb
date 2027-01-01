@@ -193,6 +193,7 @@ Paths are relative to the review ZIP: `screenshots/<viewport>/<name>.png` with v
 | `recordings/search.webm` | desktop (1440×900) | ~14 s | Desktop: open the command palette, type, open a fictional result (fictional demo data) |
 | `recordings/rating.webm` | desktop (1440×900) | ~14 s | Desktop: rate a fictional film with stars, then score a criterion in Rating Lab (fictional demo data) |
 | `recordings/sync-recovery.webm` | mobile (390×844 Chromium emulation) | ~8 s | Phone (Chromium emulation): capture offline, come back online to a conflict (another device saved first), resolve it (fictional demo data) |
+| `recordings/draft-to-tournament-desktop.webm` | desktop (Chromium) | ~20 s | Desktop, recorded by the e2e Workflow D test: a fictional character draft, a tournament generated from it, winners chosen and a result undone (fictional test data) |
 
 ## Not captured, and why
 
