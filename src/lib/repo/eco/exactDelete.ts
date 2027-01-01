@@ -135,6 +135,20 @@ export interface Undoable {
   label: string;
 }
 
+const recoveryCols = new WeakMap<DB, boolean>();
+/** Sprint 04: undo entries also record what was deleted and when the Undo expires ("Recently deleted"). */
+function writeUndo(db: DB, token: string, label: string, snapshot: string, at: string, table: string, pk: Row) {
+  if (!recoveryCols.has(db)) recoveryCols.set(db, Boolean(db.prepare(`SELECT 1 FROM pragma_table_info('undo_entry') WHERE name = 'expires_at'`).get()));
+  if (!recoveryCols.get(db)) {
+    db.prepare(`INSERT INTO undo_entry (token, label, snapshot, created_at) VALUES (?,?,?,?)`).run(token, label, snapshot, at);
+    return;
+  }
+  const ids = Object.values(pk);
+  const entityId = ids.length === 1 && Number.isInteger(ids[0]) ? (ids[0] as number) : null;
+  const expires = new Date(Date.parse(at) + UNDO_DAYS * 86_400_000).toISOString();
+  db.prepare(`INSERT INTO undo_entry (token, label, snapshot, created_at, entity, entity_id, expires_at) VALUES (?,?,?,?,?,?,?)`).run(token, label, snapshot, at, table, entityId, expires);
+}
+
 /** Delete exactly (see captureDelete) and keep the snapshot server-side for Undo. */
 export function deleteUndoable(db: DB, table: string, pk: Row, label: string): Undoable {
   return db.transaction(() => {
@@ -142,7 +156,7 @@ export function deleteUndoable(db: DB, table: string, pk: Row, label: string): U
     if (!snap) return { undoToken: null, label };
     const token = crypto.randomBytes(18).toString("base64url");
     const at = new Date().toISOString();
-    db.prepare(`INSERT INTO undo_entry (token, label, snapshot, created_at) VALUES (?,?,?,?)`).run(token, label, JSON.stringify(snap), at);
+    writeUndo(db, token, label, JSON.stringify(snap), at, table, pk);
     db.prepare(`DELETE FROM undo_entry WHERE created_at < ?`).run(new Date(Date.now() - UNDO_DAYS * 86_400_000).toISOString());
     return { undoToken: token, label };
   })();
@@ -155,7 +169,7 @@ export function deleteManyUndoable(db: DB, items: { table: string; pk: Row }[], 
     const parts = items.map((i) => captureDelete(db, i.table, i.pk)).filter((x): x is DeletedSnapshot => !!x);
     if (!parts.length) return { undoToken: null, label, deleted: 0 };
     const token = crypto.randomBytes(18).toString("base64url");
-    db.prepare(`INSERT INTO undo_entry (token, label, snapshot, created_at) VALUES (?,?,?,?)`).run(token, label, JSON.stringify({ v: 2, parts, touch }), new Date().toISOString());
+    writeUndo(db, token, label, JSON.stringify({ v: 2, parts, touch }), new Date().toISOString(), items[0].table, items.length === 1 ? items[0].pk : {});
     return { undoToken: token, label, deleted: parts.length };
   })();
 }

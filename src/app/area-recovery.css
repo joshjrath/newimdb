@@ -1,1 +1,19 @@
-/* Sprint 04 — recovery area styles (owned by that area). */
+/* Sprint 04 — recovery / remediation area styles. */
+.recovery-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s2, 8px); }
+.recovery-item { display: flex; gap: var(--s3, 12px); align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 10px 0; border-top: 1px solid var(--line, rgba(255,255,255,.08)); }
+.recovery-main { display: grid; gap: 2px; min-width: 0; flex: 1 1 260px; }
+.recovery-main b { overflow-wrap: anywhere; }
+.recovery-actions { display: flex; gap: 8px; }
+.recovery-actions .btn { min-height: 44px; }
+.recovery-ok { color: var(--ok, #6fcf97); font-size: .9em; }
+.recovery-conflict { color: var(--warn, #f2c94c); font-size: .9em; }
+.spoiler-withheld { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 10px 12px; border-radius: 10px; background: var(--glass); margin: 0 0 12px; }
+.spoiler-withheld .btn { min-height: 44px; }
+.char-grid li.revealed-spoiler { outline: 1px dashed var(--warn, #f2c94c); outline-offset: 2px; }
+.planner-hours { display: grid; gap: 10px; }
+.planner-hours fieldset { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.job-class { font-size: .8em; padding: 2px 8px; border-radius: 999px; background: var(--glass-2); }
+.job-class.safe { color: var(--ok, #6fcf97); }
+.job-class.maintenance { color: var(--warn, #f2c94c); }
+.blocked-note { color: var(--warn, #f2c94c); }
+.studio-head-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }

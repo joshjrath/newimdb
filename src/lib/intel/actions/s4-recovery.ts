@@ -2,8 +2,11 @@ import { z } from "zod";
 import { def, id, txt, type Def } from "../../eco/actionKit";
 import { titleCharacters, titleMilestones } from "../../spoiler/titlePanels";
 import { setFirstAppearance } from "../../repo/eco/ratings";
+import { listRecentlyDeleted, previewRestore, restoreRecentlyDeleted } from "../../repo/eco/recovery";
 
 /** Sprint 04 actions for the remediation area: spoiler reveal on demand, recovery, planner, notifications. */
+const token = z.string().min(10).max(64).regex(/^[A-Za-z0-9_-]+$/);
+
 export const ACTIONS_S4_RECOVERY: Record<string, Def<z.ZodTypeAny>> = {
   /**
    * Explicit, on-demand reveal of withheld spoilers on a title page. Nothing is written: the data is
@@ -27,4 +30,10 @@ export const ACTIONS_S4_RECOVERY: Record<string, Def<z.ZodTypeAny>> = {
       .strict(),
     (a) => setFirstAppearance(a.id, a.mediaId, a),
   ),
+  /** Recently deleted: a page of recoverable deletes (newest first). */
+  "recovery.list": def(z.object({ offset: z.number().int().min(0).max(100000).optional(), includeRestored: z.boolean().optional() }).strict(), (a) => listRecentlyDeleted(a)),
+  /** What restoring would do, or the conflict that would stop it. Writes nothing. */
+  "recovery.preview": def(z.object({ token }).strict(), (a) => previewRestore(a.token)),
+  /** Restore exactly (ids, order, timestamps). Refuses rather than overwrite newer data. */
+  "recovery.restore": def(z.object({ token }).strict(), (a) => restoreRecentlyDeleted(a.token)),
 };
