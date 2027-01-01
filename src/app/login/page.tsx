@@ -1,5 +1,6 @@
 import { authConfigured, authProblem, MIN_PRODUCTION_PASSWORD } from "@/lib/auth";
 import { LoginForm } from "./LoginForm";
+import { PasskeySignIn } from "@/components/s4/device/PasskeySignIn";
 import { safeNextPath } from "@/lib/safeRedirect";
 
 export const metadata = { title: "Sign in" };
@@ -15,7 +16,10 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         </div>
         <p className="muted">Only the owner can sign in.</p>
         {authConfigured() ? (
-          <LoginForm next={safeNext} />
+          <>
+            <LoginForm next={safeNext} />
+            <PasskeySignIn next={safeNext} />
+          </>
         ) : (
           <div className="notice warn">
             {authProblem() === "too_short" ? (

@@ -48,10 +48,12 @@ export async function pendingCount(): Promise<number> {
 }
 
 /** Add a capture to the queue (and try to send it right away when online). */
-export async function enqueue(action: OfflineAction, args: Record<string, unknown>, opts: { label: string; baseVersion?: string | null }): Promise<QueuedOp> {
+export async function enqueue(action: OfflineAction, args: Record<string, unknown>, opts: { label: string; baseVersion?: string | null; opId?: string; deviceId?: string }): Promise<QueuedOp> {
   if (!(OFFLINE_ACTIONS as readonly string[]).includes(action)) throw new Error(`${action} can't be queued offline.`);
   const now = new Date().toISOString();
-  const op: QueuedOp = { opId: randomId(), deviceId: await deviceId(), action, args, baseVersion: opts.baseVersion ?? null, createdAt: now, state: "pending", label: opts.label.slice(0, 120), attempts: 0, nextAttemptAt: 0, updatedAt: now };
+  // Keep the caller's operation id when it has one (Quick Capture's first online attempt may have
+  // reached the server): the server then recognises the replay and applies it at most once.
+  const op: QueuedOp = { opId: opts.opId && /^[\w:-]{8,80}$/.test(opts.opId) ? opts.opId : randomId(), deviceId: opts.deviceId ?? (await deviceId()), action, args, baseVersion: opts.baseVersion ?? null, createdAt: now, state: "pending", label: opts.label.slice(0, 120), attempts: 0, nextAttemptAt: 0, updatedAt: now };
   await idb.put("queue", op);
   emit("change");
   if (typeof navigator !== "undefined" && navigator.onLine) void flush();

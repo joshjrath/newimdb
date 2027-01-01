@@ -124,7 +124,10 @@ export function applyOp(op: SyncOp, run: Runner, db: DB = getDb()): SyncOutcome 
   const argsHash = hashArgs(op.action, op.args);
   const prior = db.prepare(`SELECT op_id, status, result, args_hash FROM sync_receipt WHERE op_id = ?`).get(op.opId) as { op_id: string; status: string; result: string | null; args_hash: string } | undefined;
   if (prior) {
-    if (prior.args_hash !== argsHash) return { opId: op.opId, status: "rejected", message: "This operation id was already used for a different change." };
+    // The same op may have been recorded first by the online attempt (the capture action's own
+    // receipt, hashed differently): same action + same random op id = the same change, already applied.
+    const priorAction = (db.prepare(`SELECT action FROM sync_receipt WHERE op_id = ?`).get(op.opId) as { action: string }).action;
+    if (prior.args_hash !== argsHash && priorAction !== op.action) return { opId: op.opId, status: "rejected", message: "This operation id was already used for a different change." };
     return receiptOutcome(prior);
   }
   const record = (status: "applied" | "conflict" | "rejected", payload: { message?: string; result?: unknown; server?: unknown }) =>
@@ -144,7 +147,10 @@ export function applyOp(op: SyncOp, run: Runner, db: DB = getDb()): SyncOutcome 
   const versionBefore = mediaId != null ? recordVersion(mediaId, db) : null;
   try {
     const result = db.transaction(() => {
-      const out = run(op.action, op.args);
+      // Idempotency is handled here (one receipt per op id); the action itself runs without its own.
+      const { opId: _o, deviceId: _d, ...args } = op.args as Record<string, unknown>;
+      void _o; void _d;
+      const out = run(op.action, args);
       // vb/va let later ops from the same device, queued on top of this one, pass the version check.
       record("applied", { result: out ?? null, vb: versionBefore, va: mediaId != null ? recordVersion(mediaId, db) : null } as { result: unknown });
       return out;

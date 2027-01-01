@@ -8,6 +8,8 @@ export function SignOutButton() {
     <button
       type="button"
       onClick={async () => {
+        // Offline copies and cached app files leave this device on sign-out (unsent captures stay).
+        await import("@/lib/s4/device/client/library").then((m) => m.clearDeviceData()).catch(() => {});
         await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
         window.location.href = "/login";
       }}

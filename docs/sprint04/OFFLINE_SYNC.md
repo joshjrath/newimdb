@@ -59,19 +59,22 @@ episode-mark and reading-mark timestamps and counts, and the watch-log count.
 | Storage | *Offline titles* shows this device's usage and the browser's estimate; “Remove all from this device”. |
 | Receipts | Kept 90 days (`pruneReceipts`), no argument payloads — only ids, action, status, small result. `sync_receipt` is a volatile table in inventory (it guards replays; it isn't personal history). |
 
-## Contract for `capture.*` (implemented by the track area in `s4-home.ts`)
-| Action | Args (zod `.strict()`) |
-|---|---|
-| `capture.nextEpisode` | `{ mediaId: id, episodeId: id }` — mark exactly that episode watched |
-| `capture.nextUnit` | `{ mediaId: id, unitId: id }` — mark exactly that unit read |
-| `capture.logMovie` | `{ mediaId: id, watchedOn: day, rating?: star }` |
-| `capture.session` | `{ mediaId: id, minutes: int 1–1440, endedAt: ISO string }` |
-| `capture.rate` | `{ mediaId: id, rating: star }` |
-| `capture.note` | `{ mediaId: id, text: string ≤ 2000 }` |
-| `capture.watchlist` / `capture.moment` | as defined by the track/memory areas (must include `mediaId`) |
+## Contract for `capture.*` (implemented by the track area in `src/lib/intel/actions/s4-home.ts`)
 
-Until those actions are merged, `/api/sync` replies `rejected: unknown action` and nothing changes
-(tested). Unit tests use a fake runner with these shapes.
+As integrated. The queue strips `opId`/`deviceId`/`at` from the arguments before running the action;
+idempotency is the sync layer's receipt (one per op id). An op id first recorded by Quick Capture's
+online attempt (which carries the same id) is recognised on replay and returned as `duplicate`.
+
+| Action | Arguments |
+|---|---|
+| `capture.nextEpisode` | `{ mediaId, episodeId? }` — offline ops should name `episodeId` (the exact episode the device saw as next) |
+| `capture.nextUnit` | `{ mediaId, unitId? }` — offline ops should name `unitId` |
+| `capture.logMovie` | `{ mediaId, watchedOn?, rating?, theater? }` — first watch fills the review; later ones add a rewatch |
+| `capture.session` | `{ mediaId, op: "start" \| "finish" \| "log", sessionId?, durationMin?, listen?, note? }` |
+| `capture.rate` | `{ mediaId, rating, baseRating? }` |
+| `capture.watchlist` | `{ mediaId }` |
+| `capture.moment` | `{ mediaId, title, episodeId?, unitId?, description?, timestampSec?, favorite? }` |
+| `capture.note` | `{ mediaId?, text, title? }` |
 
 ## Tests
 - `tests/s4-device-sync.test.ts` — idempotent replay, lost-reply resend, opId reuse, destructive

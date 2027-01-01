@@ -5,6 +5,7 @@ import { CATEGORY_LABEL, CATEGORY_TO_TYPE, type Category } from "@/lib/domain/ty
 import { readyDepartments, allPlaces, SUBPAGES, type DeptKey } from "@/lib/nav";
 import { QuickCapture } from "./s4/capture/QuickCapture";
 import { AppSwitcher } from "./s4/bridge/AppSwitcher";
+import { DeviceMount } from "./s4/device/DeviceMount";
 import { MenuButton, SignOutButton } from "./ShellClient";
 import { UpdateBell } from "./UpdateBell";
 import { TouchDrag } from "./TouchDrag";
@@ -183,6 +184,7 @@ export function Shell({ children, active, category }: { children: React.ReactNod
         {children}
       </main>
       <CommandPalette departments={allPlaces()} />
+      <DeviceMount />
     </div>
   );
 }

@@ -1,7 +1,14 @@
 "use client";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { flush, onQueue, pendingCount } from "@/lib/s4/device/client/queue";
+import { enqueue, flush, onQueue, pendingCount, type OfflineAction } from "@/lib/s4/device/client/queue";
+import type { SyncOp } from "@/lib/s4/contracts";
+
+const CAPTURE_LABELS: Record<string, string> = {
+  "capture.nextEpisode": "Next episode", "capture.logMovie": "Logged a film", "capture.nextUnit": "Next chapter", "capture.session": "Session",
+  "capture.rate": "Rating", "capture.watchlist": "Watchlist", "capture.moment": "Moment", "capture.note": "Note",
+};
+const captureLabel = (a: string) => CAPTURE_LABELS[a] ?? "Capture";
 import { clearOfflineLibrary, offlineItems, refreshOffline } from "@/lib/s4/device/client/library";
 
 /**
@@ -31,6 +38,20 @@ export function DeviceRuntime({ version }: { version: string }) {
   }, []);
 
   const refreshCount = useCallback(() => void pendingCount().then(setPending).catch(() => {}), []);
+
+  // Let Quick Capture queue captures made while offline (see components/s4/capture/sendCapture.ts).
+  useEffect(() => {
+    if (!primary) return;
+    const g = globalThis as { __specularQueue?: { enqueue: (op: SyncOp) => Promise<void> } };
+    g.__specularQueue = {
+      enqueue: async (op: SyncOp) => {
+        const { opId: _o, deviceId: _d, at: _a, ...args } = op.args as Record<string, unknown>;
+        void _o; void _d; void _a;
+        await enqueue(op.action as OfflineAction, args, { label: captureLabel(op.action), opId: op.opId, deviceId: op.deviceId });
+      },
+    };
+    return () => void delete g.__specularQueue;
+  }, [primary]);
 
   useEffect(() => {
     if (!primary) return;

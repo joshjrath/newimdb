@@ -40,5 +40,5 @@ export function middleware(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!login|api/auth/login|api/health|api/share/|api/bridge/v1/|s/|_next/static|_next/image|favicon.ico|robots.txt).*)"],
+  matcher: ["/((?!login|api/auth/login|api/health|api/share/|api/bridge/v1/|s/|manifest.webmanifest|icon.png|apple-icon.png|icons/|sw.js|offline|_next/static|_next/image|favicon.ico|robots.txt).*)"],
 };

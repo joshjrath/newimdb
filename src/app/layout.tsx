@@ -31,6 +31,8 @@ export const metadata: Metadata = {
   title: { default: "Watch · Specular", template: "%s · Specular" },
   robots: { index: false, follow: false, nocache: true, googleBot: { index: false, follow: false } },
   referrer: "no-referrer",
+  // Installed on iPhone/iPad (Share → Add to Home Screen): full-screen, own name, dark status bar.
+  appleWebApp: { capable: true, title: "Specular", statusBarStyle: "black-translucent" },
 };
 
 export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: "#09090b", colorScheme: "dark" };
