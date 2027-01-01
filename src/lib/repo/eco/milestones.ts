@@ -68,6 +68,14 @@ export function updateMilestone(id: number, patch: { done?: boolean; doneAt?: st
 export function restoreMilestone(m: Milestone, db = getDb()) {
   db.prepare(`UPDATE milestone SET done_at = ?, percent = ?, title = ?, spoiler = ?, note = ?, position = ? WHERE id = ?`).run(m.doneAt, m.percent, m.title, m.spoiler ? 1 : 0, m.note, m.position, m.id);
 }
-export function deleteMilestone(id: number, db = getDb()) {
+/** Deletes a milestone; returns the stored row so the delete can be undone exactly. */
+export function deleteMilestone(id: number, db = getDb()): Record<string, unknown> | null {
+  const row = db.prepare(`SELECT * FROM milestone WHERE id = ?`).get(id) as Record<string, unknown> | undefined;
   db.prepare(`DELETE FROM milestone WHERE id = ?`).run(id);
+  return row ?? null;
+}
+/** Undo of deleteMilestone (same id and uid). */
+export function undeleteMilestone(row: Record<string, unknown>, db = getDb()) {
+  const cols = Object.keys(row).filter((c) => /^[a-z_]+$/.test(c));
+  db.prepare(`INSERT OR IGNORE INTO milestone (${cols.join(",")}) VALUES (${cols.map(() => "?").join(",")})`).run(...cols.map((c) => row[c] as never));
 }

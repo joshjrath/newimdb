@@ -126,11 +126,30 @@ export function updateEdition(id: number, e: Partial<EditionInput>, db = getDb()
   return editionsFor(Number(cur.media_id), db).find((x) => x.id === id)!;
 }
 /** Removing an edition never removes progress: runs on it keep their position (edition cleared). */
-export function removeEdition(id: number, db = getDb()) {
-  const cur = one(db, `SELECT media_id FROM edition WHERE id = ?`, id);
-  if (!cur) return;
+/** Removes an edition; returns what's needed to put it back exactly (row and the links to it). */
+export function removeEdition(id: number, db = getDb()): RemovedEdition | null {
+  const row = one<Record<string, unknown>>(db, `SELECT * FROM edition WHERE id = ?`, id);
+  if (!row) return null;
+  const runs = all<{ id: number }>(db, `SELECT id FROM run WHERE edition_id = ?`, id).map((r) => r.id);
+  const access = all<{ id: number }>(db, `SELECT id FROM media_access WHERE edition_id = ?`, id).map((r) => r.id);
   db.prepare(`DELETE FROM edition WHERE id = ?`).run(id);
-  audit(db, "remove_edition", "media", Number(cur.media_id), { id });
+  audit(db, "remove_edition", "media", Number(row.media_id), { id });
+  return { row, runs, access };
+}
+export interface RemovedEdition {
+  row: Record<string, unknown>;
+  runs: number[];
+  access: number[];
+}
+/** Undo of removeEdition: same id and uid, links to runs and access restored. */
+export function restoreEdition(b: RemovedEdition, db = getDb()) {
+  const cols = Object.keys(b.row).filter((c) => /^[a-z_]+$/.test(c));
+  db.transaction(() => {
+    db.prepare(`INSERT OR IGNORE INTO edition (${cols.join(",")}) VALUES (${cols.map(() => "?").join(",")})`).run(...cols.map((c) => b.row[c] as never));
+    const id = Number(b.row.id);
+    for (const r of b.runs) db.prepare(`UPDATE run SET edition_id = ? WHERE id = ? AND edition_id IS NULL`).run(id, r);
+    for (const a of b.access) db.prepare(`UPDATE media_access SET edition_id = ? WHERE id = ? AND edition_id IS NULL`).run(id, a);
+  })();
 }
 
 // ---- access: owned vs subscription vs borrowed ------------------------------------------

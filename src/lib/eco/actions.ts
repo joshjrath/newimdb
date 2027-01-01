@@ -43,6 +43,7 @@ export const ACTIONS = {
   "creators.set": def(z.object({ mediaId: id, creators: z.array(z.object({ name: txt(200), role: txt(40) })).max(50) }), (a) => works.setCreators(a.mediaId, a.creators)),
   "edition.add": def(z.object({ mediaId: id, edition: z.object({ label: txt(200), format: z.enum(works.EDITION_FORMATS), platform: txt(60).nullable().optional(), publisher: txt(200).nullable().optional(), isbn: txt(20).nullable().optional(), releasedOn: day.nullable().optional(), pageCount: z.number().int().min(1).max(100000).nullable().optional(), durationMin: z.number().int().min(1).max(100000).nullable().optional(), note: txt(2000).optional() }) }), (a) => works.addEdition(a.mediaId, a.edition)),
   "edition.remove": def(z.object({ id }), (a) => works.removeEdition(a.id)),
+  "edition.restore": def(z.object({ row: z.record(z.string().max(40), z.union([z.string(), z.number(), z.null()])), runs: z.array(id).max(1000), access: z.array(id).max(1000) }), (a) => works.restoreEdition(a)),
   "access.add": def(z.object({ mediaId: id, access: z.enum(works.ACCESS_KINDS), editionId: id.nullable().optional(), serviceId: id.nullable().optional(), platform: txt(60).nullable().optional(), since: day.nullable().optional(), until: day.nullable().optional(), note: txt(1000).optional() }), ({ mediaId, ...a }) => works.addAccess(mediaId, a)),
   "access.remove": def(z.object({ id }), (a) => works.removeAccess(a.id)),
   // runs & sessions
@@ -60,6 +61,7 @@ export const ACTIONS = {
   "milestone.update": def(z.object({ id, patch: z.object({ done: z.boolean(), percent: z.number().min(0).max(100).nullable(), title: txt(200), spoiler: z.boolean(), note: txt(2000), position: z.number().int() }).partial().strict() }), (a) => milestones.updateMilestone(a.id, a.patch)),
   "milestone.restore": def(z.object({ before: z.object({ id, doneAt: z.string().nullable(), percent: z.number().nullable(), title: z.string(), spoiler: z.boolean(), note: z.string(), position: z.number() }).passthrough() }), (a) => milestones.restoreMilestone(a.before as never)),
   "milestone.delete": def(z.object({ id }), (a) => milestones.deleteMilestone(a.id)),
+  "milestone.undelete": def(z.object({ row: z.record(z.string().max(40), z.union([z.string(), z.number(), z.null()])) }), (a) => milestones.undeleteMilestone(a.row)),
   // reading units
   "units.add": def(z.object({ mediaId: id, items: z.array(z.object({ kind: z.enum(["volume", "chapter", "issue", "collected", "part"]), number: txt(40), title: txt(300).nullable().optional(), releasedOn: day.nullable().optional(), continuity: txt(100).nullable().optional(), pages: z.number().int().min(1).nullable().optional(), parentId: id.nullable().optional(), orderCertain: z.boolean().optional() })).max(5000) }), (a) => units.addUnits(a.mediaId, a.items)),
   "units.range": def(z.object({ mediaId: id, kind: z.enum(["volume", "chapter", "issue"]), from: z.number().int().min(0), to: z.number().int().min(0) }), (a) => units.addRange(a.mediaId, a.kind, a.from, a.to)),
@@ -78,6 +80,8 @@ export const ACTIONS = {
   "character.role": def(z.object({ id, mediaId: id, role: z.object({ role: z.enum(["protagonist", "antagonist", "supporting", "minor", "other"]).optional(), firstAppearance: txt(100).nullable().optional(), firstSort: z.number().nullable().optional() }).nullable() }), (a) => ratings.setCharacterRole(a.id, a.mediaId, a.role)),
   "character.delete": def(z.object({ id }), (a) => ratings.deleteCharacter(a.id)),
   "board.create": def(z.object({ name: txt(100), subject: z.enum(boards.SUBJECTS), mode: z.enum(["top", "tiers"]).optional() }), (a) => ({ id: boards.createSubjectBoard(a.name, a.subject, a.mode) })),
+  "board.get": def(z.object({ id }), (a) => boards.getSubjectBoard(a.id)),
+  "board.candidates": def(z.object({ subject: z.enum(boards.SUBJECTS), q: z.string().max(100).optional() }), (a) => boards.subjectCandidates(a.subject, a.q ?? "")),
   "board.entries": def(z.object({ id, entries: z.array(z.object({ entityId: id, tier: z.enum(boards.TIERS).nullable().optional() })).max(2000) }), (a) => boards.setSubjectEntries(a.id, a.entries)),
   // franchises & relations
   "relation.add": def(z.object({ fromId: id, toId: id, relation: z.enum(fr.RELATIONS as [fr.Relation, ...fr.Relation[]]), note: txt(1000).optional() }), (a) => fr.addRelation(a.fromId, a.toId, a.relation, { note: a.note })),
@@ -109,6 +113,8 @@ export const ACTIONS = {
   "space.delete": def(z.object({ id }), (a) => spaces.deleteSpace(a.id)),
   "space.item": def(z.object({ id, mediaId: id, list: z.enum(["watchlist", "active", "done"]).nullable() }), (a) => spaces.setSpaceItem(a.id, a.mediaId, a.list)),
   "space.episodes": def(z.object({ id, episodeIds: z.array(id).max(5000), watched: z.boolean(), alsoPersonal: z.boolean().optional() }), (a) => spaces.markSharedEpisodes(a.id, a.episodeIds, a.watched, { alsoPersonal: a.alsoPersonal })),
+  "space.episodesRestore": def(z.object({ id, before: z.object({ shared: z.array(z.object({ id, at: z.string().max(40).nullable(), had: z.boolean() })).max(5000), personal: z.array(z.object({ id, state: z.enum(["unwatched", "watched", "skipped"]).nullable(), at: z.string().max(40).nullable() })).max(5000) }) }), (a) => spaces.restoreSharedEpisodes(a.id, a.before)),
+  "space.next": def(z.object({ id, mediaId: id }), (a) => spaces.nextShared(a.id, a.mediaId)),
   "space.units": def(z.object({ id, unitIds: z.array(id).max(5000), read: z.boolean() }), (a) => spaces.markSharedUnits(a.id, a.unitIds, a.read)),
   "space.rating": def(z.object({ id, mediaId: id, rating: star.nullable(), rater: txt(80).optional(), note: txt(2000).optional() }), (a) => spaces.setSharedRating(a.id, a.mediaId, a.rating, a.rater, a.note)),
   "space.importPreview": def(z.object({ id, mediaId: id }), (a) => spaces.previewCompanionImport(a.id, a.mediaId)),

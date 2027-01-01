@@ -63,7 +63,7 @@ export function MilestonesPanel({ mediaId, items, shield }: { mediaId: number; i
                         %
                       </label>
                     )}
-                    <button className="btn small ghost" aria-label={`Delete ${masked ? "hidden item" : m.title}`} disabled={busy} onClick={() => confirm("Delete this item?") && run("milestone.delete", { id: m.id }, { ok: "Deleted." })}>✕</button>
+                    <button className="btn small ghost" aria-label={`Delete ${masked ? "hidden item" : m.title}`} disabled={busy} onClick={() => run<Record<string, unknown> | null>("milestone.delete", { id: m.id }, { ok: "Deleted.", undo: (row) => (row ? { action: "milestone.undelete", args: { row } } : null) })}>✕</button>
                   </li>
                 );
               })}

@@ -22,7 +22,7 @@ export function EditionsPanel({ mediaId, type, editions, access, services }: { m
             <li key={e.id}>
               <b>{e.label}</b>
               <span className="hint">{[e.format, e.platform, e.publisher, e.pageCount && `${e.pageCount} pages`, e.durationMin && `${Math.floor(e.durationMin / 60)} h ${e.durationMin % 60} min`, e.isbn && `ISBN ${e.isbn}`].filter(Boolean).join(" · ")}</span>
-              <button className="btn small ghost push-left" aria-label={`Remove ${e.label}`} disabled={busy} onClick={() => confirm(`Remove the edition “${e.label}”? Runs that use it keep their history.`) && run("edition.remove", { id: e.id }, { ok: "Edition removed." })}>✕</button>
+              <button className="btn small ghost push-left" aria-label={`Remove ${e.label}`} disabled={busy} onClick={() => run<{ row: unknown; runs: number[]; access: number[] } | null>("edition.remove", { id: e.id }, { ok: "Edition removed.", undo: (b) => (b ? { action: "edition.restore", args: b } : null) })}>✕</button>
             </li>
           ))}
         </ul>

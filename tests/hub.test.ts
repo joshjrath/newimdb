@@ -37,3 +37,28 @@ describe("hub helpers", () => {
     expect(editionPercent(10, 0)).toBeNull();
   });
 });
+
+describe("exact undo for editions and milestones", () => {
+  it("restores a removed edition with its links, and a deleted milestone with the same uid", async () => {
+    const { openDatabase, setDbForTests } = await import("@/lib/db");
+    const { createMedia } = await import("@/lib/repo/media");
+    const works = await import("@/lib/repo/eco/works");
+    const runs = await import("@/lib/repo/eco/runs");
+    const ms = await import("@/lib/repo/eco/milestones");
+    const db = openDatabase(":memory:");
+    setDbForTests(db);
+    const b = createMedia({ type: "book", metadata: { title: "Undo Book" } });
+    const ed = works.addEdition(b.id, { label: "Paperback", format: "paperback", pageCount: 200 });
+    const r = runs.startRun(b.id, { editionId: ed.id });
+    const removed = works.removeEdition(ed.id)!;
+    expect(db.prepare(`SELECT edition_id FROM run WHERE id = ?`).get(r.id)).toEqual({ edition_id: null });
+    works.restoreEdition(removed);
+    expect(db.prepare(`SELECT edition_id FROM run WHERE id = ?`).get(r.id)).toEqual({ edition_id: ed.id });
+    expect(works.editionsFor(b.id)[0].pageCount).toBe(200);
+    const g = createMedia({ type: "game", metadata: { title: "Undo Game" } });
+    const [m] = ms.addMilestones(g.id, [{ kind: "milestone", title: "Gate" }]);
+    const before = db.prepare(`SELECT * FROM milestone WHERE id = ?`).get(m.id);
+    ms.undeleteMilestone(ms.deleteMilestone(m.id)!);
+    expect(db.prepare(`SELECT * FROM milestone WHERE id = ?`).get(m.id)).toEqual(before);
+  });
+});
