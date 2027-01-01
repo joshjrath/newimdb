@@ -1,0 +1,40 @@
+ ✓ tests/s4-imports.test.ts > parsers (fictional fixtures) > parses every supported export
+ ✓ tests/s4-integration.test.ts > Sprint 04 cross-area integration > memory approved for Ash HQ: approval queues an upsert, withdrawal a deletion, repeats nothing
+ ✓ tests/s4-bridge.test.ts > protocol basics (PROVISIONAL v0.1) > negotiates versions and says it is provisional
+ ✓ tests/s4-imports.test.ts > parsers (fictional fixtures) > rejects malformed files and XML entity tricks
+ ✓ tests/s4-imports.test.ts > parsers (fictional fixtures) > converts scales to half stars without inventing ratings
+ ✓ tests/s4-integration.test.ts > Sprint 04 cross-area integration > deleting an approved memory sends a deletion; an unapproved one sends nothing
+ ✓ tests/s4-integration.test.ts > Sprint 04 cross-area integration > offline Quick Capture: an online attempt that reached the server, then its offline replay, logs the film once
+ ✓ tests/s4-bridge.test.ts > protocol basics (PROVISIONAL v0.1) > stores only the token hash; shows the token once
+ ✓ tests/s4-bridge.test.ts > protocol basics (PROVISIONAL v0.1) > enforces the permission matrix: Specular HQ can never get memories, Ash HQ never research
+ ✓ tests/s4-imports.test.ts > parsers (fictional fixtures) > labels source status honestly
+ ✓ tests/s4-imports.test.ts > parsers (fictional fixtures) > live Steam fetch refuses without configuration and uses only the documented HTTPS endpoint
+ ✓ tests/s4-integration.test.ts > Sprint 04 cross-area integration > an op id first used online cannot be replayed offline with different details
+ ✓ tests/s4-integration.test.ts > Sprint 04 cross-area integration > offline Quick Capture replayed twice through /api/sync applies once; a destructive action is refused
+ ✓ tests/s4-bridge.test.ts > protocol basics (PROVISIONAL v0.1) > encrypts outbound tokens at rest and refuses without a key
+ ✓ tests/s4-bridge.test.ts > authorization > scope enforcement: no scope → 403; granted → 200; revoked scope → 403 again
+ ✓ tests/s4-integration.test.ts > Sprint 04 cross-area integration > challenge reminders reach the notification inbox only for challenges you opted in to
+ ✓ tests/s4-imports.test.ts > workflow: game import without changing ratings > links existing games, creates new ones, never touches your rating/status/review
+ ✓ tests/s4-imports.test.ts > workflow: game import without changing ratings > conflicts keep yours; empty fields fill only when approved
+ ✓ tests/s4-bridge.test.ts > authorization > revocation, rotation, pausing and expiry take effect on the very next request
+ ✓ tests/s4-bridge.test.ts > authorization > rate limits per connection
+ ✓ tests/s4-imports.test.ts > workflow: game import without changing ratings > re-import is incremental and title-only matches wait for you
+ ✓ tests/s4-imports.test.ts > workflow: game import without changing ratings > rollback restores the exact prior state, and refuses if you've edited since
+ ✓ tests/s4-imports.test.ts > workflow: game import without changing ratings > applies once; previews can be discarded; works through the owner action API
+ ✓ tests/s4-bridge.test.ts > signed events: replay, idempotency, loops, conflicts, validation > applies Ash HQ fixture events into separate imported copies only
+ ✓ tests/s4-bridge.test.ts > signed events: replay, idempotency, loops, conflicts, validation > rejects forbidden resources and unexpected fields (imports are untrusted)
+ ✓ tests/s4-bridge.test.ts > signed events: replay, idempotency, loops, conflicts, validation > replay is rejected; stale timestamps and bad signatures too
+ ✓ tests/s4-bridge.test.ts > signed events: replay, idempotency, loops, conflicts, validation > idempotent re-delivery and stale-version conflicts
+ ✓ tests/s4-bridge.test.ts > signed events: replay, idempotency, loops, conflicts, validation > loop prevention: events that already passed through this app are dropped
+ ✓ tests/s4-bridge.test.ts > signed events: replay, idempotency, loops, conflicts, validation > an app can't relay another app's data or use scopes it lacks
+ ✓ tests/s4-bridge.test.ts > workflow: memory approved for sharing with Ash > exports only approved memories, with minimal fields, and tombstones un-approval
+ ✓ tests/s4-bridge.test.ts > workflow: memory approved for sharing with Ash > never exports review text, ratings or shared-space sessions
+ ✓ tests/s4-bridge.test.ts > workflow: memory approved for sharing with Ash > watchlists are exported only when you select them; cursors paginate
+ ✓ tests/s4-bridge.test.ts > workflow: franchise release → research suggestion with no assignment > suggests research and never assigns, schedules or notifies
+ ✓ tests/s4-bridge.test.ts > SSRF and outbound delivery > rejects non-HTTPS, private, metadata and credentialed URLs
+ ✓ tests/s4-bridge.test.ts > SSRF and outbound delivery > outbound is honestly unconfigured without a key, and delivers signed webhooks when configured
+ ✓ tests/s4-bridge.test.ts > disconnect and history > disconnect: you choose to keep or remove imported copies; your records untouched
+ ✓ tests/s4-bridge.test.ts > disconnect and history > the other app can disconnect from its side (signed), and it's in the history
+ ✓ tests/s4-bridge.test.ts > disconnect and history > synthetic counterpart run is labelled mock and goes through the real handlers
+ ✓ tests/s4-bridge.test.ts > disconnect and history > owner actions work through the action registry
+      Tests  39 passed (39)

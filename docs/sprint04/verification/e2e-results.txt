@@ -1,0 +1,66 @@
+ok 1 - signed-out visitors can't read anything
+ok 2 - wrong password and cross-origin writes are refused
+ok 3 - edit a review with paragraphs in Studio; it persists after reload
+ok 4 - a failed save shows an error and keeps the edits
+ok 5 - rating an episode in the grid persists, updates progress and Recently Watched
+ok 6 - anime structure: add an OVA between cours after creation; persists and keeps ratings
+ok 7 - library works on a phone without horizontal scroll
+ok 8 - sign-in never redirects to another site
+ok 9 - home: log the next episode, then undo restores it exactly
+ok 10 - title page: rate inline, undo puts the old rating back
+ok 11 - command palette finds a title by keyboard
+ok 12 - data health page lists jobs with the freeze on
+ok 13 - fictional library
+ok 14 - asking is owner-only
+ok 15 - answers are grounded and read-only
+ok 16 - proposal → preview → confirm → idempotent → undo
+ok 17 - page: ask, follow-up chip, confirmation sheet, privacy note; mobile fits
+ok 18 - palette offers Ask, and the title page Ask box passes context
+ok 19 - find or add: catalogue search shows sample data as sample, then adds once
+ok 20 - a book and its film are related works, never merged
+ok 21 - movie: hub, progress, session, status, rating, collection, queue, schedule, history, ranking
+ok 22 - tv: hub, progress, session, status, rating, collection, queue, schedule, history, ranking
+ok 23 - anime: hub, progress, session, status, rating, collection, queue, schedule, history, ranking
+ok 24 - game: hub, progress, session, status, rating, collection, queue, schedule, history, ranking
+ok 25 - book: hub, progress, session, status, rating, collection, queue, schedule, history, ranking
+ok 26 - manga: hub, progress, session, status, rating, collection, queue, schedule, history, ranking
+ok 27 - comic: hub, progress, session, status, rating, collection, queue, schedule, history, ranking
+ok 28 - history: diary shows every format without double counting
+ok 29 - department pages open
+ok 30 - backup v3 → restore into a new, empty library keeps every format and its records
+ok 31 - a title hub works on a phone without horizontal scroll
+ok 32 - setup: fictional titles in the queue
+ok 33 - planner: suggestions write nothing; approving is idempotent and undoable
+ok 34 - services: no combined total without rates; no cancel/renew actions
+ok 35 - together: slots and shared plan stay in the space
+ok 36 - notifications: off by default, then opt-in, deduplicated
+ok 37 - pages render and fit a phone
+ok 38 - manifest, icons and apple-touch-icon are served; manifest has no personal data
+ok 39 - offline shell holds no personal data
+ok 40 - service worker: caches the offline shell and static assets only; offline navigation shows the shell
+ok 41 - offline quick capture: keep a title offline, capture while offline, sync, and a conflict is never overwritten
+ok 42 - sync API: owner-only, same-origin, idempotent, refuses destructive actions
+ok 43 - passkey: add (needs password), sign in with it, revoke (needs password); password sign-in keeps working
+ok 44 - iPhone and iPad emulation (Chromium): no sideways scrolling, touch-sized controls
+ok 45 - WebKit engine (only if a Playwright WebKit build is installed) (SKIPPED)
+ok 46 - 1. anime: arc, episodes, episode review, arc rating, character rank, moment; title rating untouched; spoiler-safe characters
+ok 47 - 2. game import (file fixture, never live): preview → apply keeps your rating, review and dates; rollback removes only what it created
+ok 48 - 3. memory approved for Ash HQ: nothing before approval, only approved memories after, a delete event on withdrawal
+ok 49 - 4. franchise release → research suggestion for Specular HQ: suggestion only, no assignment, no personal data
+ok 50 - 5. offline Quick Capture: queued while offline, the same episode marked on another device, conflict shown, recorded once
+ok 51 - 6. annual awards: categories, nominees, votes, a winner you choose, finalize; nothing auto-picked; Wrapped links; Arena unaffected
+ok 52 - 7. Sprint 04 pages: 200, no page errors, no sideways scroll at 390x844 (Chromium iPhone-sized emulation), sub-navigation present
+ok 53 - empty library: insufficient-data states everywhere
+ok 54 - seed a fictional library with a clear taste
+ok 55 - DNA dashboard shows enjoyment, frequency, completion and evidence; corrections are undoable
+ok 56 - recommendations: all ten modes answer, For You explains, feedback hides and undo restores
+ok 57 - arena: tap to vote on mobile, keyboard on desktop, undo, apply via preview + confirm, undo the apply
+ok 58 - home is a compact command centre with honest empty states
+ok 59 - insights charts are keyboard-reachable and have a table view
+ok 60 - wrapped shows only real records and links back to them
+ok 61 - week slots: schedule, refuse a duplicate without force, never touch history
+ok 62 - phone and tablet layouts don't scroll sideways
+# tests 62
+# pass 61
+# fail 0
+# skipped 1
