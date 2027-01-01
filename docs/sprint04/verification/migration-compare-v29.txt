@@ -1,0 +1,89 @@
+Database: <scratch>/s04/mig/v29/watch.db (schema v33, 1.3 MB)
+Integrity: ok, foreign-key violations: 0
+Summary: {
+  "titles": 28,
+  "titlesByType": {
+    "anime": 6,
+    "book": 3,
+    "comic": 2,
+    "game": 3,
+    "manga": 2,
+    "movie": 11,
+    "tv": 1
+  },
+  "reviewsByStatus": {
+    "completed": 15,
+    "dropped": 1,
+    "plan": 6,
+    "watching": 6
+  },
+  "titlesRated": 14,
+  "writtenReviews": 3,
+  "titlesWithWatchDate": 28,
+  "seasons": 6,
+  "episodes": 81,
+  "episodesWatched": 22,
+  "episodesSkipped": 0,
+  "episodesRated": 4,
+  "episodesFavorite": 0,
+  "episodesFiller": 0,
+  "episodesSoloOrTogether": 3,
+  "episodesWithWatchDate": 22,
+  "watchHistoryEntries": 1,
+  "titlesRewatched": 1,
+  "watchLocationsRecorded": 9,
+  "lists": 3,
+  "listMemberships": 9,
+  "rankingEntriesByKind": {
+    "anime": 3,
+    "movie": 6
+  },
+  "tierEntries": 9,
+  "rankingBoards": 1,
+  "rankingBoardEntries": 0,
+  "releaseRankEntries": 8,
+  "tags": 6,
+  "tagAssignments": 7,
+  "genres": 1,
+  "genreAssignments": 4,
+  "arcs": 0,
+  "people": 2,
+  "companionLinks": 2,
+  "aliases": 1,
+  "importRecordsBySource": {},
+  "releaseWatchlist": 0,
+  "dismissedRecommendations": 0,
+  "titlesWithTmdbId": 0,
+  "titlesWithImdbId": 1,
+  "titlesWithMalId": 5,
+  "titlesWithAnilistId": 1,
+  "titlesWithTvmazeId": 0,
+  "sessions": 6,
+  "runs": 4,
+  "editions": 3,
+  "readingUnits": 75,
+  "readingUnitsRead": 34,
+  "milestones": 5,
+  "criterionScores": 3,
+  "characters": 2,
+  "franchises": 1,
+  "relations": 1,
+  "queueItems": 4,
+  "plans": 2,
+  "releaseEvents": 3,
+  "spaces": 1,
+  "services": 3,
+  "externalIds": 7,
+  "titlesWithUploadedPoster": 28
+}
+
+Compared with <scratch>/s04/mig/before-v29.json:
+  Personal records: IDENTICAL (every fingerprint matches)
+  - table character: 2 -> 2 rows, content changed
+  - table character_role: 2 -> 2 rows, content changed
+  - table goal: 2 -> 2 rows, content changed
+  - table media_access: 2 -> 2 rows, content changed
+  - table media_detail: 5 -> 5 rows, content changed
+  - table schema_version: 1 -> 1 rows, content changed
+  - table search_index_config (cache/log): absent -> 1 rows, content changed
+  - table search_index_data (cache/log): absent -> 2 rows, content changed

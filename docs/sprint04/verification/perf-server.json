@@ -1,0 +1,321 @@
+{
+  "generatedAt": "2027-01-01T10:14:03.634Z",
+  "titles": 6002,
+  "node": "v22.23.5",
+  "rows": [
+    {
+      "name": "open + migrate (incl. verified snapshot if needed)",
+      "medianMs": 19,
+      "maxMs": 19,
+      "runs": 1
+    },
+    {
+      "name": "analytics ledger, rebuilt (after a write)",
+      "coldMs": 143,
+      "medianMs": 115.9,
+      "maxMs": 142.3,
+      "runs": 5
+    },
+    {
+      "name": "analytics ledger, cached (no writes since)",
+      "coldMs": 0.1,
+      "medianMs": 0,
+      "maxMs": 0.1,
+      "runs": 5
+    },
+    {
+      "name": "analytics summarize (lifetime)",
+      "coldMs": 20.4,
+      "medianMs": 8.5,
+      "maxMs": 15.8,
+      "runs": 5
+    },
+    {
+      "name": "Insights: period summary (90d)",
+      "coldMs": 22.7,
+      "medianMs": 6.1,
+      "maxMs": 11.4,
+      "runs": 5
+    },
+    {
+      "name": "Insights: lifetime stats",
+      "coldMs": 51.7,
+      "medianMs": 45.7,
+      "maxMs": 46.5,
+      "runs": 5
+    },
+    {
+      "name": "Insights: heatmap/streaks",
+      "coldMs": 86.5,
+      "medianMs": 77.2,
+      "maxMs": 90.1,
+      "runs": 5
+    },
+    {
+      "name": "Insights: per-format",
+      "coldMs": 18.8,
+      "medianMs": 14.5,
+      "maxMs": 14.9,
+      "runs": 5
+    },
+    {
+      "name": "Home",
+      "coldMs": 149.5,
+      "medianMs": 121.9,
+      "maxMs": 135.6,
+      "runs": 5
+    },
+    {
+      "name": "Library: all, first page",
+      "coldMs": 9.2,
+      "medianMs": 7.9,
+      "maxMs": 8,
+      "runs": 5
+    },
+    {
+      "name": "Library: filter anime watching",
+      "coldMs": 2.3,
+      "medianMs": 1.6,
+      "maxMs": 1.7,
+      "runs": 5
+    },
+    {
+      "name": "Library: search 'amber'",
+      "coldMs": 4.2,
+      "medianMs": 3.2,
+      "maxMs": 3.3,
+      "runs": 5
+    },
+    {
+      "name": "Diary: one year",
+      "coldMs": 15,
+      "medianMs": 14.2,
+      "maxMs": 14.7,
+      "runs": 5
+    },
+    {
+      "name": "Goals",
+      "coldMs": 1,
+      "medianMs": 0.4,
+      "maxMs": 0.5,
+      "runs": 5
+    },
+    {
+      "name": "Rankings: movies",
+      "coldMs": 3.1,
+      "medianMs": 2.2,
+      "maxMs": 2.4,
+      "runs": 5
+    },
+    {
+      "name": "Queue",
+      "coldMs": 0.3,
+      "medianMs": 0,
+      "maxMs": 0,
+      "runs": 5
+    },
+    {
+      "name": "Spoiler shield: progress for every title",
+      "coldMs": 109.7,
+      "medianMs": 93,
+      "maxMs": 99.6,
+      "runs": 3
+    },
+    {
+      "name": "Backup: JSON export",
+      "coldMs": 1696.1,
+      "medianMs": 1650.3,
+      "maxMs": 1656.6,
+      "runs": 3
+    },
+    {
+      "name": "Inventory fingerprint",
+      "coldMs": 1695.5,
+      "medianMs": 1663.3,
+      "maxMs": 1701.9,
+      "runs": 3
+    },
+    {
+      "name": "Recommendations: for-you",
+      "coldMs": 105.4,
+      "medianMs": 91.5,
+      "maxMs": 92.1,
+      "runs": 3
+    },
+    {
+      "name": "DNA profile",
+      "coldMs": 59.2,
+      "medianMs": 51.4,
+      "maxMs": 53.7,
+      "runs": 3
+    },
+    {
+      "name": "Arena leaderboard (movies)",
+      "coldMs": 36.3,
+      "medianMs": 23,
+      "maxMs": 24.9,
+      "runs": 3
+    },
+    {
+      "name": "Planner: tonight",
+      "coldMs": 10.7,
+      "medianMs": 6.2,
+      "maxMs": 6.6,
+      "runs": 3
+    },
+    {
+      "name": "Services insight",
+      "coldMs": 0.6,
+      "medianMs": 0.1,
+      "maxMs": 0.1,
+      "runs": 3
+    },
+    {
+      "name": "Wrapped: 2026",
+      "coldMs": 168.7,
+      "medianMs": 142.9,
+      "maxMs": 151.3,
+      "runs": 3
+    },
+    {
+      "name": "Search 2.0: 'amber' (all kinds)",
+      "coldMs": 298.6,
+      "medianMs": 29.2,
+      "maxMs": 30.1,
+      "runs": 3
+    },
+    {
+      "name": "Search 2.0: 'the' (common word)",
+      "coldMs": 0.7,
+      "medianMs": 0.3,
+      "maxMs": 0.4,
+      "runs": 3
+    },
+    {
+      "name": "Anime: episode page 1 of the longest title (2400 episodes)",
+      "coldMs": 7.8,
+      "medianMs": 6.6,
+      "maxMs": 6.8,
+      "runs": 3
+    },
+    {
+      "name": "Anime: episode page 10 of the longest title",
+      "coldMs": 6.9,
+      "medianMs": 6.8,
+      "maxMs": 6.8,
+      "runs": 3
+    },
+    {
+      "name": "Anime: seasonal browse (2024)",
+      "coldMs": 0.7,
+      "medianMs": 0.3,
+      "maxMs": 0.3,
+      "runs": 3
+    },
+    {
+      "name": "Universe Explorer: largest franchise",
+      "coldMs": 11.6,
+      "medianMs": 8.7,
+      "maxMs": 9.9,
+      "runs": 3
+    },
+    {
+      "name": "Characters: first page (20,000 characters)",
+      "coldMs": 194.2,
+      "medianMs": 193.9,
+      "maxMs": 211,
+      "runs": 3
+    },
+    {
+      "name": "Characters: search 'a'",
+      "coldMs": 186.8,
+      "medianMs": 177.7,
+      "maxMs": 184.8,
+      "runs": 3
+    },
+    {
+      "name": "Lore: all",
+      "coldMs": 7,
+      "medianMs": 6.3,
+      "maxMs": 7.6,
+      "runs": 3
+    },
+    {
+      "name": "Awards: ceremony view",
+      "coldMs": 3.5,
+      "medianMs": 1.2,
+      "maxMs": 1.2,
+      "runs": 3
+    },
+    {
+      "name": "Moments: first page (5,000)",
+      "coldMs": 88.8,
+      "medianMs": 81,
+      "maxMs": 84.3,
+      "runs": 3
+    },
+    {
+      "name": "Wiki: first page (3,000 notes)",
+      "coldMs": 26.2,
+      "medianMs": 19.5,
+      "maxMs": 23.5,
+      "runs": 3
+    },
+    {
+      "name": "Memory Vault: first page (1,500)",
+      "coldMs": 1.6,
+      "medianMs": 0.6,
+      "maxMs": 0.8,
+      "runs": 3
+    },
+    {
+      "name": "Metadata review queue",
+      "coldMs": 274.7,
+      "medianMs": 264.2,
+      "maxMs": 273.4,
+      "runs": 3
+    },
+    {
+      "name": "Collection: first page",
+      "coldMs": 0.6,
+      "medianMs": 0.1,
+      "maxMs": 0.2,
+      "runs": 3
+    },
+    {
+      "name": "Collection: totals",
+      "coldMs": 0.4,
+      "medianMs": 0.2,
+      "maxMs": 0.2,
+      "runs": 3
+    },
+    {
+      "name": "Challenges",
+      "coldMs": 107.3,
+      "medianMs": 3.2,
+      "maxMs": 6.6,
+      "runs": 3
+    },
+    {
+      "name": "Assistant: \"what should I watch tonight?\"",
+      "coldMs": 29.1,
+      "medianMs": 19,
+      "maxMs": 22.5,
+      "runs": 3
+    },
+    {
+      "name": "Assistant: \"which anime am I closest to finishing?\"",
+      "coldMs": 20.9,
+      "medianMs": 19.2,
+      "maxMs": 19.7,
+      "runs": 3
+    },
+    {
+      "name": "Assistant: \"what did I watch but never rate?\"",
+      "coldMs": 49.8,
+      "medianMs": 44.1,
+      "maxMs": 48,
+      "runs": 3
+    }
+  ]
+}

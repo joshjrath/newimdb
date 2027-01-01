@@ -1,0 +1,17 @@
+Archive:   <scratch>/s04/rehearse/bk/specular-watch-full-2027-01-01T10-12-27-752Z.tar
+SHA-256:   8d0d324f7b4f8746ca0b68c2e7ceb9e159f71afbad81c0027511662b55d008b9
+Restoring into: <scratch>/s04/rehearse/restored
+
+PASS  archive extracted (5 files)
+PASS  every file matches MANIFEST.sha256 (4 checked)
+PASS  PRAGMA integrity_check: ok
+PASS  PRAGMA foreign_key_check: 0 violations
+PASS  personal records identical to backup-time inventory (23 kinds, 17 titles)
+PASS  every table byte-identical (33 tables)
+PASS  personal records identical to <scratch>/s04/rehearse/prod-inv.json
+PASS  uploaded images used by the library present and readable (0 referenced)
+
+Summary: {"anime":6,"movie":10,"tv":1}; 20 episodes watched, 4 rated; 1 rewatches; 9 list memberships
+
+ALL CHECKS PASSED
+Restored copy left at <scratch>/s04/rehearse/restored (run the app on it with DATA_DIR=<scratch>/s04/rehearse/restored).
