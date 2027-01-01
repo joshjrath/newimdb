@@ -76,8 +76,9 @@ DOMContentLoaded and load add the browser's parsing and hydration. These are **n
 real-network or real-device numbers.
 - Most new pages reach DOMContentLoaded in under 150 ms.
 - Home, character list, metadata review, Insights and Wrapped: 250–470 ms.
-- `/lore` sent 2.1 MB of HTML (all 2,000 entries) and took about 840 ms. It is now paged at
-  120 per page; see the after-fix measurement in the report.
+- `/lore` sent 2.1 MB of HTML (all 2,000 entries) and took about 840 ms. Paged at 120 per
+  page, it now sends 267 KB and reaches DOMContentLoaded in about 105 ms
+  (`verification/perf-browser-after.json`).
 - No Sprint 04 page needed more than one server round trip for its first view.
 
 ### Scale safeguards

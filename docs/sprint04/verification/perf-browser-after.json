@@ -1,0 +1,29 @@
+{
+  "note": "After lore paging and the character-list change. Chromium headless, localhost, production build, 6,002-title SYNTHETIC library. Median of 3 warm loads, desktop viewport.",
+  "rows": [
+    {
+      "route": "/lore",
+      "serverTTFBms": 60,
+      "domContentLoadedMs": 105,
+      "htmlKB": 267
+    },
+    {
+      "route": "/lore?page=5",
+      "serverTTFBms": 33,
+      "domContentLoadedMs": 120,
+      "htmlKB": 266
+    },
+    {
+      "route": "/characters",
+      "serverTTFBms": 225,
+      "domContentLoadedMs": 293,
+      "htmlKB": 186
+    },
+    {
+      "route": "/characters?role=protagonist",
+      "serverTTFBms": 280,
+      "domContentLoadedMs": 322,
+      "htmlKB": 186
+    }
+  ]
+}
