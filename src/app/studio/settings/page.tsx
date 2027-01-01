@@ -11,11 +11,20 @@ import { catalogStatus } from "@/lib/providers/catalog";
 import { DisplaySettings } from "@/components/eco/social/DisplaySettings";
 import { AssistantSettings } from "@/components/intel/assistant/AssistantSettings";
 import { NotificationSettings } from "@/components/intel/notify/NotificationSettings";
+import { SpoilerPrefsPanel } from "@/components/s5/ux/SpoilerPrefs";
+import { getSpoilerPrefs } from "@/lib/spoiler/prefs";
+import { getDb } from "@/lib/db";
+import { mediaHref } from "@/lib/domain/links";
+import type { MediaType } from "@/lib/domain/types";
 
 export const metadata = { title: "Settings" };
 
 export default async function SettingsPage() {
   await requireOwnerPage("/studio/settings");
+  const spoiler = getSpoilerPrefs();
+  const finished = spoiler.finishedTitles.length
+    ? (getDb().prepare(`SELECT id, title, type FROM media WHERE id IN (SELECT value FROM json_each(?)) ORDER BY title COLLATE NOCASE`).all(JSON.stringify(spoiler.finishedTitles)) as { id: number; title: string; type: MediaType }[]).map((m) => ({ id: m.id, title: m.title, href: mediaHref(m) }))
+    : [];
   return (
     <Shell active="settings">
       <header className="page-head">
@@ -26,6 +35,7 @@ export default async function SettingsPage() {
       </header>
       <div className="stack">
         <DisplaySettings initial={getSettings()} filters={listSavedFilters()} catalog={catalogStatus()} fixtures={process.env.CATALOG_FIXTURES === "1"} />
+        <SpoilerPrefsPanel initial={spoiler} titles={finished} />
         <NotificationSettings />
         <AssistantSettings />
         <PeopleSettings initial={listPeople()} />

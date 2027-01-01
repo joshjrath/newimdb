@@ -151,3 +151,16 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 /* bare pages (error, anonymous 404): no shell, centred card */
 main.ux-bare { min-height: 100dvh; display: grid; place-items: center; padding: 16px; box-sizing: border-box; }
 main.ux-bare .ux-error { min-height: 0; width: 100%; }
+.ux-plain-list { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 4px; }
+/* title page: spoiler note */
+.ux-spoiler-note { display: flex; gap: 16px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.ux-spoiler-note > div { flex: 1 1 320px; min-width: 0; }
+.ux-spoiler-note p { margin: 4px 0 0; color: var(--ink2); }
+.ux-spoiler-note .btn { min-height: var(--tap); }
+/* Home: memories & milestones */
+.ux-mem-list li { align-items: center; }
+.ux-mem-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--ink3); }
+.ux-mem-dot.k-moment { background: #f3e96c; }
+.ux-mem-dot.k-memory { background: #c7b6f6; }
+.ux-mem-dot.k-journal { background: #8ec5ff; }
+.ux-mem-dot.k-milestone { background: var(--ok); }

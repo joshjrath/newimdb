@@ -20,6 +20,7 @@ import { captureContext } from "@/lib/s4/track/capture";
 import { listChallenges } from "@/lib/s4/track/challenges";
 import { CaptureStrip, QuickCapture } from "@/components/s4/capture/QuickCapture";
 import { HomeCustomizer } from "@/components/s4/home/HomeCustomizer";
+import { connectedSuggestions, homeMemories } from "@/lib/s5/ux/home";
 
 export const metadata = { title: "Home" };
 
@@ -100,6 +101,8 @@ export default async function HomePage() {
   }
   const capture = hiddenSet.has("capture") ? { targets: [] } : safe(() => captureContext(), { today: cmd.today, targets: [], timers: [] });
   const challenges = safe(() => listChallenges().active.filter((c) => c.kind !== "metric").slice(0, 4), []);
+  const mem = hiddenSet.has("memories") ? { items: [], hiddenMoments: 0, onThisDay: [] } : safe(() => homeMemories(), { items: [], hiddenMoments: 0, onThisDay: [] });
+  const connected = hiddenSet.has("connected") ? [] : safe(() => connectedSuggestions(), []);
   const sections: Record<HomeSection, React.ReactNode> = {
     capture: (
       <>
@@ -321,6 +324,46 @@ export default async function HomePage() {
                 </ul>
               )}
             </section>
+      </>
+    ),
+    memories: (
+      <>
+        <section className="cmd-panel" aria-labelledby="h-memories">
+          <Head id="h-memories" title="Memories & milestones" href="/history" link="History" />
+          {mem.items.length ? (
+            <ul className="cmd-list compact ux-mem-list">
+              {mem.items.map((m, i) => (
+                <li key={`${m.kind}${i}`}>
+                  <span className={`ux-mem-dot k-${m.kind}`} aria-hidden="true" />
+                  <span className="cmd-what"><Link href={m.href}>{m.title}</Link><small>{m.line}</small></span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="cmd-pending">Moments you loved, memories and journal entries gather here. <Link href="/journal?new=1">Write in your journal</Link> or capture a moment from any title.</p>
+          )}
+          {mem.hiddenMoments > 0 && <p className="cmd-note">{mem.hiddenMoments} recent moment{mem.hiddenMoments === 1 ? " is" : "s are"} hidden until you reach {mem.hiddenMoments === 1 ? "it" : "them"}.</p>}
+          {mem.onThisDay.length > 0 && (
+            <p className="cmd-otd">On this day: {mem.onThisDay.map((o, i) => <span key={o.href}>{i ? ", " : ""}<Link href={o.href}>{o.title}</Link> ({o.yearsAgo} year{o.yearsAgo === 1 ? "" : "s"} ago)</span>)}</p>
+          )}
+        </section>
+      </>
+    ),
+    connected: (
+      <>
+        {connected.length > 0 && (
+          <section className="cmd-panel" aria-labelledby="h-connected">
+            <Head id="h-connected" title="From your other apps" href="/studio/connections" link="Connections" />
+            <ul className="cmd-list compact">
+              {connected.map((c) => (
+                <li key={c.key}>
+                  <span className="cmd-what">{c.href ? <Link href={c.href}>{c.title}</Link> : c.title}<small>{c.line} · from {c.origin}</small></span>
+                </li>
+              ))}
+            </ul>
+            <p className="cmd-note">Suggestions only: nothing is added to your plans unless you do it.</p>
+          </section>
+        )}
       </>
     ),
     together: (
