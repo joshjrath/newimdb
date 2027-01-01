@@ -27,7 +27,9 @@ export function OfflineCapture({ compact = false }: { compact?: boolean }) {
     return onQueue("change", load);
   }, [load]);
 
-  const queued = (text: string) => setMsg(navigator.onLine ? `${text} Sending…` : `${text} Saved on this device; it will sync when you're online.`);
+  const queued = (text: string) => setMsg(navigator.onLine ? `${text} Saved on this device (not yet on the server) — sending now…` : `${text} Saved on this device (not yet on the server). It will be sent when you're back online.`);
+  // When it happened on this device: the server records this time, never an invented one.
+  const at = () => new Date().toISOString();
 
   if (items === null) return <p className="hint">Loading offline titles…</p>;
   if (!items.length)
@@ -53,21 +55,21 @@ export function OfflineCapture({ compact = false }: { compact?: boolean }) {
               <div className="dv-actions">
                 {it.next?.kind === "episode" && (
                   <button type="button" className="btn small primary" onClick={async () => {
-                    await enqueue("capture.nextEpisode", { mediaId: it.id, episodeId: it.next!.id }, { label: `${it.title}: watched ${it.next!.label}`, baseVersion: it.version });
+                    await enqueue("capture.nextEpisode", { mediaId: it.id, episodeId: it.next!.id, at: at() }, { label: `${it.title}: watched ${it.next!.label}`, baseVersion: it.version });
                     await patchOffline(it.id, { done: it.done + 1, next: null });
                     queued(`Marked ${it.next!.label} watched.`);
                   }}>Watched {it.next.label}</button>
                 )}
                 {it.next?.kind === "unit" && (
                   <button type="button" className="btn small primary" onClick={async () => {
-                    await enqueue("capture.nextUnit", { mediaId: it.id, unitId: it.next!.id }, { label: `${it.title}: read ${it.next!.label}`, baseVersion: it.version });
+                    await enqueue("capture.nextUnit", { mediaId: it.id, unitId: it.next!.id, at: at() }, { label: `${it.title}: read ${it.next!.label}`, baseVersion: it.version });
                     await patchOffline(it.id, { done: it.done + 1, next: null });
                     queued(`Marked ${it.next!.label} read.`);
                   }}>Read {it.next.label}</button>
                 )}
                 {it.type === "movie" && (
                   <button type="button" className="btn small primary" onClick={async () => {
-                    await enqueue("capture.logMovie", { mediaId: it.id, watchedOn: today() }, { label: `${it.title}: watched today` });
+                    await enqueue("capture.logMovie", { mediaId: it.id, watchedOn: today(), at: at() }, { label: `${it.title}: watched today` });
                     queued("Logged a watch today.");
                   }}>Watched today</button>
                 )}
@@ -87,7 +89,7 @@ export function OfflineCapture({ compact = false }: { compact?: boolean }) {
                       <span className="dv-inline">
                         <input className="input" inputMode="numeric" pattern="[0-9]*" value={minutes} onChange={(e) => setMinutes(e.target.value.replace(/\D/g, "").slice(0, 4))} />
                         <button type="button" className="btn small" disabled={!Number(minutes)} onClick={async () => {
-                          await enqueue("capture.session", { mediaId: it.id, minutes: Number(minutes), endedAt: new Date().toISOString() }, { label: `${it.title}: played ${minutes} min` });
+                          await enqueue("capture.session", { mediaId: it.id, op: "log", durationMin: Number(minutes), at: new Date(Date.now() - Number(minutes) * 60_000).toISOString() }, { label: `${it.title}: played ${minutes} min` });
                           queued(`Logged ${minutes} minutes.`);
                           setMinutes("");
                         }}>Log session</button>
@@ -99,7 +101,7 @@ export function OfflineCapture({ compact = false }: { compact?: boolean }) {
                     <textarea className="input" rows={2} maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} />
                   </label>
                   <button type="button" className="btn small" disabled={!note.trim()} onClick={async () => {
-                    await enqueue("capture.note", { mediaId: it.id, text: note.trim() }, { label: `${it.title}: note` });
+                    await enqueue("capture.note", { mediaId: it.id, text: note.trim(), at: at() }, { label: `${it.title}: note` });
                     setNote("");
                     queued("Note saved.");
                   }}>Save note</button>

@@ -2,21 +2,11 @@
 
 import { useEffect, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
+import { DeviceSignOutButton } from "./s4/device/DeviceSignOut";
 
+/** Sign-out and this device's data clearing live in the device area (warns about unsynced changes first). */
 export function SignOutButton() {
-  return (
-    <button
-      type="button"
-      onClick={async () => {
-        // Offline copies and cached app files leave this device on sign-out (unsent captures stay).
-        await import("@/lib/s4/device/client/library").then((m) => m.clearDeviceData()).catch(() => {});
-        await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
-        window.location.href = "/login";
-      }}
-    >
-      Sign out
-    </button>
-  );
+  return <DeviceSignOutButton />;
 }
 
 
