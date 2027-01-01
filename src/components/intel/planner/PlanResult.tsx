@@ -71,7 +71,7 @@ function EstimateForm({ step, onSaved }: { step: LifePlanStep; onSaved: () => vo
 export function PlanResult({ plan, mode, onChanged }: { plan: LifePlan; mode: string; onChanged: () => void }) {
   const toast = useToast();
   const schedulable = useMemo(() => plan.steps.map((s, i) => ({ s, i })).filter(({ s }) => s.on), [plan]);
-  const [picked, setPicked] = useState<Set<number>>(new Set());
+  const [picked, setPicked] = useState<Set<number>>(() => new Set(schedulable.map(({ i }) => i)));
   const [busy, setBusy] = useState(false);
   useEffect(() => setPicked(new Set(schedulable.map(({ i }) => i))), [schedulable]);
 

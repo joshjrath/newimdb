@@ -8,7 +8,7 @@
 .lp-mode small { opacity: .7; font-weight: 500; font-size: var(--t-xs, 11px); }
 .lp-mode.on, .lp-mode[aria-checked="true"] { background: var(--ink); color: var(--shell); }
 .lp-mode:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-.lp-form { display: flex; flex-wrap: wrap; gap: var(--s-3); align-items: end; }
+.lp-form { display: flex; flex-wrap: wrap; gap: var(--s-3); align-items: flex-end; }
 .lp-form .field { min-width: 160px; }
 .lp-result { display: grid; gap: var(--s-3); }
 .lp-note { margin: 0; font-size: var(--t-md, 15px); color: var(--ink); font-weight: 600; }
@@ -26,6 +26,7 @@
 .dur-user { background: color-mix(in srgb, var(--info) 18%, transparent); color: var(--info); }
 .dur-assumed { background: color-mix(in srgb, var(--warn) 16%, transparent); color: var(--warn); }
 .dur-unknown { background: var(--glass-2); color: var(--ink3); border: 1px dashed var(--glass-line); }
+.lp-body > .btn { justify-self: start; }
 .lp-est { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 4px; }
 .lp-est .input { width: 80px; }
 .lp-actions { display: flex; flex-wrap: wrap; gap: var(--s-3); align-items: center; }
@@ -45,7 +46,7 @@
 .si-combined { margin: var(--s-2) 0; }
 .si-titles { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
 .si-rate-list li { display: flex; gap: var(--s-2); align-items: center; }
-.si-rate-form { display: flex; flex-wrap: wrap; gap: var(--s-2); align-items: end; }
+.si-rate-form { display: flex; flex-wrap: wrap; gap: var(--s-2); align-items: flex-end; }
 .si-rate-form .field { width: 110px; }
 
 /* ---- together insights ---- */
@@ -58,7 +59,7 @@
 .ti h3 { margin: 0 0 var(--s-2); font-size: var(--t-md, 15px); }
 .ti-list progress { width: 100%; height: 6px; accent-color: var(--accent); }
 .ti-rank { margin: 0 0 var(--s-3); padding-left: 22px; display: grid; gap: 4px; }
-.ti-rate, .ti-slot-form { display: flex; flex-wrap: wrap; gap: var(--s-2); align-items: end; margin-top: var(--s-2); }
+.ti-rate, .ti-slot-form { display: flex; flex-wrap: wrap; gap: var(--s-2); align-items: flex-end; margin-top: var(--s-2); }
 .ti-slots li { display: flex; gap: var(--s-2); align-items: center; }
 .is-muted { opacity: .6; }
 

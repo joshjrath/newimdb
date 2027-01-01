@@ -61,7 +61,7 @@ export function ServicesIntel({ insight }: { insight: LifeServicesInsight }) {
         <p className="hint">From what you&apos;ve recorded. Specular never signs up, cancels, renews or buys anything.</p>
       </header>
 
-      <div className="si-grid">
+      <div className="si-grid si-grid-1">
         <article className="panel si-spend" aria-labelledby="si-spend-h">
           <h3 id="si-spend-h">Spend (active and trial)</h3>
           {insight.monthly.length ? (
@@ -83,18 +83,10 @@ export function ServicesIntel({ insight }: { insight: LifeServicesInsight }) {
           ) : insight.monthly.length > 1 ? (
             <p className="hint">No combined total: {insight.missingRates.length ? `no rate set for ${insight.missingRates.join(", ")}` : "set exchange rates to combine"}. Amounts in different currencies are never added together.</p>
           ) : null}
+          {insight.staleRenewals.length > 0 && <p className="hint">Renewal date passed, worth updating: {insight.staleRenewals.map((s) => `${s.name} (${s.on})`).join(", ")}.</p>}
           <p className="hint">Subscriptions: {insight.access.subscription} · Owned/stores: {insight.access.owned} · Shared: {insight.access.shared} · Free: {insight.access.free}. Titles you own: {insight.ownedTitles}.</p>
         </article>
 
-        <article className="panel si-renew" aria-labelledby="si-renew-h">
-          <h3 id="si-renew-h">Renewals (next 30 days)</h3>
-          {insight.renewals.length ? (
-            <ul className="plain-list">
-              {insight.renewals.map((r) => <li key={r.serviceId}><b>{r.name}</b> · {r.on} · {money(r.cents, r.currency)}</li>)}
-            </ul>
-          ) : <p className="hint">None coming up.</p>}
-          {insight.staleRenewals.length > 0 && <p className="hint">Renewal date passed, worth updating: {insight.staleRenewals.map((s) => `${s.name} (${s.on})`).join(", ")}.</p>}
-        </article>
       </div>
 
       {insight.suggestions.length > 0 && (

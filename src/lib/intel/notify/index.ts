@@ -80,7 +80,9 @@ export function getBriefing(db: DB = getDb(), now = new Date()): Briefing | null
   const prefs = getNotifyPrefs(db);
   const c = gather(db, day, { ...prefs, renewalDays: Math.max(7, prefs.renewalDays) });
   const lines: Briefing["lines"] = c.map((x) => ({ text: x.body && x.category !== "renewal" ? `${x.title}. ${x.body}` : `${x.title}.`, href: x.href ?? undefined, category: x.category }));
-  const tonight = plan("tonight", { from: day }, db);
+  // A "tonight" idea only when nothing is on the calendar for today already (no doubling up on your own plans).
+  const plannedToday = !!db.prepare(`SELECT 1 FROM plan_event WHERE starts_on = ? AND done_at IS NULL AND space_id IS NULL`).get(day);
+  const tonight = plannedToday ? { state: "insufficient" as const, note: "" } : plan("tonight", { from: day }, db);
   if (tonight.state === "ok" && tonight.note) lines.push({ text: `Tonight: ${tonight.note.split(". ")[0].replace(/\.$/, "")}.`, href: "/queue", category: "plan" });
   if (!lines.length) return null;
   const seen = new Set<string>();
