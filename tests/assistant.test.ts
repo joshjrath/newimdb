@@ -250,6 +250,13 @@ describe("grounded answers", () => {
     expect(a.stats.find((s) => s.label === "Action")!.value).toMatch(/^[-−]/);
     expect(a.stats[0].value).toMatch(/rated/);
   });
+  it("tonight offers to schedule the first step as a proposal (never applied by answering)", () => {
+    const a = ask("What should I watch tonight?", {}, {}, db);
+    expect(a.state).toBe("ok");
+    expect(a.offers.length).toBeGreaterThan(0);
+    expect(a.offers[0].action).toBe("plan.create");
+    expect(a.offers[0].args).toMatchObject({ startsOn: today });
+  });
   it("is deterministic: the same question gives the same answer", () => {
     expect(ask("What should I watch tonight?", {}, {}, db)).toEqual(ask("What should I watch tonight?", {}, {}, db));
   });

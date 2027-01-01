@@ -66,6 +66,12 @@ export function tonight(c: Ctx): Partial {
       cards: p.steps.map((s) => ({ ...s.card, line: `${s.what} · ${s.duration.label}`, reasons: s.why })),
       stats: [{ label: "Known time", value: hours(p.totals.knownMin), basis: "estimated" }, ...(p.totals.unknownSteps ? [{ label: "Steps with unknown length", value: String(p.totals.unknownSteps), basis: "count" as const }] : [])],
       interpretation: "Built from what you're in the middle of and your queue; lengths are labelled by how they're known.",
+      // Offer to put the first step on tonight's calendar (a proposal: preview + confirm, undoable).
+      offers: (() => {
+        const first = p.steps.find((s) => s.card.mediaId);
+        const t = first ? titlesById(c.db, [first.card.mediaId!]).get(first.card.mediaId!) : undefined;
+        return first && t ? [planOffer(t, c.today, "20:00", first.duration.minutes ?? null)] : [];
+      })(),
       followUps: ["What can I finish in 2 hours?", "What's closest to finishing?", "What should I watch together?"],
     };
   }
