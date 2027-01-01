@@ -11,9 +11,11 @@ export type HistorySource = "recorded" | "correction" | "retrospective" | "impor
 export type HistoryKind =
   | "rating_changed" | "status_changed" | "started" | "completed" | "review_edited"
   | "rewatch_logged" | "favourite_added" | "favourite_removed" | "character_rated" | "rank_changed"
-  | "award_finalized" | "franchise_milestone" | "journal_written" | "moment_recorded" | "challenge_completed";
+  | "award_finalized" | "franchise_milestone" | "journal_written" | "moment_recorded" | "challenge_completed"
+  // Sprint 05 play area (additive): a draft or tournament you finished. Never a rating change.
+  | "tournament_completed" | "draft_completed";
 
-export type HistorySubject = "media" | "character" | "franchise" | "board" | "award" | "journal" | "moment" | "challenge";
+export type HistorySubject = "media" | "character" | "franchise" | "board" | "award" | "journal" | "moment" | "challenge" | "tournament" | "draft";
 
 /** Provenance labels shown wherever imported or external data appears (§1.5, §3.2, §12.2). */
 export type DataProvenance = "live" | "file" | "mock" | "fixture" | "user" | "provider" | "derived" | "unavailable";
