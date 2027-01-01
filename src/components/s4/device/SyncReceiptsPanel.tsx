@@ -79,7 +79,7 @@ export function SyncReceiptsPanel({ initial, summary: initialSummary }: { initia
               <span className={`pill s5y-out s-${r.status}`}>{OUTCOME[r.status]}{r.resolvedAt && r.resolution ? ` · ${RESOLUTION[r.resolution] ?? r.resolution}` : ""}</span>
               {!r.resolvedAt && r.status === "conflict" && (
                 <div className="dv-actions">
-                  <button type="button" className="btn small" disabled={busy !== null} onClick={() => settle(r.opId, "server")}>Keep the server's version</button>
+                  <button type="button" className="btn small" disabled={busy !== null} onClick={() => settle(r.opId, "server")}>Settle here: keep what the server has</button>
                   <span className="hint">To apply the device's version, open Devices on that device.</span>
                 </div>
               )}
