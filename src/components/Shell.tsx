@@ -2,7 +2,9 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { countMedia } from "@/lib/repo/media";
 import { CATEGORY_LABEL, CATEGORY_TO_TYPE, type Category } from "@/lib/domain/types";
-import { readyDepartments, type DeptKey } from "@/lib/nav";
+import { readyDepartments, allPlaces, SUBPAGES, type DeptKey } from "@/lib/nav";
+import { QuickCapture } from "./s4/capture/QuickCapture";
+import { AppSwitcher } from "./s4/bridge/AppSwitcher";
 import { MenuButton, SignOutButton } from "./ShellClient";
 import { UpdateBell } from "./UpdateBell";
 import { TouchDrag } from "./TouchDrag";
@@ -11,7 +13,9 @@ import { updatesSummary } from "@/lib/repo/releases";
 import { Icon } from "./ui/Icon";
 import { NotificationBell } from "./intel/notify/NotificationBell";
 
-export type ShellActive = Category | "all" | "home" | "studio" | "new" | "import" | "settings" | "stats" | "recommended" | "discover" | "lists" | "rankings" | "calendar" | "health" | "queue" | "together" | "diary" | "services" | "ratings" | "assistant" | "dna" | "arena" | "wrapped" | "notifications";
+export type ShellActive = Category | "all" | "home" | "studio" | "new" | "import" | "settings" | "stats" | "recommended" | "discover" | "lists" | "rankings" | "calendar" | "health" | "queue" | "together" | "diary" | "services" | "ratings" | "assistant" | "dna" | "arena" | "wrapped" | "notifications"
+  // Sprint 04
+  | "anime-hq" | "collection" | "challenges" | "characters" | "lore" | "lab" | "compare" | "hall" | "awards" | "moments" | "memories" | "wiki" | "search" | "imports" | "connections" | "review" | "recently-deleted" | "devices";
 
 const CATEGORIES = Object.keys(CATEGORY_TO_TYPE) as Category[];
 const STUDIO: { key: ShellActive; href: string; label: string }[] = [
@@ -34,7 +38,11 @@ function deptOf(active?: ShellActive): DeptKey {
     case "services": return "services";
     case "recommended": case "discover": case "dna": return "discover";
     case "assistant": return "assistant";
-    case "arena": return "rankings";
+    case "arena": case "characters": case "lore": case "lab": case "compare": case "hall": case "awards": case "moments": return "rankings";
+    case "anime-hq": return "library";
+    case "collection": case "challenges": return "collections";
+    case "memories": case "wiki": return "diary";
+    case "search": return "assistant";
     case "wrapped": return "insights";
     case "notifications": return "home";
     case "calendar": return "calendar";
@@ -81,6 +89,24 @@ export function Shell({ children, active, category }: { children: React.ReactNod
                       <span>{d.label}</span>
                       {d.key === "library" && <span className="n">{counts.total}</span>}
                     </Link>
+                    {d.key !== "library" && dept === d.key && SUBPAGES[d.key] && (
+                      <div className="dept-sub dept-sub-pages" role="group" aria-label={`${d.label} pages`}>
+                        {SUBPAGES[d.key]!.map((p) => (
+                          <Link key={p.href} href={p.href} aria-current={active && p.href.endsWith(`/${active}`) ? "page" : undefined}>
+                            {p.label}
+                          </Link>
+                        ))}
+                      </div>
+                    )}
+                    {d.key === "library" && dept === "library" && (
+                      <div className="dept-sub dept-sub-pages" role="group" aria-label="Library departments">
+                        {SUBPAGES.library!.map((p) => (
+                          <Link key={p.href} href={p.href} aria-current={active === "anime-hq" && p.href === "/anime" ? "page" : undefined}>
+                            {p.label}
+                          </Link>
+                        ))}
+                      </div>
+                    )}
                     {d.key === "library" && (
                       <div className="dept-sub" role="group" aria-label="Library by kind">
                         {CATEGORIES.map((c) => (
@@ -99,6 +125,11 @@ export function Shell({ children, active, category }: { children: React.ReactNod
             <nav className="studio" aria-labelledby="studio-h">
               {STUDIO.map((s) => (
                 <Link key={s.key} href={s.href} aria-current={active === s.key ? "page" : undefined}>
+                  {s.label}
+                </Link>
+              ))}
+              {SUBPAGES.studio!.map((s) => (
+                <Link key={s.href} href={s.href} aria-current={active && s.href === `/studio/${active}` ? "page" : undefined}>
                   {s.label}
                 </Link>
               ))}
@@ -139,6 +170,8 @@ export function Shell({ children, active, category }: { children: React.ReactNod
             <Icon d="M12 5v14 M5 12h14" size={16} />
             <span>Add</span>
           </Link>
+          <QuickCapture />
+          <AppSwitcher />
           <NotificationBell />
           <UpdateBell initial={updates} />
         </div>
@@ -149,7 +182,7 @@ export function Shell({ children, active, category }: { children: React.ReactNod
         )}
         {children}
       </main>
-      <CommandPalette departments={depts.map(({ key, label, href, blurb, icon }) => ({ key, label, href, blurb, icon }))} />
+      <CommandPalette departments={allPlaces()} />
     </div>
   );
 }

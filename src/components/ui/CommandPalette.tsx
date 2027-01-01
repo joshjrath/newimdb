@@ -135,7 +135,7 @@ export function CommandPalette({ departments }: { departments: DeptLite[] }) {
     // A question goes first; a plain search term keeps titles first and offers Ask after them.
     const all: Row[] = term.length >= 2 && looksLikeQuestion(term) ? [ask, ...titles, ...places] : [...titles, ...places];
     if (term.length >= 2 && !looksLikeQuestion(term)) all.push(ask);
-    if (term.length >= 2) all.push({ kind: "go", id: "gsearch", label: `Search reviews and notes for “${q.trim()}”`, sub: "Full search in Studio", href: `/studio?q=${encodeURIComponent(q.trim())}`, icon: "M11 4a7 7 0 100 14 7 7 0 000-14z M20 20l-4-4" });
+    if (term.length >= 2) all.push({ kind: "go", id: "gsearch", label: `Search everything for “${q.trim()}”`, sub: "Characters, episodes, moments, wiki, memories, reviews…", href: `/search?q=${encodeURIComponent(q.trim())}`, icon: "M11 4a7 7 0 100 14 7 7 0 000-14z M20 20l-4-4" });
     return all;
   }, [q, hits, recent, departments]);
 

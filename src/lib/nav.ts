@@ -39,3 +39,56 @@ export function deptForPath(path: string): DeptKey {
   for (const d of DEPARTMENTS) if (d.ready && d.key !== "home" && d.match.some((m) => path === m || path.startsWith(m + "/"))) return d.key;
   return "home";
 }
+
+/**
+ * Pages inside a department, shown only while you're in that department (contextual, so the rail
+ * never grows a link per feature) and all searchable from the command palette.
+ */
+export interface SubPage { label: string; href: string; blurb: string }
+export const SUBPAGES: Partial<Record<DeptKey, SubPage[]>> = {
+  library: [
+    { label: "Anime HQ", href: "/anime", blurb: "Watching, airing, seasons, arcs and manga progress" },
+    { label: "Seasonal anime", href: "/anime/season", blurb: "Browse by year, season, studio and format" },
+    { label: "Games", href: "/games", blurb: "Playthroughs, quests, bosses, achievements, endings" },
+    { label: "Reading", href: "/reading", blurb: "Books, audiobooks, manga, comics, webtoons, visual novels" },
+  ],
+  collections: [
+    { label: "Franchises & universes", href: "/franchises", blurb: "Cross-format universes, orders and relation maps" },
+    { label: "Collection Room", href: "/collection", blurb: "What you own: editions, shelves, wishlist" },
+    { label: "Challenges", href: "/challenges", blurb: "Optional personal challenges on your goals" },
+  ],
+  rankings: [
+    { label: "Characters", href: "/characters", blurb: "Characters, criteria and leaderboards" },
+    { label: "Factions & lore", href: "/lore", blurb: "Factions, organisations, locations, powers" },
+    { label: "Rating Lab", href: "/lab", blurb: "Criteria, templates, arc/episode/character ratings" },
+    { label: "Compare", href: "/compare", blurb: "Side-by-side comparisons of anything you've rated" },
+    { label: "Arena", href: "/arena", blurb: "Head-to-head picks" },
+    { label: "Hall of Fame", href: "/hall", blurb: "Your hand-picked all-time favourites" },
+    { label: "Specular Awards", href: "/awards", blurb: "Annual and custom awards, nominees and winners" },
+    { label: "Moments", href: "/moments", blurb: "Scenes, fights, twists and quotes you loved" },
+  ],
+  diary: [
+    { label: "Memory Vault", href: "/memories", blurb: "Your memories, first experiences, events, timelines" },
+    { label: "Personal Wiki", href: "/wiki", blurb: "Notes, lore, theories, research" },
+  ],
+  insights: [{ label: "Wrapped", href: "/wrapped", blurb: "Your year, in review" }],
+  assistant: [{ label: "Search everything", href: "/search", blurb: "Titles, characters, episodes, moments, wiki, memories…" }],
+  studio: [
+    { label: "Imports", href: "/studio/imports", blurb: "Steam, AniList, MyAnimeList, Letterboxd, Goodreads… dry run first" },
+    { label: "Connected apps", href: "/studio/connections", blurb: "Ash HQ and Specular HQ (provisional bridge)" },
+    { label: "Metadata review", href: "/studio/review", blurb: "Missing artwork, possible duplicates, gaps — approve each change" },
+    { label: "Recently deleted", href: "/studio/recently-deleted", blurb: "Restore what you deleted in the last 14 days" },
+    { label: "Devices & offline", href: "/studio/devices", blurb: "Install on iPhone/iPad, offline, passkeys" },
+  ],
+};
+/** Every place the command palette can jump to. */
+export function allPlaces() {
+  return readyDepartments().flatMap((d) => [
+    { key: d.key, label: d.label, href: d.href, blurb: d.blurb, icon: d.icon },
+    ...(SUBPAGES[d.key] ?? []).map((s) => ({ key: d.key, label: s.label, href: s.href, blurb: s.blurb, icon: d.icon })),
+  ]);
+}
+/** Which department a path belongs to, including sub-pages. */
+export function subPageActive(path: string, href: string) {
+  return path === href || path.startsWith(href + "/");
+}
