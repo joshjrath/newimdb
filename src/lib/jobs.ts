@@ -28,6 +28,7 @@ export const JOBS: JobDef[] = [
   { key: "cleanup", label: "Episode clean-up", touches: "Removes untouched placeholder seasons and leftover episodes (never ones you've marked).", destructive: true },
   { key: "status", label: "Automatic status", touches: "Sets Watching/Completed/On hold/Dropped from your progress (never over a status you picked).", destructive: true },
   { key: "category", label: "Category moves", touches: "Moves anime filed under TV Shows or Movies to Anime.", destructive: true, provider: "AniList" },
+  { key: "notifications", label: "Notifications & briefing", touches: "Adds reminders and your briefing to the in-app inbox, only if you've turned notifications on. Writes nothing while the data freeze is on or during quiet hours; never sends email, SMS or push.", destructive: false },
   { key: "filler", label: "Filler marking", touches: "Marks filler episodes from animefillerlist.com.", destructive: true, provider: "animefillerlist.com" },
 ];
 

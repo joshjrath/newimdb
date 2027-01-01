@@ -1,0 +1,22 @@
+/** Client-safe notification constants and types (no database imports). */
+export const NOTIFY_CATEGORIES = ["plan", "release", "renewal", "together", "stalled", "briefing"] as const;
+export type NotifyCategory = (typeof NOTIFY_CATEGORIES)[number];
+export const CATEGORY_LABEL: Record<NotifyCategory, string> = {
+  plan: "Plans on your calendar today",
+  release: "Upcoming releases for titles you follow",
+  renewal: "Service renewals coming up",
+  together: "Your usual time together",
+  stalled: "Titles you haven't touched in a while",
+  briefing: "Briefing (a short summary)",
+};
+
+export interface NotifyPrefs {
+  enabled: boolean;
+  categories: NotifyCategory[];
+  frequency: "daily" | "weekly";
+  /** Local "HH:MM"; equal start and end = no quiet hours. */
+  quietStart: string;
+  quietEnd: string;
+  renewalDays: number;
+}
+export const NOTIFY_DEFAULTS: NotifyPrefs = { enabled: false, categories: [...NOTIFY_CATEGORIES], frequency: "daily", quietStart: "22:00", quietEnd: "08:00", renewalDays: 7 };
