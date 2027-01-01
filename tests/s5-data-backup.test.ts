@@ -9,6 +9,8 @@ import { ECO_TABLES } from "@/lib/repo/ecoBackup";
 import { createFullBackup, extractTar, checkDatabase } from "@/lib/backup/archive";
 import { applyOp } from "@/lib/s4/device/sync";
 import Database from "better-sqlite3";
+import { deleteUndoable, undoDelete } from "@/lib/repo/eco/exactDelete";
+import { listRecentlyDeleted, previewRestore } from "@/lib/repo/eco/recovery";
 import { sprint05Library, S5_DOMAINS } from "./helpers/sprint05Library";
 
 process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "watch-s5data-"));
@@ -201,5 +203,31 @@ describe("Sprint 05 records: uploaded files", () => {
     expect(d.uploads).toEqual({ unreferenced: [], missingAfter: [], checksumChanged: [] });
     expect(restored.uploads.checksums).toEqual(r.inventory.uploads.checksums);
     db.close();
+  });
+
+  it("Recently deleted entries survive a restore; ones from before a replace restore are kept but never put back onto re-used ids", async () => {
+    sprint05Library(getDb());
+    const db = getDb();
+    const b = roundTrip();
+    const mid = (db.prepare(`SELECT id FROM moment ORDER BY id LIMIT 1`).get() as { id: number }).id;
+    const before = deleteUndoable(db, "moment", { id: mid }, "Fictional moment");
+    const snap = (db.prepare(`SELECT snapshot FROM undo_entry WHERE token = ?`).get(before.undoToken) as { snapshot: string }).snapshot;
+    await new Promise((r) => setTimeout(r, 5));
+    await restoreBackup(b, "replace");
+    // still listed, contents untouched
+    expect(listRecentlyDeleted({}, db).items.map((i) => i.label)).toContain("Fictional moment");
+    expect((db.prepare(`SELECT snapshot FROM undo_entry WHERE token = ?`).get(before.undoToken) as { snapshot: string }).snapshot).toBe(snap);
+    // but not put back automatically (its ids may now belong to different records), and nothing changes
+    const n = (db.prepare(`SELECT COUNT(*) n FROM moment`).get() as { n: number }).n;
+    expect(previewRestore(before.undoToken!, db)).toMatchObject({ ok: false });
+    expect(() => undoDelete(db, before.undoToken!)).toThrow(/restored from a backup/);
+    expect((db.prepare(`SELECT COUNT(*) n FROM moment`).get() as { n: number }).n).toBe(n);
+    // something deleted after the restore undoes normally
+    await new Promise((r) => setTimeout(r, 5));
+    const mid2 = (db.prepare(`SELECT id FROM moment ORDER BY id LIMIT 1`).get() as { id: number }).id;
+    const after = deleteUndoable(db, "moment", { id: mid2 }, "Fictional moment 2");
+    expect(undoDelete(db, after.undoToken!).restored).toBeGreaterThan(0);
+    // restore bookkeeping is never exported or fingerprinted as personal data
+    expect(JSON.stringify(exportAll())).not.toContain("backup.lastRebuildRestoreAt");
   });
 });

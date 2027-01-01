@@ -236,7 +236,7 @@ export function buildInventory(db: DB, opts: { bytes?: number; uploadsDir?: stri
     ["shared_rating", "sharedRatings", `SELECT (SELECT uid FROM space WHERE id = x.space_id) AS space, ${M("x")} AS uid, rater, rating, note FROM shared_rating x`, (r) => `${r.space}|${r.uid}|${r.rater}`, true],
     ["saved_filter", "savedFilters", `SELECT name, scope, query, position, created_at FROM saved_filter`, (r) => `${r.name}|${r.created_at}`, false],
     ["goal", "goals", `SELECT metric, period, period_key, target, created_at FROM goal`, (r) => `${r.metric}|${r.period}|${r.period_key}`, false],
-    ["app_setting", "settings", `SELECT key, value FROM app_setting`, (r) => String(r.key), false],
+    ["app_setting", "settings", `SELECT key, value FROM app_setting WHERE key NOT LIKE 'backup.%'`, (r) => String(r.key), false],
     ["arena_match", "arenaMatches", `SELECT uid AS match, subject, scope, result, created_at, undone_at,
         ${ENT("left_id")} AS left_ref, ${ENT("right_id")} AS right_ref FROM arena_match x`, (r) => String(r.match), false],
     ["rec_feedback", "recommendationFeedback", `SELECT uid AS feedback, subject_key, title, kind, mode, features, created_at, undone_at FROM rec_feedback`, (r) => String(r.feedback), false],

@@ -101,7 +101,8 @@ export const ECO_TABLES: Spec[] = [
   { table: "availability", cols: ["media_id", "source", "service_name", "offer", "region", "url", "verified_at"], refs: { media_id: "media" } },
   { table: "saved_filter", cols: ["name", "scope", "query", "position", "created_at"], manualKey: ["name", "scope", "created_at"] },
   { table: "goal", cols: ["metric", "period", "period_key", "target", "created_at", "title", "kind", "ref", "starts_on", "ends_on", "completed_at", "archived_at", "note"] },
-  { table: "app_setting", cols: ["key", "value", "updated_at"] },
+  // Restore bookkeeping (backup.*) belongs to this library, never carried to another one.
+  { table: "app_setting", cols: ["key", "value", "updated_at"], where: "WHERE key NOT LIKE 'backup.%'" },
   // Sprint 03
   { table: "rec_feedback", cols: ["uid", "subject_key", "title", "kind", "mode", "features", "created_at", "undone_at"] },
   { table: "taste_adjustment", cols: ["uid", "dimension", "value", "stance", "note", "created_at"] },

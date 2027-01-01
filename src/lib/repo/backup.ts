@@ -5,6 +5,7 @@ import { REVIEW_SOURCES } from "../domain/types";
 import { ECO_STANDALONE, ECO_TABLES, LEGACY_STANDALONE, exportEco, importEco, onlyTables, repointEco, POLYMORPHIC_TABLES, type EcoImportResult } from "./ecoBackup";
 import { backupSegmentSchema, metadataSchema, mediaTypeSchema, reviewSchema } from "../schemas";
 import { audit } from "./audit";
+import { RESTORE_EPOCH_KEY } from "./eco/exactDelete";
 import { getMediaDetail, insertMedia, metadataOf, restoreAssessments } from "./media";
 import { personIdForName } from "./people";
 import { exportRankings, restoreRankings } from "./rankings";
@@ -470,6 +471,11 @@ export async function restoreBackup(b: Backup, mode: "merge" | "replace", db = g
       if (b.ecosystem) eco = importEco(db, b.ecosystem, eco, "polymorphic");
       repointEco(db, libraryEco); // Sprint 05 rows that stayed in place and point at rebuilt titles by id
     }
+    // Sprint 05: Recently deleted entries keep rows by internal id. After a restore that rebuilt
+    // titles (every replace; a merge that replaced titles), those ids can belong to other records, so
+    // older entries stay listed (nothing is lost) but are no longer put back automatically.
+    if (mode === "replace" || counts.replaced > 0)
+      db.prepare(`INSERT OR REPLACE INTO app_setting (key, value, updated_at) VALUES (?, ?, ?)`).run(RESTORE_EPOCH_KEY, nowIso(), nowIso());
     audit(db, "restore_backup", "library", null, { mode, ...counts, snapshot: path.basename(snapshot) });
   })();
   return { ...counts, ecosystem: eco, snapshot: path.basename(snapshot) };
