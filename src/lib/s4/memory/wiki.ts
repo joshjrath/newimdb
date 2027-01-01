@@ -1,4 +1,5 @@
 import { getDb, nowIso, type DB } from "../../db";
+import { nextStamp } from "../stamp";
 import { RepoError } from "../../errors";
 import { slugify } from "../../domain/text";
 import { newUid } from "../../repo/eco/util";
@@ -212,7 +213,7 @@ export function updateWikiNote(p: WikiPatch, db: DB = getDb()): WikiNoteView {
   if (p.tags !== undefined) put("tags", JSON.stringify(cleanTags(p.tags)));
   if (p.businessRelevant !== undefined) put("business_relevant", p.businessRelevant ? 1 : 0);
   if (!sets.length) return getWikiNote(p.id, db, { shield: false })!;
-  const at = nowIso();
+  const at = nextStamp(cur.updated_at);
   db.transaction(() => {
     const textChanged = (p.body !== undefined && p.body !== cur.body) || (p.title !== undefined && p.title.trim() !== cur.title);
     if (textChanged && historyOn(db)) db.prepare(`INSERT INTO wiki_revision (note_id, title, body, saved_at) VALUES (?,?,?,?)`).run(cur.id, cur.title, cur.body, cur.updated_at);

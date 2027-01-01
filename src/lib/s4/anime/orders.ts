@@ -1,4 +1,5 @@
 import { getDb, type DB } from "../../db";
+import { nextStamp } from "../stamp";
 import { RepoError } from "../../errors";
 import { audit } from "../../repo/audit";
 import { deleteUndoable } from "../../repo/eco/exactDelete";
@@ -182,7 +183,7 @@ export function setOrderItems(id: number, items: OrderItemInput[], expectedUpdat
   db.transaction(() => {
     db.prepare(`DELETE FROM viewing_order_item WHERE order_id = ?`).run(id);
     insertItems(db, id, items);
-    db.prepare(`UPDATE viewing_order SET source = 'user', updated_at = ? WHERE id = ?`).run(now(), id);
+    db.prepare(`UPDATE viewing_order SET source = 'user', updated_at = ? WHERE id = ?`).run(nextStamp(o.updated_at), id);
   })();
   return getOrder(id, W, db);
 }

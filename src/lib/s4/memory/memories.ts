@@ -1,4 +1,5 @@
 import { getDb, nowIso, type DB } from "../../db";
+import { nextStamp } from "../stamp";
 import { memoryShareChanged } from "../bridge/outbox";
 import { RepoError } from "../../errors";
 import { newUid } from "../../repo/eco/util";
@@ -148,7 +149,7 @@ export function updateMemory(p: MemoryPatch, db: DB = getDb()): MemoryView {
   if (p.favorite !== undefined) put("favorite", p.favorite ? 1 : 0);
   db.transaction(() => {
     if (sets.length || p.links) {
-      put("updated_at", nowIso());
+      put("updated_at", nextStamp(cur.updated_at));
       db.prepare(`UPDATE memory SET ${sets.join(", ")} WHERE id = ?`).run(...(vals as never[]), p.id);
     }
     setLinks(db, p.id, p.links);

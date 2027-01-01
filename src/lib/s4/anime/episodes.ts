@@ -1,4 +1,5 @@
 import { getDb, type DB } from "../../db";
+import { nextStamp } from "../stamp";
 import { RepoError } from "../../errors";
 import { audit } from "../../repo/audit";
 import { deleteUndoable } from "../../repo/eco/exactDelete";
@@ -176,7 +177,7 @@ export function saveEpisodeReview(episodeId: number, input: { body?: string; not
   db.prepare(
     `INSERT INTO episode_review (episode_id, body, note, spoiler, created_at, updated_at) VALUES (?,?,?,?,?,?)
      ON CONFLICT(episode_id) DO UPDATE SET body = COALESCE(?, body), note = COALESCE(?, note), spoiler = COALESCE(?, spoiler), updated_at = excluded.updated_at`,
-  ).run(episodeId, input.body ?? "", input.note ?? "", input.spoiler ? 1 : 0, now(), now(), input.body ?? null, input.note ?? null, input.spoiler === undefined ? null : input.spoiler ? 1 : 0);
+  ).run(episodeId, input.body ?? "", input.note ?? "", input.spoiler ? 1 : 0, now(), nextStamp(cur?.updated_at), input.body ?? null, input.note ?? null, input.spoiler === undefined ? null : input.spoiler ? 1 : 0);
   return getEpisodeReview(episodeId, db);
 }
 

@@ -1,4 +1,5 @@
 import { getDb, nowIso, type DB } from "../../db";
+import { nextStamp } from "../stamp";
 import { RepoError } from "../../errors";
 import { mediaHref } from "../../domain/links";
 import type { MediaType } from "../../domain/types";
@@ -165,7 +166,7 @@ export function updateMoment(p: MomentPatch, db: DB = getDb()): MomentView {
   if (p.note !== undefined) put("note", p.note);
   db.transaction(() => {
     if (sets.length) {
-      put("updated_at", nowIso());
+      put("updated_at", nextStamp(cur.updated_at));
       db.prepare(`UPDATE moment SET ${sets.join(", ")} WHERE id = ?`).run(...(vals as never[]), p.id);
     }
     setCharacters(db, p.id, p.characterIds);
