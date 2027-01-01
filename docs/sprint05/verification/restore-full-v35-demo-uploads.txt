@@ -1,9 +1,9 @@
 Restore rehearsal: v35 Sprint 05 demo with uploaded artwork and attachments
-Source: <scratch>/s05/data/demo/watch.db (SHA-256 watch.db:658df01a12c88b28a251a0abc6eb18b7bf76560c236a6dfd71e9a8552464f23f watch.db-wal:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855)
+Source: <scratch>/s05/data/demo/watch.db (SHA-256 watch.db:0818f5510ebf1d1ac03590b1edd92ed4536216ca9ab543de7902d8194d19cab9 watch.db-wal:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855)
 Library copy: schema v35, 148 tables, 3925 rows, 58 uploaded files
 
 Full backup and restore
-  backup specular-watch-full-2027-01-01T17-44-16-835Z.tar: 15.5 MB in 143 ms
+  backup specular-watch-full-2027-01-01T17-50-16-543Z.tar: 15.5 MB in 217 ms
   verify-backup: PASS  archive extracted (63 files)
   verify-backup: PASS  every file matches MANIFEST.sha256 (62 checked)
   verify-backup: PASS  PRAGMA integrity_check: ok

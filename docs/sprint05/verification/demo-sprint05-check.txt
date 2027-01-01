@@ -1,0 +1,29 @@
+<scratch>/s05/data/demo/watch.db: schema v35, 31 titles, 58 uploads referenced
+  history events: 22
+  retrospective history (labelled): 1
+  taste snapshots: 4
+  external ratings, all fixture-labelled: 18
+  external ratings not labelled fixture (must be 0): 0
+  rating reflections: 3
+  drafts: 2
+  draft picks: 12
+  completed tournaments with a champion: 1
+  active tournaments: 1
+  tournament matches: 11
+  tournament log entries: 12
+  matchups: 2
+  journal entries: 7
+  journal links: 16
+  journal attachments: 3
+  profile (unlisted): 1
+  profile items: 11
+  active profile links: 1
+  revoked profile links: 1
+  bridge changes: 8
+  unresolved sync conflicts: 2
+  rejected offline captures: 1
+  health dismissals: 2
+  orphaned boss ratings kept: 1
+  Sprint 04 moments still present: 6
+  Sprint 04 Hall of Fame still present: 5
+OK

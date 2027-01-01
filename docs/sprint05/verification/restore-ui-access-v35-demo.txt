@@ -1,0 +1,23 @@
+UI access check against <scratch>/s05/data/rst/demo/restored-1 (next start on port 3260, PID 27548, background jobs off)
+PASS  server started
+PASS  an uploaded file is private before signing in (HTTP 401)
+PASS  signed in as the owner (HTTP 200)
+PASS  /studio/1 → HTTP 200, shows “Starfall Tides”
+PASS  /characters/1 → HTTP 200, shows “Nova Reyes (fictional)”
+PASS  /journal/1 → HTTP 200, shows “Harbor Nine finale night”
+PASS  /arena/tournaments/1 → HTTP 200, shows “Best of 2026 (fictional)”
+PASS  /arena/drafts/1 → HTTP 200, shows “Starfall all-stars draft (fictional)”
+PASS  /collection → HTTP 200
+PASS  /journal → HTTP 200
+PASS  /profile → HTTP 200
+PASS  /studio/recently-deleted → HTTP 200
+PASS  /studio/health → HTTP 200
+PASS  /studio/review → HTTP 200
+PASS  /studio/connections → HTTP 200
+PASS  /studio/devices → HTTP 200
+PASS  every uploaded file a record uses is served to the owner byte-identical to the restored file (58/58)
+PASS  the unlisted profile link still opens after the restore (only its hash is stored) → HTTP 200
+PASS  a revoked profile link stays revoked → HTTP 404
+server (PID 27548) stopped
+
+ALL CHECKS PASSED

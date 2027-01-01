@@ -36,7 +36,7 @@ const file = process.env.SEED_DB ?? "";
 const enabled = process.env.SEED_S05 === "1";
 const MAX_BASE_TITLES = 60;
 /** The demo's unlisted profile link (fictional; only its hash is stored). */
-const DEMO_PROFILE_TOKEN = "fictional-demo-profile-link-2026";
+const DEMO_PROFILE_TOKEN = "fictional-demo-profile-link-starfall-tides1"; // 43 characters, like a real link token
 
 it.runIf(enabled)("seeds fictional Sprint 05 demo data", () => {
   if (process.env.SEED_CONFIRM_FICTIONAL !== "1") throw new Error("Set SEED_CONFIRM_FICTIONAL=1: this writes fictional data only.");
@@ -235,7 +235,7 @@ function seed(db: DB, uploads: string) {
   x(`UPDATE review SET body = CASE WHEN trim(body) = '' THEN 'The best finale of the year. (Fictional review.)' ELSE body END WHERE media_id = ?`, harbor.id);
   const hash = (t: string) => crypto.createHash("sha256").update(t, "utf8").digest("hex");
   x(`INSERT INTO profile_link (token_hash, label, created_at, last_viewed_at) VALUES (?,?,?,?)`, hash(DEMO_PROFILE_TOKEN), "For the group chat", d("2026-12-20"), d("2026-12-22"));
-  x(`INSERT INTO profile_link (token_hash, label, created_at, revoked_at) VALUES (?,?,?,?)`, hash("fictional-revoked-link"), "Old link (revoked)", d("2026-11-01"), d("2026-11-15"));
+  x(`INSERT INTO profile_link (token_hash, label, created_at, revoked_at) VALUES (?,?,?,?)`, hash("fictional-revoked-profile-link-starfall-old"), "Old link (revoked)", d("2026-11-01"), d("2026-11-15"));
 
   // ---------- Bridge reliability (provisional; mock counterparts only; nothing live) ----------
   const memUid = get<{ uid: string }>(`SELECT uid FROM memory WHERE id = ?`, memory.id).uid;
