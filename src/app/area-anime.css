@@ -129,6 +129,8 @@
 /* universe */
 .an-universe { margin-top: 22px; }
 .an-uv-grid { display: grid; gap: 18px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); }
+/* Panels stretch to the row height; their content stays at the top instead of spreading out. */
+.an-uv-grid > .panel { align-content: start; }
 .an-graph-wrap { overflow-x: auto; border-radius: var(--r-m); background: var(--glass); border: 1px solid var(--glass-line); padding: 6px; -webkit-overflow-scrolling: touch; }
 .an-graph { display: block; max-width: none; }
 .an-node rect { fill: var(--card); stroke: var(--glass-line); stroke-width: 1.2; transition: stroke 150ms ease; }
@@ -142,8 +144,10 @@
 .an-node.done text.s { fill: var(--ok); }
 .an-edge { color: var(--ink3); }
 .an-edge path { stroke: currentColor; stroke-width: 1.4; }
-.an-edge text { fill: var(--dim); font-size: 10.5px; }
-.an-edge.dim { opacity: .18; }
+.an-edge.dim, .an-edge-label.dim { opacity: .18; }
+.an-edge-label { pointer-events: none; }
+.an-edge-label rect { fill: var(--card); stroke: var(--glass-line); stroke-width: 1; }
+.an-edge-label text { fill: var(--ink2); font-size: 10.5px; }
 .an-details { margin-top: 12px; }
 .an-details summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; color: var(--ink2); }
 .an-chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
