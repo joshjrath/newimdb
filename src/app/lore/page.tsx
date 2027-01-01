@@ -19,8 +19,20 @@ export default async function LorePage({ searchParams }: { searchParams: Promise
   const reveal = sp.spoilers === "1";
   const { items, hidden } = listLore({ kind, franchiseId, q: sp.q, reveal });
   const franchises = all<{ id: number; name: string }>(getDb(), `SELECT id, name FROM franchise ORDER BY name COLLATE NOCASE LIMIT 300`);
+  // Paged: a large universe can hold thousands of entries; each page renders at most PAGE of them.
+  const PAGE = 120;
+  const pages = Math.max(1, Math.ceil(items.length / PAGE));
+  const page = Math.min(Math.max(Number(sp.page) || 1, 1), pages);
+  const pageItems = items.slice((page - 1) * PAGE, page * PAGE);
+  const pageHref = (n: number) => {
+    const q = new URLSearchParams();
+    for (const [k, v] of Object.entries(sp)) if (v && k !== "page") q.set(k, v);
+    if (n > 1) q.set("page", String(n));
+    const s = q.toString();
+    return `/lore${s ? `?${s}` : ""}`;
+  };
   const groups = new Map<string, typeof items>();
-  for (const i of items) {
+  for (const i of pageItems) {
     const k = i.franchise?.name ?? "No franchise";
     groups.set(k, [...(groups.get(k) ?? []), i]);
   }
@@ -80,6 +92,13 @@ export default async function LorePage({ searchParams }: { searchParams: Promise
             </ul>
           </section>
         ))
+      )}
+      {pages > 1 && (
+        <nav className="pager" aria-label="Pages">
+          {page > 1 && <Link className="btn small ghost" href={pageHref(page - 1)}>‹ Previous</Link>}
+          <span className="muted">Page {page} of {pages} · {items.length} entries</span>
+          {page < pages && <Link className="btn small ghost" href={pageHref(page + 1)}>Next ›</Link>}
+        </nav>
       )}
     </Shell>
   );

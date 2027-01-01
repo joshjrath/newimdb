@@ -1,0 +1,405 @@
+{
+  "note": "Chromium headless, localhost, production build, 6,002-title SYNTHETIC library (fictional). Median of 3 warm loads. serverTTFB = request→first byte (server render); DOMContentLoaded/load include browser parse/hydrate. Not a real-network or real-device measurement.",
+  "rows": [
+    {
+      "viewport": "desktop",
+      "route": "/",
+      "serverTTFBms": 383,
+      "domContentLoadedMs": 472,
+      "loadMs": 487,
+      "htmlKB": 37
+    },
+    {
+      "viewport": "desktop",
+      "route": "/watch/all",
+      "serverTTFBms": 153,
+      "domContentLoadedMs": 257,
+      "loadMs": 267,
+      "htmlKB": 1147
+    },
+    {
+      "viewport": "desktop",
+      "route": "/anime",
+      "serverTTFBms": 227,
+      "domContentLoadedMs": 265,
+      "loadMs": 287,
+      "htmlKB": 153
+    },
+    {
+      "viewport": "desktop",
+      "route": "/anime/season",
+      "serverTTFBms": 18,
+      "domContentLoadedMs": 55,
+      "loadMs": 63,
+      "htmlKB": 92
+    },
+    {
+      "viewport": "desktop",
+      "route": "/characters",
+      "serverTTFBms": 272,
+      "domContentLoadedMs": 337,
+      "loadMs": 354,
+      "htmlKB": 186
+    },
+    {
+      "viewport": "desktop",
+      "route": "/lore",
+      "serverTTFBms": 150,
+      "domContentLoadedMs": 843,
+      "loadMs": 844,
+      "htmlKB": 2103
+    },
+    {
+      "viewport": "desktop",
+      "route": "/lab",
+      "serverTTFBms": 24,
+      "domContentLoadedMs": 80,
+      "loadMs": 105,
+      "htmlKB": 132
+    },
+    {
+      "viewport": "desktop",
+      "route": "/compare",
+      "serverTTFBms": 13,
+      "domContentLoadedMs": 32,
+      "loadMs": 58,
+      "htmlKB": 90
+    },
+    {
+      "viewport": "desktop",
+      "route": "/hall",
+      "serverTTFBms": 34,
+      "domContentLoadedMs": 69,
+      "loadMs": 81,
+      "htmlKB": 103
+    },
+    {
+      "viewport": "desktop",
+      "route": "/awards",
+      "serverTTFBms": 21,
+      "domContentLoadedMs": 67,
+      "loadMs": 72,
+      "htmlKB": 95
+    },
+    {
+      "viewport": "desktop",
+      "route": "/moments",
+      "serverTTFBms": 115,
+      "domContentLoadedMs": 213,
+      "loadMs": 221,
+      "htmlKB": 124
+    },
+    {
+      "viewport": "desktop",
+      "route": "/memories",
+      "serverTTFBms": 24,
+      "domContentLoadedMs": 72,
+      "loadMs": 84,
+      "htmlKB": 135
+    },
+    {
+      "viewport": "desktop",
+      "route": "/wiki",
+      "serverTTFBms": 44,
+      "domContentLoadedMs": 86,
+      "loadMs": 98,
+      "htmlKB": 120
+    },
+    {
+      "viewport": "desktop",
+      "route": "/search?q=amber",
+      "serverTTFBms": 55,
+      "domContentLoadedMs": 100,
+      "loadMs": 104,
+      "htmlKB": 117
+    },
+    {
+      "viewport": "desktop",
+      "route": "/games",
+      "serverTTFBms": 32,
+      "domContentLoadedMs": 72,
+      "loadMs": 102,
+      "htmlKB": 225
+    },
+    {
+      "viewport": "desktop",
+      "route": "/reading",
+      "serverTTFBms": 39,
+      "domContentLoadedMs": 110,
+      "loadMs": 115,
+      "htmlKB": 230
+    },
+    {
+      "viewport": "desktop",
+      "route": "/collection",
+      "serverTTFBms": 18,
+      "domContentLoadedMs": 43,
+      "loadMs": 64,
+      "htmlKB": 88
+    },
+    {
+      "viewport": "desktop",
+      "route": "/challenges",
+      "serverTTFBms": 94,
+      "domContentLoadedMs": 133,
+      "loadMs": 144,
+      "htmlKB": 108
+    },
+    {
+      "viewport": "desktop",
+      "route": "/studio/review",
+      "serverTTFBms": 293,
+      "domContentLoadedMs": 329,
+      "loadMs": 355,
+      "htmlKB": 135
+    },
+    {
+      "viewport": "desktop",
+      "route": "/studio/imports",
+      "serverTTFBms": 18,
+      "domContentLoadedMs": 50,
+      "loadMs": 65,
+      "htmlKB": 91
+    },
+    {
+      "viewport": "desktop",
+      "route": "/studio/connections",
+      "serverTTFBms": 24,
+      "domContentLoadedMs": 61,
+      "loadMs": 76,
+      "htmlKB": 100
+    },
+    {
+      "viewport": "desktop",
+      "route": "/studio/recently-deleted",
+      "serverTTFBms": 15,
+      "domContentLoadedMs": 53,
+      "loadMs": 55,
+      "htmlKB": 86
+    },
+    {
+      "viewport": "desktop",
+      "route": "/studio/devices",
+      "serverTTFBms": 20,
+      "domContentLoadedMs": 62,
+      "loadMs": 79,
+      "htmlKB": 105
+    },
+    {
+      "viewport": "desktop",
+      "route": "/stats",
+      "serverTTFBms": 287,
+      "domContentLoadedMs": 390,
+      "loadMs": 461,
+      "htmlKB": 1059
+    },
+    {
+      "viewport": "desktop",
+      "route": "/wrapped?year=2026",
+      "serverTTFBms": 211,
+      "domContentLoadedMs": 287,
+      "loadMs": 293,
+      "htmlKB": 251
+    },
+    {
+      "viewport": "mobile",
+      "route": "/",
+      "serverTTFBms": 357,
+      "domContentLoadedMs": 415,
+      "loadMs": 415,
+      "htmlKB": 37
+    },
+    {
+      "viewport": "mobile",
+      "route": "/watch/all",
+      "serverTTFBms": 141,
+      "domContentLoadedMs": 234,
+      "loadMs": 234,
+      "htmlKB": 1147
+    },
+    {
+      "viewport": "mobile",
+      "route": "/anime",
+      "serverTTFBms": 221,
+      "domContentLoadedMs": 259,
+      "loadMs": 270,
+      "htmlKB": 153
+    },
+    {
+      "viewport": "mobile",
+      "route": "/anime/season",
+      "serverTTFBms": 18,
+      "domContentLoadedMs": 47,
+      "loadMs": 55,
+      "htmlKB": 92
+    },
+    {
+      "viewport": "mobile",
+      "route": "/characters",
+      "serverTTFBms": 271,
+      "domContentLoadedMs": 329,
+      "loadMs": 340,
+      "htmlKB": 186
+    },
+    {
+      "viewport": "mobile",
+      "route": "/lore",
+      "serverTTFBms": 142,
+      "domContentLoadedMs": 794,
+      "loadMs": 895,
+      "htmlKB": 2103
+    },
+    {
+      "viewport": "mobile",
+      "route": "/lab",
+      "serverTTFBms": 28,
+      "domContentLoadedMs": 56,
+      "loadMs": 76,
+      "htmlKB": 132
+    },
+    {
+      "viewport": "mobile",
+      "route": "/compare",
+      "serverTTFBms": 12,
+      "domContentLoadedMs": 48,
+      "loadMs": 53,
+      "htmlKB": 90
+    },
+    {
+      "viewport": "mobile",
+      "route": "/hall",
+      "serverTTFBms": 20,
+      "domContentLoadedMs": 48,
+      "loadMs": 64,
+      "htmlKB": 103
+    },
+    {
+      "viewport": "mobile",
+      "route": "/awards",
+      "serverTTFBms": 18,
+      "domContentLoadedMs": 47,
+      "loadMs": 55,
+      "htmlKB": 95
+    },
+    {
+      "viewport": "mobile",
+      "route": "/moments",
+      "serverTTFBms": 182,
+      "domContentLoadedMs": 208,
+      "loadMs": 232,
+      "htmlKB": 124
+    },
+    {
+      "viewport": "mobile",
+      "route": "/memories",
+      "serverTTFBms": 26,
+      "domContentLoadedMs": 67,
+      "loadMs": 79,
+      "htmlKB": 135
+    },
+    {
+      "viewport": "mobile",
+      "route": "/wiki",
+      "serverTTFBms": 42,
+      "domContentLoadedMs": 68,
+      "loadMs": 78,
+      "htmlKB": 120
+    },
+    {
+      "viewport": "mobile",
+      "route": "/search?q=amber",
+      "serverTTFBms": 54,
+      "domContentLoadedMs": 88,
+      "loadMs": 100,
+      "htmlKB": 117
+    },
+    {
+      "viewport": "mobile",
+      "route": "/games",
+      "serverTTFBms": 22,
+      "domContentLoadedMs": 56,
+      "loadMs": 85,
+      "htmlKB": 225
+    },
+    {
+      "viewport": "mobile",
+      "route": "/reading",
+      "serverTTFBms": 33,
+      "domContentLoadedMs": 81,
+      "loadMs": 87,
+      "htmlKB": 230
+    },
+    {
+      "viewport": "mobile",
+      "route": "/collection",
+      "serverTTFBms": 21,
+      "domContentLoadedMs": 48,
+      "loadMs": 59,
+      "htmlKB": 88
+    },
+    {
+      "viewport": "mobile",
+      "route": "/challenges",
+      "serverTTFBms": 84,
+      "domContentLoadedMs": 100,
+      "loadMs": 121,
+      "htmlKB": 108
+    },
+    {
+      "viewport": "mobile",
+      "route": "/studio/review",
+      "serverTTFBms": 279,
+      "domContentLoadedMs": 344,
+      "loadMs": 347,
+      "htmlKB": 135
+    },
+    {
+      "viewport": "mobile",
+      "route": "/studio/imports",
+      "serverTTFBms": 18,
+      "domContentLoadedMs": 52,
+      "loadMs": 56,
+      "htmlKB": 91
+    },
+    {
+      "viewport": "mobile",
+      "route": "/studio/connections",
+      "serverTTFBms": 23,
+      "domContentLoadedMs": 61,
+      "loadMs": 62,
+      "htmlKB": 100
+    },
+    {
+      "viewport": "mobile",
+      "route": "/studio/recently-deleted",
+      "serverTTFBms": 18,
+      "domContentLoadedMs": 45,
+      "loadMs": 51,
+      "htmlKB": 86
+    },
+    {
+      "viewport": "mobile",
+      "route": "/studio/devices",
+      "serverTTFBms": 20,
+      "domContentLoadedMs": 59,
+      "loadMs": 64,
+      "htmlKB": 105
+    },
+    {
+      "viewport": "mobile",
+      "route": "/stats",
+      "serverTTFBms": 265,
+      "domContentLoadedMs": 333,
+      "loadMs": 399,
+      "htmlKB": 1059
+    },
+    {
+      "viewport": "mobile",
+      "route": "/wrapped?year=2026",
+      "serverTTFBms": 185,
+      "domContentLoadedMs": 259,
+      "loadMs": 266,
+      "htmlKB": 251
+    }
+  ]
+}

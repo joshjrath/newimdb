@@ -40,7 +40,7 @@ export function listLore(opts: { kind?: LoreKind; franchiseId?: number; q?: stri
   if (opts.franchiseId) where.push(`e.franchise_id = ?`), args.push(opts.franchiseId);
   const rows = all<Record<string, unknown>>(
     db,
-    `SELECT e.*, f.name AS fname, (SELECT COUNT(*) FROM lore_link l WHERE l.entity_id = e.id) AS links FROM lore_entity e LEFT JOIN franchise f ON f.id = e.franchise_id ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY f.name COLLATE NOCASE, e.kind, e.name COLLATE NOCASE LIMIT 2000`,
+    `SELECT e.*, f.name AS fname, (SELECT COUNT(*) FROM lore_link l WHERE l.entity_id = e.id) AS links FROM lore_entity e LEFT JOIN franchise f ON f.id = e.franchise_id ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY f.name COLLATE NOCASE, e.kind, e.name COLLATE NOCASE`,
     ...args,
   );
   const vis = loreVisible(rows, db, opts.reveal ? false : shieldOn(db));
