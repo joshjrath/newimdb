@@ -22,6 +22,8 @@ import { activeLeisureWindows, leisureHint } from "@/lib/s5/bridge/leisure";
 import { approveResearch, specularWorkItems, unapproveResearch } from "@/lib/s5/bridge/research";
 import { plan } from "@/lib/intel/planner";
 import { runAction } from "@/lib/eco/actions";
+import { approveJournalExcerpt, createJournalEntry, deleteJournalEntry } from "@/lib/s5/journal/entries";
+import { undoDelete } from "@/lib/repo/eco/exactDelete";
 
 const KEY = { BRIDGE_SECRET_KEY: "k".repeat(40) };
 const PUBLIC = (async () => [{ address: "93.184.216.34", family: 4 }]) as never;
@@ -364,6 +366,23 @@ describe("1.3 change-log feeds — Workflow H: interruption, resume, old edits, 
     expect(mm.items.size).toBe(0);
     expect(mj.items.size).toBe(0);
     expect(mj.processed.at(-1)).toBe("delete eos:journal_excerpt:je-1");
+  });
+
+  it("journal (real JOURNAL functions): delete → tombstone; restore from Recently Deleted → excerpt returns", async () => {
+    const a = connect("ash_hq", ["entertainment.journal_excerpts.read"]);
+    const e = createJournalEntry({ title: "Fictional evening", body: "Private words. The finale was wonderful.", entryDate: "2026-12-30", datePrecision: "day" }, db);
+    approveJournalExcerpt(e.id, "The finale was wonderful.", true, db);
+    const m = mirrorFor(a.m, "journal_excerpt");
+    await m.sync();
+    expect([...m.items.values()].map((i) => (i.data as { excerpt: string }).excerpt)).toEqual(["The finale was wonderful."]);
+    const { undoToken } = deleteJournalEntry(e.id, db);
+    await m.sync();
+    expect(m.items.size).toBe(0);
+    await new Promise((r) => setTimeout(r, 5));
+    undoDelete(db, undoToken!); // exact restore: same id, same timestamps, no change-log row
+    await m.sync();
+    expect(m.items.size).toBe(1);
+    expect(JSON.stringify([...m.items.values()])).not.toContain("Private words");
   });
 
   it("completions: an old record edited today syncs today; un-completing becomes a tombstone", async () => {

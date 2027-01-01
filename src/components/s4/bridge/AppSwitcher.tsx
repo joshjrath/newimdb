@@ -6,11 +6,11 @@ import { getDb } from "@/lib/db";
  * links out only to an address you configured on an active connection. No shared sign-in: each app
  * asks for its own. (Mounting it in the shell is an integration step.)
  */
-type Row = { app: string; base_url: string | null; status: string };
+type Row = { app: string; base_url: string | null; allowed_host: string | null; status: string; last_sync_at: string | null };
 export function AppSwitcher() {
   let rows: Row[] = [];
   try {
-    rows = getDb().prepare(`SELECT app, base_url, status FROM bridge_connection WHERE status <> 'revoked' ORDER BY id DESC`).all() as Row[];
+    rows = getDb().prepare(`SELECT app, base_url, allowed_host, status, last_sync_at FROM bridge_connection WHERE status <> 'revoked' ORDER BY id DESC`).all() as Row[];
   } catch {
     rows = [];
   }
@@ -26,11 +26,19 @@ export function AppSwitcher() {
         {apps.map((a) => {
           if (a.key === "entertainment_os") return <li key={a.key}><span className={`bx-app-badge app-${a.key}`} aria-hidden="true">{a.initials}</span><span><strong>{a.name}</strong><span className="hint"> · {a.blurb}</span></span><span className="badge ok">Here</span></li>;
           const c = rows.find((r) => r.app === a.key);
-          const href = c && c.status === "active" && c.base_url ? c.base_url : null;
+          // Link out only to the approved host of an active connection (never to an unapproved address).
+          let href: string | null = null;
+          try {
+            if (c && c.status === "active" && c.base_url && c.allowed_host && new URL(c.base_url).hostname === c.allowed_host && new URL(c.base_url).protocol === "https:") href = c.base_url;
+          } catch {
+            href = null;
+          }
+          // Honest state: no connection, a connection that never synced, or one that has synced.
+          const prov = !c ? "disconnected" : c.last_sync_at ? "live" : "mock";
           return (
             <li key={a.key}>
               <span className={`bx-app-badge app-${a.key}`} aria-hidden="true">{a.initials}</span>
-              <span><strong>{a.name}</strong><span className="hint"> · {a.blurb}</span></span>
+              <span><strong>{a.name}</strong><span className="hint"> · {a.blurb}</span> <span className={`bx-prov p-${prov}`}>{prov === "live" ? "Connected" : prov === "mock" ? "Set up · never synced" : "Not connected"}</span></span>
               {href ? <a className="btn small" href={href} rel="noopener noreferrer" aria-label={`Open ${a.name} (separate sign-in)`}>Open ↗</a> : <Link className="btn small ghost" href="/studio/connections">{c ? (c.status === "paused" ? "Paused" : "No address") : "Not connected"}</Link>}
             </li>
           );

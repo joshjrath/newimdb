@@ -156,13 +156,33 @@ const memItem = (c: Ctx) => (r: R): [string, FeedItem] => {
 const memories: ResDef = {
   list: (c, after, limit) => (has(c.db, "memory") ? (c.db.prepare(`${MEM} AND (? IS NULL OR uid > ?) ORDER BY uid LIMIT ?`).all(after, after, limit) as R[]).map(memItem(c)) : []),
   resolve: (c, keys) => (has(c.db, "memory") ? byKey(c.db.prepare(`${MEM} AND uid IN (${qs(keys.length)})`).all(...keys) as R[], memItem(c)) : new Map()),
-  touched: (c, from, to) => (has(c.db, "memory") ? (c.db.prepare(`SELECT uid AS k FROM memory WHERE updated_at >= ? AND updated_at <= ?`).all(from, to) as R[]).map((r) => String(r.k)) : []),
+  touched: (c, from, to) => (has(c.db, "memory") ? (c.db.prepare(`SELECT uid AS k FROM memory WHERE (updated_at >= ? AND updated_at <= ?) OR id IN (${RESTORED})`).all(from, to, "memory", from, to) as R[]).map((r) => String(r.k)) : []),
   expand: (_c, id) => [id.replace(/^eos:memory:/, "")],
   idOf: (_c, k) => eosId("memory", k),
   notice: () => "Only memories you approved for Ash HQ. No places, no people.",
 };
 
 // Journal excerpts: ONLY the approved excerpt text, its date and linked titles. Never the entry's title, body, moods or attachments.
+/**
+ * Rows brought back from Recently Deleted. An exact restore keeps the original timestamps and
+ * emits no change-log row, so the restore time (undo_entry.restored_at) counts as a change: a
+ * restored approved excerpt or shared memory reappears in the next changes page. Params: entity, from, to.
+ */
+/** The uid of a row that is now in Recently Deleted (its exact snapshot is kept in undo_entry), so its tombstone carries the same stable id. */
+function deletedUid(db: DB, table: string, id: number): string | undefined {
+  const rows = db.prepare(`SELECT snapshot FROM undo_entry WHERE entity = ? AND entity_id = ? ORDER BY created_at DESC LIMIT 3`).all(table, id) as { snapshot: string }[];
+  for (const r of rows) {
+    try {
+      const snap = JSON.parse(r.snapshot) as { rows?: { table?: string; row?: Record<string, unknown> }[] };
+      const hit = snap.rows?.find((x) => x.table === table && x.row?.id === id);
+      if (typeof hit?.row?.uid === "string") return hit.row.uid;
+    } catch {
+      /* not a snapshot we understand */
+    }
+  }
+  return undefined;
+}
+const RESTORED = `SELECT entity_id FROM undo_entry WHERE entity = ? AND entity_id IS NOT NULL AND restored_at >= ? AND restored_at <= ?`;
 const JX = `SELECT id, uid, share_excerpt, share_approved_at, entry_date, date_precision, updated_at FROM journal_entry WHERE share_approved_at IS NOT NULL AND TRIM(COALESCE(share_excerpt, '')) <> '' AND deleted_at IS NULL`;
 const jxItem = (c: Ctx) => (r: R): [string, FeedItem] => {
   const titles = has(c.db, "journal_link") ? (c.db.prepare(`SELECT m.uid, m.title, m.type FROM journal_link l JOIN media m ON m.id = l.subject_id WHERE l.entry_id = ? AND l.subject = 'media'`).all(r.id) as { uid: string; title: string; type: string }[]).map((t) => ({ id: eosId("title", t.uid), title: t.title, kind: t.type })) : [];
@@ -172,11 +192,11 @@ const jxItem = (c: Ctx) => (r: R): [string, FeedItem] => {
 const journal_excerpt: ResDef = {
   list: (c, after, limit) => (has(c.db, "journal_entry") ? (c.db.prepare(`${JX} AND (? IS NULL OR id > CAST(? AS INTEGER)) ORDER BY id LIMIT ?`).all(after, after, limit) as R[]).map(jxItem(c)) : []),
   resolve: (c, keys) => (has(c.db, "journal_entry") ? byKey(c.db.prepare(`${JX} AND id IN (${qs(keys.length)})`).all(...keys.map(Number)) as R[], jxItem(c)) : new Map()),
-  touched: (c, from, to) => (has(c.db, "journal_entry") ? (c.db.prepare(`SELECT id AS k FROM journal_entry WHERE (updated_at >= ? AND updated_at <= ?) OR (share_approved_at >= ? AND share_approved_at <= ?)`).all(from, to, from, to) as R[]).map((r) => String(r.k)) : []),
+  touched: (c, from, to) => (has(c.db, "journal_entry") ? (c.db.prepare(`SELECT id AS k FROM journal_entry WHERE (updated_at >= ? AND updated_at <= ?) OR (share_approved_at >= ? AND share_approved_at <= ?) OR id IN (${RESTORED})`).all(from, to, from, to, "journal_entry", from, to) as R[]).map((r) => String(r.k)) : []),
   expand: (_c, id) => (/^\d+$/.test(id) ? [id] : []),
   idOf: (c, k) => {
     const u = has(c.db, "journal_entry") ? (c.db.prepare(`SELECT uid FROM journal_entry WHERE id = ?`).get(Number(k)) as { uid: string } | undefined)?.uid : undefined;
-    return eosId("journal_excerpt", u ?? `row-${k}`);
+    return eosId("journal_excerpt", u ?? deletedUid(c.db, "journal_entry", Number(k)) ?? `row-${k}`);
   },
   notice: () => "Only excerpts you explicitly approved for Ash HQ. Entries themselves are never shared.",
 };
