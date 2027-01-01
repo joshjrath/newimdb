@@ -298,7 +298,11 @@ test("command palette finds a title by keyboard", async () => {
   const cookie = await login();
   await apiCall(cookie, "POST", "/api/media", { type: "movie", metadata: { title: "Palette Target" } });
   const { ctx, page } = await ownerPage();
-  await page.keyboard.press("Control+k");
+  // The shortcut works once the page has hydrated (~250 ms); press until it opens, as a person would.
+  for (let i = 0; i < 50 && !(await page.locator("dialog.palette[open]").isVisible()); i++) {
+    await page.keyboard.press("Control+k");
+    await page.waitForTimeout(100);
+  }
   await page.waitForSelector("dialog.palette[open]");
   await page.keyboard.type("Palette Tar");
   await page.waitForSelector(".palette-row:has-text('Palette Target')");

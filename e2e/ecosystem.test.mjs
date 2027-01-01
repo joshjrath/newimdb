@@ -155,10 +155,16 @@ for (const kind of ["movie", "tv", "anime", "game", "book", "manga", "comic"]) {
     await eco(A, "plan.create", { mediaId: id, startsOn: today, kind: kind === "game" ? "play" : ["book", "manga", "comic"].includes(kind) ? "read" : "watch" });
     await eco(A, "release.add", { mediaId: id, kind: "release", date: "2027-Q3", precision: "quarter" });
 
-    // ranking
+    // ranking: series, games and reading are rankable once finished (or dropped), never mid-way
+    if (kind !== "movie") {
+      await call(A, "PUT", "/api/rankings", { kind, top: [id] });
+      assert.ok(!JSON.stringify((await call(A, "GET", `/api/rankings?kind=${kind}`)).rankings.top ?? []).includes(`"id":${id},`), `${kind} in progress is not ranked`);
+      const cur = (await call(A, "GET", `/api/media/${id}`)).media;
+      await call(A, "PATCH", `/api/media/${id}`, { version: cur.version, review: { status: "completed" } });
+    }
     await call(A, "PUT", "/api/rankings", { kind, top: [id] });
     const rk = await call(A, "GET", `/api/rankings?kind=${kind}`);
-    assert.ok(JSON.stringify(rk).includes(`"id":${id}`) || JSON.stringify(rk).includes(`${id}`), `${kind} ranked`);
+    assert.ok(rk.rankings.top.some((t) => t.id === id), `${kind} ranked`);
   });
 }
 
