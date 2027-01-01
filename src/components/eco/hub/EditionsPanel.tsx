@@ -56,7 +56,7 @@ export function EditionsPanel({ mediaId, type, editions, access, services }: { m
                 className="btn small ghost push-left"
                 aria-label="Remove access"
                 disabled={busy}
-                onClick={() => run("access.remove", { id: a.id }, { ok: "Removed.", undo: () => ({ action: "access.add", args: { mediaId, access: a.access, editionId: a.editionId, serviceId: a.serviceId, platform: a.platform, since: a.since, until: a.until, note: a.note } }) })}
+                onClick={() => run("access.remove", { id: a.id }, { ok: "Removed."})}
               >✕</button>
             </li>
           ))}

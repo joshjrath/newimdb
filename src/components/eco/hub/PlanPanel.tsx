@@ -35,7 +35,7 @@ export function PlanPanel({ mediaId, type, queuedLane, releases }: { mediaId: nu
               <b>{r.title ?? r.kind}</b>
               <span>{r.date ?? "Date unknown"}</span>
               <span className="hint">{[r.precision !== "day" && r.precision !== "unknown" && `${r.precision} precision`, r.status, r.previousDate && `was ${r.previousDate}`].filter(Boolean).join(" · ")}</span>
-              <button className="btn small ghost push-left" aria-label={`Delete ${r.title ?? r.kind}`} disabled={busy} onClick={() => run("release.delete", { id: r.id }, { ok: "Date deleted.", undo: () => ({ action: "release.add", args: { mediaId, kind: r.kind, title: r.title, date: r.date, precision: r.precision, status: r.status, note: r.note } }) })}>✕</button>
+              <button className="btn small ghost push-left" aria-label={`Delete ${r.title ?? r.kind}`} disabled={busy} onClick={() => run("release.delete", { id: r.id }, { ok: "Date deleted."})}>✕</button>
             </li>
           ))}
         </ul>

@@ -92,12 +92,12 @@ export function ServicesBoard({ initial, monthly, renewals }: { initial: Service
     toast.push("ok", prev ? `Saved ${r.name}.` : `Added ${r.name}.`, prev ? { label: "Undo", run: async () => { await eco("service.save", fromDraft(toDraft(prev))); router.refresh(); } } : undefined);
   };
   const remove = async (s: Service) => {
-    if (!window.confirm(`Remove ${s.name} from your records?\n\nThis only removes the record here: it does not cancel anything with the provider. Titles linked to it keep their access notes, unlinked.`)) return;
-    const r = await run(() => eco("service.delete", { id: s.id }));
+    const r = await run(() => eco<{ undoToken: string | null }>("service.delete", { id: s.id }));
     if (r === undefined) return;
     setDraft(null);
     router.refresh();
-    toast.push("ok", `Removed ${s.name} from your records.`);
+    // Removing the record never cancels anything with the provider. Undo restores it and re-links its titles.
+    toast.push("ok", `Removed ${s.name} from your records (nothing was cancelled with the provider).`, r?.undoToken ? { label: "Undo", run: async () => { try { await eco("undo", { token: r.undoToken }); toast.push("info", "Undone."); router.refresh(); } catch (e) { toast.push("error", `Couldn't undo: ${(e as Error).message}`); } } } : undefined);
   };
 
   const groups: { label: string; items: Service[] }[] = [

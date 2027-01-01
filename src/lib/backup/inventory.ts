@@ -23,7 +23,7 @@ export const INVENTORY_VERSION = 2;
 
 /** Tables whose contents are caches, logs or derived data: listed, but not personal. */
 // Provider ids (media_external_id) are NOT volatile: they identify your titles.
-export const VOLATILE_TABLES = new Set(["session", "audit_event", "release_cache", "recommendation", "anime_catalog", "app_flag", "release", "artwork_palette", "availability", "provider_cache", "job_run"]);
+export const VOLATILE_TABLES = new Set(["session", "audit_event", "release_cache", "recommendation", "anime_catalog", "app_flag", "release", "artwork_palette", "provider_cache", "undo_entry", "job_run"]);
 
 /**
  * Domains that existed in inventory format 1. `perTitle` is built from these only, so an

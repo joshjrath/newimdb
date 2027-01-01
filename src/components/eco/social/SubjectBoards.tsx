@@ -110,7 +110,7 @@ function BoardEditor({ initial }: { initial: Board }) {
   const setTier = (e: Entry, tier: string) => save(entries.map((x) => (x.entityId === e.entityId ? { ...x, tier } : x)), `${e.label} → ${tier}.`);
   const deleteBoard = async () => {
     if (!window.confirm(`Delete the board “${initial.name}”? The characters, seasons and titles in it are not affected.`)) return;
-    if ((await run(() => api(`/api/rankings/boards/${initial.id}`, { method: "DELETE" }))) !== undefined) {
+    if ((await run(() => api(`/api/rankings/boards/${initial.id}`, { method: "DELETE" }), { ok: `Deleted ${initial.name}.`, onUndone: () => router.refresh() })) !== undefined) {
       router.push("/rankings?view=boards");
       router.refresh();
     }

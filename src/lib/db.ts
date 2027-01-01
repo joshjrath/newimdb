@@ -994,6 +994,18 @@ export const MIGRATIONS: readonly Migration[] = [
     expires_at TEXT NOT NULL
   );
   `,
+  // 28 — Sprint 03 remediation (additive). Exact undo for deletes: the snapshot of everything a
+  // delete removed or unlinked stays on the server; the browser only holds an opaque token.
+  `
+  CREATE TABLE undo_entry (
+    token       TEXT PRIMARY KEY,
+    label       TEXT NOT NULL,
+    snapshot    TEXT NOT NULL,
+    created_at  TEXT NOT NULL,
+    restored_at TEXT
+  );
+  CREATE INDEX undo_entry_created ON undo_entry(created_at);
+  `,
 ];
 
 /** Whether the database was created just now (no earlier data), per connection. */

@@ -80,7 +80,7 @@ export function RatingStudio({ criteria, unscored }: { criteria: Criterion[]; un
               </details>
               <button className="btn small" aria-pressed={c.hidden} disabled={busy} onClick={() => save(c, { hidden: !c.hidden }, c.hidden ? `${c.label} shown.` : `${c.label} hidden.`)}>{c.hidden ? "Show" : "Hide"}</button>
               {!c.builtin && (
-                <button className="btn small ghost" aria-label={`Delete ${c.label}`} disabled={busy} onClick={() => run("criterion.delete", { key: c.key }, { ok: `${c.label} deleted. Scores you gave are kept.`, undo: () => ({ action: "criterion.save", args: full(c) }) })}>Delete</button>
+                <button className="btn small ghost" aria-label={`Delete ${c.label}`} disabled={busy} onClick={() => run("criterion.delete", { key: c.key }, { ok: `${c.label} deleted. Scores you gave are kept.`})}>Delete</button>
               )}
             </li>
           ))}

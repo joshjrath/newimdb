@@ -110,7 +110,7 @@ export function ListDetail({ initial }: { initial: List }) {
     if (r) setList(r.list);
   };
   const remove = async (i: ListItemView) => {
-    const r = await run(() => api<{ list: List }>(`/api/lists/${list.id}/items`, { method: "DELETE", body: { mediaIds: [i.mediaId] } }), { ok: `Removed ${i.title}.` });
+    const r = await run(() => api<{ list: List }>(`/api/lists/${list.id}/items`, { method: "DELETE", body: { mediaIds: [i.mediaId] } }), { ok: `Removed ${i.title}.`, onUndone: () => router.refresh() });
     if (r) setList(r.list);
   };
   const setSort = async (sort: ListSort) => {
@@ -157,8 +157,8 @@ export function ListDetail({ initial }: { initial: List }) {
     toast.push("ok", was ? "Removed from favourite collections." : "Marked as a favourite collection.", { label: "Undo", run: async () => { await eco("collection.meta", { id: list.id, patch: { favorite: was } }); setList((l) => ({ ...l, favorite: was })); } });
   };
   const del = async () => {
-    if (!window.confirm(`Delete the list "${list.name}"? The titles stay in your library.`)) return;
-    const r = await run(() => api(`/api/lists/${list.id}`, { method: "DELETE" }));
+    if (!window.confirm(`Delete the list "${list.name}"? The titles stay in your library. You can undo this from the message that follows.`)) return;
+    const r = await run(() => api(`/api/lists/${list.id}`, { method: "DELETE" }), { ok: `Deleted ${list.name}.`, onUndone: () => router.push(`/lists/${list.id}`) });
     if (r) router.push("/lists");
   };
 

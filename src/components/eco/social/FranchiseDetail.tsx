@@ -55,19 +55,12 @@ export function FranchiseDetail({ initial, connections, related }: { initial: Fr
     toast.push("ok", `Added ${title}.`, { label: "Undo", run: async () => { setF(await eco<Franchise>("franchise.member", { id: f.id, mediaId, add: false })); refresh(); } });
   };
   const remove = async (m: FranchiseMember) => {
-    const prevOrder = f.members.filter((x) => x.orderPosition != null).map((x) => x.mediaId);
-    const r = await run(() => eco<Franchise>("franchise.member", { id: f.id, mediaId: m.mediaId, add: false }));
+    const r = await run(() => eco<Franchise & { undoToken?: string | null }>("franchise.member", { id: f.id, mediaId: m.mediaId, add: false }));
     if (!r) return;
     setF(r);
     refresh();
-    toast.push("ok", `Removed ${m.title} from ${f.name}. The title itself is untouched.`, {
-      label: "Undo",
-      run: async () => {
-        await eco("franchise.member", { id: f.id, mediaId: m.mediaId, add: true, continuity: m.continuity });
-        setF(prevOrder.length ? await eco<Franchise>("franchise.order", { id: f.id, mediaIds: prevOrder }) : await eco<Franchise>("franchise.update", { id: f.id, patch: {} }));
-        refresh();
-      },
-    });
+    // Undo puts it back exactly: same position, continuity, note and source.
+    toast.push("ok", `Removed ${m.title} from ${f.name}. The title itself is untouched.`, r.undoToken ? { label: "Undo", run: async () => { try { await eco("undo", { token: r.undoToken }); setF(await eco<Franchise>("franchise.update", { id: f.id, patch: {} })); refresh(); } catch (e) { toast.push("error", `Couldn't undo: ${(e as Error).message}`); } } } : undefined);
   };
   const rate = async (v: number | null) => {
     const prev = f.rating;
@@ -277,9 +270,10 @@ function EditSheet({ open, onClose, f, onSaved }: { open: boolean; onClose: () =
     toast.push("ok", "Saved.", { label: "Undo", run: async () => onSaved(await eco<Franchise>("franchise.update", { id: f.id, patch: before })) });
   };
   const remove = async () => {
-    if (!window.confirm(`Delete “${f.name}”?\n\nOnly the grouping is deleted. Every title, its progress and its ratings stay in your library. This cannot be undone.`)) return;
-    const r = await run(() => eco("franchise.delete", { id: f.id }));
+    if (!window.confirm(`Delete “${f.name}”?\n\nOnly the grouping is deleted. Every title, its progress and its ratings stay in your library. You can undo this from the message that follows.`)) return;
+    const r = await run(() => eco<{ undoToken: string | null }>("franchise.delete", { id: f.id }));
     if (r === undefined) return;
+    toast.push("ok", `Deleted ${f.name}.`, r?.undoToken ? { label: "Undo", run: async () => { try { await eco("undo", { token: r.undoToken }); toast.push("info", "Undone."); router.push(`/franchises/${f.id}`); } catch (e) { toast.push("error", `Couldn't undo: ${(e as Error).message}`); } } } : undefined);
     router.push("/franchises");
   };
   return (

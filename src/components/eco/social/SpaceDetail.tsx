@@ -35,11 +35,14 @@ export function SpaceDetail({ initial, next, people }: { initial: Space; next: R
   const refresh = () => router.refresh();
 
   const setList = async (i: SpaceItem | { mediaId: number; title: string }, list: List | null, prev?: List | null) => {
-    const r = await run(() => eco<Space>("space.item", { id: space.id, mediaId: i.mediaId, list }));
+    const r = await run(() => eco<Space & { undoToken?: string | null }>("space.item", { id: space.id, mediaId: i.mediaId, list }));
     if (!r) return;
     setSpace(r);
     refresh();
-    const undo = prev === undefined ? undefined : { label: "Undo", run: async () => { setSpace(await eco<Space>("space.item", { id: space.id, mediaId: i.mediaId, list: prev })); refresh(); } };
+    // Removal undoes exactly (same list and position); moving between lists undoes by moving back.
+    const undo = r.undoToken
+      ? { label: "Undo", run: async () => { try { await eco("undo", { token: r.undoToken }); refresh(); } catch (e) { toast.push("error", `Couldn't undo: ${(e as Error).message}`); } } }
+      : prev === undefined ? undefined : { label: "Undo", run: async () => { setSpace(await eco<Space>("space.item", { id: space.id, mediaId: i.mediaId, list: prev })); refresh(); } };
     toast.push("ok", list == null ? `Removed ${i.title} from ${space.name}.` : `${i.title}: ${LISTS.find((l) => l.key === list)!.label.toLowerCase()}.`, undo);
   };
   const markNext = async (i: SpaceItem, n: NonNullable<Next>) => {
@@ -219,10 +222,10 @@ function SpaceSettings({ open, onClose, space, people, onSaved }: { open: boolea
     toast.push("ok", msg, { label: "Undo", run: async () => onSaved(await eco<Space>("space.update", { id: space.id, patch: before })) });
   };
   const remove = async () => {
-    if (!window.confirm(`Delete “${space.name}”?\n\nThis removes only the shared records of this space (shared marks, shared ratings, its lists). Your own progress, ratings and history are not touched. This cannot be undone.`)) return;
-    const r = await run(() => eco("space.delete", { id: space.id }));
+    if (!window.confirm(`Delete “${space.name}”?\n\nThis removes only the shared records of this space (shared marks, shared ratings, its lists). Your own progress, ratings and history are not touched. You can undo this from the message that follows.`)) return;
+    const r = await run(() => eco<{ undoToken: string | null }>("space.delete", { id: space.id }));
     if (r === undefined) return;
-    toast.push("ok", `Deleted ${space.name}.`);
+    toast.push("ok", `Deleted ${space.name}.`, r?.undoToken ? { label: "Undo", run: async () => { try { await eco("undo", { token: r.undoToken }); toast.push("info", "Undone."); router.push(`/together/${space.id}`); } catch (e) { toast.push("error", `Couldn't undo: ${(e as Error).message}`); } } } : undefined);
     router.push("/together");
   };
   return (

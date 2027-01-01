@@ -25,6 +25,6 @@ export const PATCH = ownerApi<Ctx>(async (req, { params }) => {
 });
 
 export const DELETE = ownerApi<Ctx>(async (_req, { params }) => {
-  deleteBoard((await idParams(params)).id);
-  return { ok: true };
+  const { undoToken } = deleteBoard((await idParams(params)).id);
+  return { ok: true, undoToken };
 });

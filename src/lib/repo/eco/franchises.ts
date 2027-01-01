@@ -2,6 +2,7 @@ import { getDb } from "../../db";
 import { RepoError } from "../../errors";
 import { audit } from "../audit";
 import { all, camel, halfStar, mediaRef, newUid, now, one, type Row } from "./util";
+import { deleteUndoable } from "./exactDelete";
 
 /**
  * Franchises/universes and relations between works. A book and its film are RELATED (an
@@ -151,16 +152,18 @@ export function updateFranchise(id: number, patch: { name?: string; kind?: Franc
   return getFranchise(id, db);
 }
 export function deleteFranchise(id: number, db = getDb()) {
-  db.prepare(`DELETE FROM franchise WHERE id = ?`).run(id);
+  const r = deleteUndoable(db, "franchise", { id }, "franchise");
   audit(db, "delete_franchise", "franchise", id, null);
+  return r;
 }
 export function addMember(franchiseId: number, mediaId: number, opts: { continuity?: string | null; note?: string; source?: "user" | "provider" } = {}, db = getDb()) {
   mediaRef(db, mediaId);
   db.prepare(`INSERT OR IGNORE INTO franchise_member (franchise_id, media_id, continuity, note, source, added_at) VALUES (?,?,?,?,?,?)`).run(franchiseId, mediaId, opts.continuity ?? null, opts.note ?? "", opts.source ?? "user", now());
   db.prepare(`UPDATE franchise SET updated_at = ? WHERE id = ?`).run(now(), franchiseId);
 }
+/** Removes a title from a franchise; Undo puts it back in its exact position. */
 export function removeMember(franchiseId: number, mediaId: number, db = getDb()) {
-  db.prepare(`DELETE FROM franchise_member WHERE franchise_id = ? AND media_id = ?`).run(franchiseId, mediaId);
+  return deleteUndoable(db, "franchise_member", { franchise_id: franchiseId, media_id: mediaId }, "franchise member");
 }
 /** Your viewing/reading order. Titles not listed keep no position (shown after, by year). */
 export function setOrder(franchiseId: number, mediaIds: number[], db = getDb()): Franchise {

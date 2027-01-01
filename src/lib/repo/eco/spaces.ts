@@ -2,6 +2,7 @@ import { getDb } from "../../db";
 import { RepoError } from "../../errors";
 import { audit } from "../audit";
 import { all, halfStar, mediaRef, newUid, now, one } from "./util";
+import { deleteUndoable } from "./exactDelete";
 
 /**
  * Together: private shared spaces (you and a partner, a book club, a co-op group). Everything
@@ -107,8 +108,14 @@ export function updateSpace(id: number, patch: { name?: string; color?: string |
 }
 /** Deleting a space removes only the shared records; your personal progress is untouched. */
 export function deleteSpace(id: number, db = getDb()) {
-  db.prepare(`DELETE FROM space WHERE id = ?`).run(id);
+  const r = deleteUndoable(db, "space", { id }, "shared space");
   audit(db, "delete_space", "space", id, null);
+  return r;
+}
+/** Remove a title from a shared space; Undo returns it to its list and position. */
+export function removeSpaceItem(spaceId: number, mediaId: number, db = getDb()) {
+  load(db, spaceId);
+  return deleteUndoable(db, "space_item", { space_id: spaceId, media_id: mediaId }, "shared-space title");
 }
 export function setSpaceItem(spaceId: number, mediaId: number, list: SpaceItem["list"] | null, db = getDb()): Space {
   load(db, spaceId);

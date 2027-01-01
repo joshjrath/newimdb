@@ -2,6 +2,7 @@ import { getDb, type DB } from "../../db";
 import { RepoError } from "../../errors";
 import { audit } from "../audit";
 import { all, camel, day, mediaRef, newUid, now, one, touchMedia, type Row } from "./util";
+import { deleteUndoable } from "./exactDelete";
 
 /** Facts particular to games, books, manga and comics (everything optional). */
 export interface WorkDetail {
@@ -182,7 +183,7 @@ export function addAccess(mediaId: number, a: { access: AccessKind; editionId?: 
 export function removeAccess(id: number, db = getDb()) {
   const cur = one(db, `SELECT media_id FROM media_access WHERE id = ?`, id);
   if (!cur) return [];
-  db.prepare(`DELETE FROM media_access WHERE id = ?`).run(id);
-  return accessFor(Number(cur.media_id), db);
+  const r = deleteUndoable(db, "media_access", { id }, "access");
+  return Object.assign(accessFor(Number(cur.media_id), db), { undoToken: r.undoToken });
 }
 export type { DB };

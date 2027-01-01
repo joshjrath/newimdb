@@ -56,6 +56,7 @@ export const ECO_TABLES: Spec[] = [
   { table: "shared_unit", cols: ["space_id", "unit_id", "marked_at"], refs: { space_id: "space", unit_id: "unit" } },
   { table: "shared_rating", cols: ["space_id", "media_id", "rater", "rating", "note", "updated_at"], refs: { space_id: "space", media_id: "media" } },
   { table: "board_entry", cols: ["board_id", "entity", "entity_id", "tier", "position", "added_at"], refs: { board_id: "board" } },
+  { table: "availability", cols: ["media_id", "source", "service_name", "offer", "region", "url", "verified_at"], refs: { media_id: "media" } },
   { table: "saved_filter", cols: ["name", "scope", "query", "position", "created_at"], manualKey: ["name", "scope", "created_at"] },
   { table: "goal", cols: ["metric", "period", "period_key", "target", "created_at"] },
   { table: "app_setting", cols: ["key", "value", "updated_at"] },

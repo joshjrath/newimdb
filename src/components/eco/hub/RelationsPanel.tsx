@@ -46,7 +46,7 @@ export function RelationsPanel({ mediaId, relations, labels, franchises, allFran
             <span key={f.id} className="chip fr-chip">
               <a href={`/franchises/${f.id}`}>{f.name}</a>
               <span className="hint">{f.progress.map((p) => `${p.done}/${p.total} ${TYPE_LABEL[p.type as MediaType]?.toLowerCase() ?? p.type}`).join(" · ")}</span>
-              <button className="btn small ghost" aria-label={`Remove from ${f.name}`} onClick={() => run("franchise.member", { id: f.id, mediaId, add: false }, { ok: `Removed from ${f.name}.`, undo: () => ({ action: "franchise.member", args: { id: f.id, mediaId, add: true } }) })}>✕</button>
+              <button className="btn small ghost" aria-label={`Remove from ${f.name}`} onClick={() => run("franchise.member", { id: f.id, mediaId, add: false }, { ok: `Removed from ${f.name}.`})}>✕</button>
             </span>
           ))}
         </div>

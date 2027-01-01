@@ -12,6 +12,6 @@ export const POST = ownerApi<Ctx>(async (req, { params }) => {
 
 export const DELETE = ownerApi<Ctx>(async (req, { params }) => {
   const { id } = await idParams(params);
-  const removed = removeFromList(id, (await readJson(req, listItemsSchema)).mediaIds);
-  return { removed, list: getList(id) };
+  const r = removeFromList(id, (await readJson(req, listItemsSchema)).mediaIds);
+  return { removed: r.deleted, undoToken: r.undoToken, list: getList(id) };
 });

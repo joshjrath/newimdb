@@ -10,6 +10,6 @@ export const PATCH = ownerApi<Ctx>(async (req, { params }) => {
 });
 
 export const DELETE = ownerApi<Ctx>(async (_req, { params }) => {
-  const mediaId = deleteRewatch((await idParams(params)).id);
-  return { rewatches: listRewatches(mediaId) };
+  const { mediaId, undoToken } = deleteRewatch((await idParams(params)).id);
+  return { rewatches: listRewatches(mediaId), undoToken };
 });

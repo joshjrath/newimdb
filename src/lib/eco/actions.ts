@@ -14,6 +14,8 @@ import * as services from "../repo/eco/services";
 import * as prefs from "../repo/eco/prefs";
 import * as diary from "../repo/eco/diary";
 import { createSmartList, setListMeta, setListItemNote } from "../repo/lists";
+import { undoDelete } from "../repo/eco/exactDelete";
+import { getDb } from "../db";
 
 /**
  * Every write the ecosystem screens make, in one place: a name, a strict schema and a handler.
@@ -90,7 +92,7 @@ export const ACTIONS = {
   "franchise.create": def(z.object({ name: txt(200), kind: z.enum(["franchise", "universe", "series"]).optional(), description: txt(4000).optional(), mediaIds: z.array(id).max(500).optional() }), (a) => fr.createFranchise(a)),
   "franchise.update": def(z.object({ id, patch: z.object({ name: txt(200), kind: z.enum(["franchise", "universe", "series"]), description: txt(4000), posterUrl: z.string().url().max(2000).nullable(), rating: star.nullable(), note: txt(4000) }).partial().strict() }), (a) => fr.updateFranchise(a.id, a.patch)),
   "franchise.delete": def(z.object({ id }), (a) => fr.deleteFranchise(a.id)),
-  "franchise.member": def(z.object({ id, mediaId: id, add: z.boolean(), continuity: txt(100).nullable().optional() }), (a) => (a.add ? fr.addMember(a.id, a.mediaId, { continuity: a.continuity }) : fr.removeMember(a.id, a.mediaId), fr.getFranchise(a.id))),
+  "franchise.member": def(z.object({ id, mediaId: id, add: z.boolean(), continuity: txt(100).nullable().optional() }), (a) => (a.add ? (fr.addMember(a.id, a.mediaId, { continuity: a.continuity }), fr.getFranchise(a.id)) : (() => { const u = fr.removeMember(a.id, a.mediaId); return { ...fr.getFranchise(a.id), undoToken: u.undoToken }; })())),
   "franchise.order": def(z.object({ id, mediaIds: z.array(id).max(500) }), (a) => fr.setOrder(a.id, a.mediaIds)),
   // queue
   "queue.add": def(z.object({ mediaId: id, lane: z.enum(queue.LANES).optional(), spaceId: id.nullable().optional(), note: txt(500).optional() }), (a) => queue.enqueue(a.mediaId, a.lane, { spaceId: a.spaceId, note: a.note })),
@@ -111,7 +113,7 @@ export const ACTIONS = {
   "space.create": def(z.object({ name: txt(100), members: z.array(txt(80)).max(20).optional(), color: txt(20).nullable().optional(), note: txt(2000).optional() }), (a) => spaces.createSpace(a)),
   "space.update": def(z.object({ id, patch: z.object({ name: txt(100), color: txt(20).nullable(), note: txt(2000), archived: z.boolean(), members: z.array(txt(80)).max(20) }).partial().strict() }), (a) => spaces.updateSpace(a.id, a.patch)),
   "space.delete": def(z.object({ id }), (a) => spaces.deleteSpace(a.id)),
-  "space.item": def(z.object({ id, mediaId: id, list: z.enum(["watchlist", "active", "done"]).nullable() }), (a) => spaces.setSpaceItem(a.id, a.mediaId, a.list)),
+  "space.item": def(z.object({ id, mediaId: id, list: z.enum(["watchlist", "active", "done"]).nullable() }), (a) => (a.list == null ? (() => { const u = spaces.removeSpaceItem(a.id, a.mediaId); return { ...spaces.getSpace(a.id), undoToken: u.undoToken }; })() : spaces.setSpaceItem(a.id, a.mediaId, a.list))),
   "space.episodes": def(z.object({ id, episodeIds: z.array(id).max(5000), watched: z.boolean(), alsoPersonal: z.boolean().optional() }), (a) => spaces.markSharedEpisodes(a.id, a.episodeIds, a.watched, { alsoPersonal: a.alsoPersonal })),
   "space.episodesRestore": def(z.object({ id, before: z.object({ shared: z.array(z.object({ id, at: z.string().max(40).nullable(), had: z.boolean() })).max(5000), personal: z.array(z.object({ id, state: z.enum(["unwatched", "watched", "skipped"]).nullable(), at: z.string().max(40).nullable() })).max(5000) }) }), (a) => spaces.restoreSharedEpisodes(a.id, a.before)),
   "space.next": def(z.object({ id, mediaId: id }), (a) => spaces.nextShared(a.id, a.mediaId)),
@@ -122,6 +124,8 @@ export const ACTIONS = {
   // services
   "service.save": def(z.object({ id: id.optional(), name: txt(100), category: z.enum(["streaming", "gaming", "platform", "reading", "cinema", "music", "other"]), costCents: z.number().int().min(0).max(1e8).nullable().optional(), currency: z.string().regex(/^[A-Z]{3}$/).nullable().optional(), billing: z.enum(["weekly", "monthly", "quarterly", "yearly", "once", "free"]).nullable().optional(), renewsOn: day.nullable().optional(), status: z.enum(["active", "trial", "paused", "cancelled"]).optional(), access: z.enum(["subscription", "owned", "shared", "free"]).optional(), sharedWith: txt(200).nullable().optional(), region: txt(10).nullable().optional(), color: txt(20).nullable().optional(), note: txt(2000).optional() }), (a) => services.saveService(a)),
   "service.delete": def(z.object({ id }), (a) => services.deleteService(a.id)),
+  // Exact undo for any delete above that returned an undoToken.
+  undo: def(z.object({ token: z.string().min(10).max(64).regex(/^[A-Za-z0-9_-]+$/) }), (a) => undoDelete(getDb(), a.token)),
   // preferences
   "filter.save": def(z.object({ id: id.optional(), name: txt(60), scope: txt(20).optional(), query: txt(2000) }), (a) => prefs.saveFilter(a)),
   "filter.delete": def(z.object({ id }), (a) => prefs.deleteSavedFilter(a.id)),

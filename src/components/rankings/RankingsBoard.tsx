@@ -61,7 +61,7 @@ export function RankingsBoard({ initial, target, mode: mode0, boards, lists, gen
   };
   const remove = async () => {
     if (!target.board || !window.confirm(`Delete the ranking "${target.board.name}"? Your titles stay in your library.`)) return;
-    if (await run(() => api(`/api/rankings/boards/${target.board!.id}`, { method: "DELETE" }), { ok: "Ranking deleted." })) {
+    if (await run(() => api(`/api/rankings/boards/${target.board!.id}`, { method: "DELETE" }), { ok: "Ranking deleted.", onUndone: () => router.refresh() })) {
       router.replace(`${pathname}?kind=movie`, { scroll: false });
       router.refresh();
     }

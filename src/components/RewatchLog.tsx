@@ -39,7 +39,7 @@ export function RewatchLog({ mediaId, initial, firstWatch, title }: { mediaId: n
   };
   const remove = async (w: Rewatch) => {
     if (!window.confirm(`Delete the rewatch from ${formatDate(w.watchedOn)}?`)) return;
-    const r = await run(() => api<{ rewatches: Rewatch[] }>(`/api/rewatches/${w.id}`, { method: "DELETE" }), { ok: "Rewatch deleted." });
+    const r = await run(() => api<{ rewatches: Rewatch[] }>(`/api/rewatches/${w.id}`, { method: "DELETE" }), { ok: "Rewatch deleted.", onUndone: () => { void api<{ rewatches: Rewatch[] }>(`/api/media/${mediaId}/rewatches`).then((x) => setList(x.rewatches)).catch(() => {}); router.refresh(); } });
     if (r) {
       setList(r.rewatches);
       router.refresh();

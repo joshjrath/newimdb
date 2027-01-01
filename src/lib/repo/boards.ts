@@ -1,3 +1,4 @@
+import { deleteUndoable } from "./eco/exactDelete";
 import { getDb, nowIso, type DB } from "../db";
 import { RepoError } from "../errors";
 import { TIER_KEYS, type BoardSource, type BoardSummary, type BoardView, type RankItem, type Tier } from "../domain/rankings";
@@ -112,8 +113,9 @@ export function updateBoard(id: number, patch: { name?: string; mode?: "top" | "
 
 export function deleteBoard(id: number, db = getDb()) {
   requireBoard(db, id);
-  db.prepare(`DELETE FROM ranking_board WHERE id = ?`).run(id);
+  const r = deleteUndoable(db, "ranking_board", { id }, "ranking");
   audit(db, "delete", "ranking", id);
+  return r;
 }
 
 const existing = (db: DB, ids: number[]) => rankableIds(db, ids);

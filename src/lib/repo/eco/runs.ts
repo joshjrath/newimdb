@@ -2,6 +2,7 @@ import { getDb } from "../../db";
 import { RepoError } from "../../errors";
 import { audit } from "../audit";
 import { all, camel, checkFresh, day, mediaRef, newUid, now, one, requireKind, touchMedia, type Row } from "./util";
+import { deleteUndoable } from "./exactDelete";
 
 /**
  * Runs: playthroughs (games) and read-throughs (books, manga, comics). A title can have many;
@@ -148,6 +149,7 @@ export function restoreRun(before: Run, expectedUpdatedAt: string, db = getDb())
 export function deleteRun(id: number, db = getDb()) {
   const cur = one(db, `SELECT media_id, number FROM run WHERE id = ?`, id);
   if (!cur) return;
-  db.prepare(`DELETE FROM run WHERE id = ?`).run(id);
+  const r = deleteUndoable(db, "run", { id }, "playthrough");
   audit(db, "delete_run", "media", Number(cur.media_id), { number: cur.number });
+  return r;
 }

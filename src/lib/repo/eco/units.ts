@@ -2,6 +2,7 @@ import { getDb } from "../../db";
 import { RepoError } from "../../errors";
 import { audit } from "../audit";
 import { all, camel, day, halfStar, mediaRef, now, one, requireKind, touchMedia, type Row } from "./util";
+import { deleteUndoable } from "./exactDelete";
 
 /**
  * Reading units: volumes, chapters, issues, collected editions and parts. Numbers are text
@@ -109,8 +110,9 @@ export function updateUnit(id: number, patch: Partial<UnitInput>, db = getDb()):
 }
 export function deleteUnit(id: number, db = getDb()) {
   const u = getUnit(id, db);
-  db.prepare(`DELETE FROM reading_unit WHERE id = ?`).run(id);
+  const r = deleteUndoable(db, "reading_unit", { id }, u.kind);
   audit(db, "delete_unit", "media", u.mediaId, { kind: u.kind, number: u.number, state: u.state, rating: u.rating });
+  return r;
 }
 
 export interface MarkPatch {

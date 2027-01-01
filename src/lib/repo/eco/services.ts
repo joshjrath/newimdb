@@ -2,6 +2,7 @@ import { getDb } from "../../db";
 import { RepoError } from "../../errors";
 import { audit } from "../audit";
 import { all, camel, day, newUid, now, one, type Row } from "./util";
+import { deleteUndoable } from "./exactDelete";
 
 /**
  * Services you pay for or use: streaming, game subscriptions, stores/platforms, reading apps,
@@ -78,9 +79,11 @@ export function saveService(input: ServiceInput & { id?: number }, db = getDb())
   return getService(id, db);
 }
 /** Removing a service from your records leaves the titles' access entries, just unlinked. */
+/** Deletes a service; titles linked to it keep their access records (unlinked). Undo re-links them. */
 export function deleteService(id: number, db = getDb()) {
-  db.prepare(`DELETE FROM service WHERE id = ?`).run(id);
+  const r = deleteUndoable(db, "service", { id }, "service");
   audit(db, "delete_service", "service", id, null);
+  return r;
 }
 
 const PER_MONTH: Record<Billing, number> = { weekly: 52 / 12, monthly: 1, quarterly: 1 / 3, yearly: 1 / 12, once: 0, free: 0 };

@@ -2,6 +2,7 @@ import { getDb } from "../../db";
 import { RepoError } from "../../errors";
 import { audit } from "../audit";
 import { all, camel, day, mediaRef, newUid, now, one, type Row } from "./util";
+import { deleteUndoable } from "./exactDelete";
 
 /**
  * Three kinds of date, never mixed:
@@ -178,5 +179,5 @@ export function updateRelease(id: number, patch: { date?: string | null; precisi
   return releasesFor(Number(cur.media_id), db);
 }
 export function deleteRelease(id: number, db = getDb()) {
-  db.prepare(`DELETE FROM release_event WHERE id = ?`).run(id);
+  return deleteUndoable(db, "release_event", { id }, "release date");
 }

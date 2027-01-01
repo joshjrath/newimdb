@@ -2,6 +2,7 @@ import { getDb } from "../../db";
 import { RepoError } from "../../errors";
 import { audit } from "../audit";
 import { all, camel, halfStar, mediaRef, newUid, now, one, touchMedia, type Row } from "./util";
+import { deleteUndoable } from "./exactDelete";
 
 /**
  * Detailed ratings. Criteria are optional, use the same half-star scale, and NEVER change the
@@ -52,7 +53,7 @@ export function saveCriterion(c: { key?: string; label: string; kinds?: string[]
 export function deleteCriterion(key: string, db = getDb()) {
   const r = one(db, `SELECT builtin FROM rating_criterion WHERE key = ?`, key);
   if (r?.builtin) throw new RepoError("invalid", "Built-in criteria can be hidden, not deleted.");
-  db.prepare(`DELETE FROM rating_criterion WHERE key = ?`).run(key);
+  return deleteUndoable(db, "rating_criterion", { key }, "criterion"); // its scores come back too
 }
 
 export interface CriterionScore {
@@ -179,8 +180,9 @@ export function setCharacterRole(characterId: number, mediaId: number, role: { r
   return getCharacter(characterId, db);
 }
 export function deleteCharacter(id: number, db = getDb()) {
-  db.prepare(`DELETE FROM character WHERE id = ?`).run(id);
+  const r = deleteUndoable(db, "character", { id }, "character");
   audit(db, "delete_character", "character", id, null);
+  return r;
 }
 /**
  * Spoiler safety: a character whose first appearance is after where you've got to is hidden

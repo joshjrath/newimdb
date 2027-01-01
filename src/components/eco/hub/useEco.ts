@@ -19,7 +19,9 @@ export function useEco() {
       setBusy(true);
       try {
         const r = await eco<T>(action, args);
-        const undo = opts.undo?.(r) ?? null;
+        // Any exact delete returns a server-side undo token: offer Undo for it automatically.
+        const token = (r as { undoToken?: string | null } | null)?.undoToken;
+        const undo = opts.undo?.(r) ?? (token ? { action: "undo", args: { token } } : null);
         const text = typeof opts.ok === "function" ? opts.ok(r) : opts.ok;
         if (text || undo)
           toast.push(

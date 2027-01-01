@@ -1,3 +1,4 @@
+import { deleteUndoable } from "./eco/exactDelete";
 import { getDb, nowIso, type DB } from "../db";
 import { RepoError } from "../errors";
 import { isValidRating } from "../domain/rating";
@@ -75,9 +76,9 @@ export function updateRewatch(id: number, input: RewatchInput, db = getDb()) {
 export function deleteRewatch(id: number, db = getDb()) {
   const cur = db.prepare(`SELECT media_id FROM watch_log WHERE id = ?`).get(id) as { media_id: number } | undefined;
   if (!cur) throw new RepoError("not_found", "That rewatch is gone.");
-  db.prepare(`DELETE FROM watch_log WHERE id = ?`).run(id);
+  const r = deleteUndoable(db, "watch_log", { id }, "rewatch");
   audit(db, "delete_rewatch", "media", cur.media_id);
-  return cur.media_id;
+  return { mediaId: cur.media_id, undoToken: r.undoToken };
 }
 
 /** How many times each of these titles was rewatched. */

@@ -1,3 +1,4 @@
+import { deleteUndoable, deleteManyUndoable } from "./eco/exactDelete";
 import crypto from "node:crypto";
 import { getDb, nowIso, type DB } from "../db";
 import type { MediaType } from "../domain/types";
@@ -173,10 +174,12 @@ export function updateList(id: number, patch: { name?: string; description?: str
   touch(db, id);
 }
 
+/** Deletes a list (the titles stay in the library). Undo brings back the list and every item in order. */
 export function deleteList(id: number, db = getDb()) {
   requireList(db, id);
-  db.prepare(`DELETE FROM list WHERE id = ?`).run(id);
+  const r = deleteUndoable(db, "list", { id }, "list");
   audit(db, "delete", "list", id);
+  return r;
 }
 
 /** Adds to the end, skipping titles already on the list. Returns how many were added. */
@@ -192,11 +195,13 @@ export function addToList(id: number, mediaIds: number[], db = getDb()): number 
   return added;
 }
 
-export function removeFromList(id: number, mediaIds: number[], db = getDb()): number {
+/** Removes titles from a list; the returned undo token puts them back in their exact positions. */
+export function removeFromList(id: number, mediaIds: number[], db = getDb()) {
   requireList(db, id);
-  const n = db.prepare(`DELETE FROM list_item WHERE list_id = ? AND media_id IN (${mediaIds.map(() => "?").join(",")})`).run(id, ...mediaIds).changes;
+  const before = db.prepare(`SELECT updated_at FROM list WHERE id = ?`).get(id) as { updated_at: string };
+  const r = deleteManyUndoable(db, [...new Set(mediaIds)].map((m) => ({ table: "list_item", pk: { list_id: id, media_id: m } })), "list items", { table: "list", pk: { id }, column: "updated_at", value: before.updated_at });
   touch(db, id);
-  return n;
+  return r;
 }
 
 /** Your own order: the ids in the order you want them (switches the list to "My order"). */
