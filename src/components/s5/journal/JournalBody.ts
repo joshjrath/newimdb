@@ -23,7 +23,7 @@ export function JournalBody({ blocks, empty = "Nothing written yet." }: { blocks
     "div",
     { className: "jr-body" },
     blocks.map((b, k) =>
-      b.t === "ul" || b.t === "ol"
+      "items" in b
         ? h(b.t, { key: k }, b.items.map((it, n) => h("li", { key: n }, ...inline(it))))
         : h(b.t === "quote" ? "blockquote" : b.t, { key: k }, ...inline(b.c)),
     ),
