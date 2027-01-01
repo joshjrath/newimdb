@@ -69,4 +69,20 @@ describe("Sprint 04 cross-area integration", () => {
     expect(c.status).toBe("rejected");
     expect(getDb().prepare(`SELECT COUNT(*) n FROM media WHERE id = ?`).get(m.id)).toEqual({ n: 1 });
   });
+
+  it("challenge reminders reach the notification inbox only for challenges you opted in to", async () => {
+    const { generateNotifications } = await import("@/lib/intel/notify");
+    const { setNotifyPrefs } = await import("@/lib/intel/notify/prefs");
+    const today = new Date().toISOString().slice(0, 10);
+    const soon = new Date(Date.now() + 3 * 86400_000).toISOString().slice(0, 10);
+    const { createChallenge, setReminder } = await import("@/lib/s4/track/challenges");
+    const a = createChallenge({ kind: "range", title: "Fifty films (fictional)", metric: "titles", target: 50, startsOn: today, endsOn: soon });
+    createChallenge({ kind: "range", title: "Quiet challenge (fictional)", metric: "titles", target: 50, startsOn: today, endsOn: soon });
+    setReminder(a.id, true);
+    setNotifyPrefs({ enabled: true });
+    generateNotifications({ trigger: "manual" });
+    const rows = getDb().prepare(`SELECT title FROM notification WHERE category = 'challenge'`).pluck().all() as string[];
+    expect(rows.some((t) => t.startsWith("Fifty films"))).toBe(true);
+    expect(rows.some((t) => t.startsWith("Quiet challenge"))).toBe(false);
+  });
 });

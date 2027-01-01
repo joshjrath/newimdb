@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ceremonyForYear } from "@/lib/s4/depth/awards";
 import { requireOwnerPage } from "@/lib/guard";
 import { Shell } from "@/components/Shell";
 import { Poster } from "@/components/Poster";
@@ -104,6 +105,17 @@ export default async function WrappedPage({ searchParams }: { searchParams: Prom
               {next && !nextIsFuture && <Link className="btn small ghost" href={next} aria-label="Next period">›</Link>}
             </div>
           )}
+          {period.kind === "year" && (() => {
+            // Your own awards for the same year, if you've started them (never generated for you).
+            const c = ceremonyForYear(period.year, db);
+            return c ? (
+              <p className="wr-awards-link">
+                <Link href={`/awards/${c.id}`}>{c.name}</Link> · {c.status === "final" ? "your winners" : "your nominations in progress"}
+              </p>
+            ) : (
+              <p className="wr-awards-link muted"><Link href="/awards">Start your {period.year} Specular Awards</Link> — you pick the nominees and winners.</p>
+            );
+          })()}
         </header>
 
         {w.state !== "ok" ? (

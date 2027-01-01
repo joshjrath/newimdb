@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { challengeReminders } from "../../s4/track/challenges";
 import { getDb, nowIso, type DB } from "../../db";
 import { RepoError } from "../../errors";
 import { timeZoneOf } from "../../analytics/ledger";
@@ -70,6 +71,9 @@ function gather(db: DB, today: string, prefs: NotifyPrefs): Candidate[] {
     const days = Math.floor((Date.parse(`${today}T12:00:00Z`) - Date.parse(m.last)) / 86_400_000);
     out.push({ category: "stalled", key: `stalled:${m.id}:${m.last.slice(0, 10)}`, title: `${m.title}: no activity for ${days} days`, body: "Still in progress? Pick it up, or set it on hold yourself. Nothing changes automatically.", href: mediaHref(m), sources: [{ text: `Last activity recorded ${m.last.slice(0, 10)}` }] });
   }
+  // Challenges you switched reminders on for, ending within a week and not yet reached.
+  for (const c of challengeReminders(db, 7))
+    out.push({ category: "challenge", key: c.key, title: c.title, body: "A reminder you asked for on this challenge. Nothing changes automatically.", href: c.href, sources: [{ text: "Your challenge's dates and progress", href: "/challenges" }] });
   return out;
 }
 

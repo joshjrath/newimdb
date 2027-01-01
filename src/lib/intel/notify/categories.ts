@@ -1,5 +1,5 @@
 /** Client-safe notification constants and types (no database imports). */
-export const NOTIFY_CATEGORIES = ["plan", "release", "renewal", "together", "stalled", "briefing"] as const;
+export const NOTIFY_CATEGORIES = ["plan", "release", "renewal", "together", "stalled", "challenge", "briefing"] as const;
 export type NotifyCategory = (typeof NOTIFY_CATEGORIES)[number];
 export const CATEGORY_LABEL: Record<NotifyCategory, string> = {
   plan: "Plans on your calendar today",
@@ -7,6 +7,7 @@ export const CATEGORY_LABEL: Record<NotifyCategory, string> = {
   renewal: "Service renewals coming up",
   together: "Your usual time together",
   stalled: "Titles you haven't touched in a while",
+  challenge: "Challenges you asked to be reminded about",
   briefing: "Briefing (a short summary)",
 };
 
