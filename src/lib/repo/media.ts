@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { withReviewHistory } from "../s5/history/hooks";
 import { getDb, nowIso, type DB } from "../db";
 import { RepoError } from "../errors";
 import type { EpisodeState, EpisodeView, GenreRef, MediaDetail, MediaType, MediaView, PersonRef, ReviewSource, ReviewView, SegmentView, WatchStatus } from "../domain/types";
@@ -660,7 +661,7 @@ export function updateMedia(
     checkVersion(db, id, patch.version);
     if (patch.metadata) writeMetadata(db, id, patch.metadata);
     const before = (db.prepare(`SELECT status FROM review WHERE media_id = ?`).get(id) as { status: string | null } | undefined)?.status ?? null;
-    if (patch.review) writeReview(db, id, patch.review);
+    if (patch.review) withReviewHistory(db, id, () => writeReview(db, id, patch.review!));
     if (patch.review && "status" in patch.review && (patch.review.status ?? null) !== before) markStatusManual(db, id);
     if (patch.tags) setMediaTags(db, id, patch.tags);
     if (patch.people) setMediaPeople(db, id, patch.people);
@@ -750,9 +751,9 @@ export function bulkUpdate(ids: number[], action: BulkMediaAction, opts: { statu
     if (opts.personId) requirePerson(db, opts.personId);
     const existing = (db.prepare(`SELECT id FROM media WHERE id IN (${placeholders(ids.length)})`).all(...ids) as { id: number }[]).map((r) => r.id);
     for (const id of existing) {
-      if (action === "feature" || action === "unfeature") writeReview(db, id, { featured: action === "feature" });
+      if (action === "feature" || action === "unfeature") withReviewHistory(db, id, () => writeReview(db, id, { featured: action === "feature" }));
       else if (action === "set_status") {
-        writeReview(db, id, { status: opts.status ?? null });
+        withReviewHistory(db, id, () => writeReview(db, id, { status: opts.status ?? null }));
         markStatusManual(db, id);
       }
       else if (action === "add_tag" && opts.tag) setMediaTags(db, id, [...tagsFor(db, id), opts.tag]);

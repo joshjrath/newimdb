@@ -1,4 +1,5 @@
 import { getDb } from "../../db";
+import { characterState, noteCharacterChange } from "../../s5/history/hooks";
 import type { Progress } from "../../spoiler/shield";
 import { rolesRevealed } from "../../spoiler/guard";
 import { RepoError } from "../../errors";
@@ -177,7 +178,9 @@ export function updateCharacter(id: number, patch: { name?: string; rating?: num
   const cols: Record<string, string> = { name: "name", rating: "rating", favorite: "favorite", note: "note", imageUrl: "image_url", description: "description" };
   const ent = Object.entries(patch).filter(([k]) => k in cols);
   if (patch.rating !== undefined) halfStar(patch.rating);
+  const hb = characterState(db, id);
   if (ent.length) db.prepare(`UPDATE character SET ${ent.map(([k]) => `${cols[k]} = ?`).join(", ")}, updated_at = ? WHERE id = ?`).run(...ent.map(([k, v]) => (k === "favorite" ? (v ? 1 : 0) : v)), now(), id);
+  noteCharacterChange(db, id, hb, characterState(db, id));
   return { before, after: getCharacter(id, db) };
 }
 export function setCharacterRole(characterId: number, mediaId: number, role: { role?: CharacterRole; firstAppearance?: string | null; firstSort?: number | null } | null, db = getDb()): Character {

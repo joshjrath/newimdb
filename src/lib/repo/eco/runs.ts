@@ -1,4 +1,5 @@
 import { getDb } from "../../db";
+import { withReviewHistory } from "../../s5/history/hooks";
 import { RepoError } from "../../errors";
 import { audit } from "../audit";
 import { all, camel, checkFresh, day, mediaRef, newUid, now, one, requireKind, touchMedia, type Row } from "./util";
@@ -91,7 +92,7 @@ export function startRun(mediaId: number, input: RunInput = {}, db = getDb()): R
     const r = db
       .prepare(`INSERT INTO run (uid, media_id, edition_id, number, label, started_on, finished_on, outcome, percent, position, position_unit, note, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id`)
       .get(newUid(), mediaId, input.editionId ?? null, n, input.label ?? null, day(input.startedOn) ?? now().slice(0, 10), day(input.finishedOn), input.outcome ?? "active", input.percent ?? null, input.position ?? null, unit, input.note ?? "", now(), now()) as { id: number };
-    db.prepare(`INSERT INTO review (media_id, status, created_at, updated_at) VALUES (?, 'watching', ?, ?) ON CONFLICT(media_id) DO UPDATE SET status = CASE WHEN review.status IS NULL OR review.status IN ('plan', 'on_hold', 'completed', 'dropped') THEN 'watching' ELSE review.status END, last_watched_at = excluded.updated_at, updated_at = excluded.updated_at`).run(mediaId, now(), now());
+    withReviewHistory(db, mediaId, () => db.prepare(`INSERT INTO review (media_id, status, created_at, updated_at) VALUES (?, 'watching', ?, ?) ON CONFLICT(media_id) DO UPDATE SET status = CASE WHEN review.status IS NULL OR review.status IN ('plan', 'on_hold', 'completed', 'dropped') THEN 'watching' ELSE review.status END, last_watched_at = excluded.updated_at, updated_at = excluded.updated_at`).run(mediaId, now(), now()), "started a run");
     touchMedia(db, mediaId);
     audit(db, "start_run", "media", mediaId, { number: n });
     return r.id;
@@ -120,7 +121,7 @@ export function updateRun(id: number, patch: RunInput, expectedUpdatedAt?: strin
     const mediaId = Number(cur!.media_id);
     if (patch.outcome && patch.outcome !== before.outcome) {
       const status = patch.outcome === "abandoned" ? "dropped" : patch.outcome === "paused" ? "on_hold" : patch.outcome === "active" ? "watching" : "completed";
-      db.prepare(`UPDATE review SET status = ?, updated_at = ? WHERE media_id = ?`).run(status, now(), mediaId);
+      withReviewHistory(db, mediaId, () => db.prepare(`UPDATE review SET status = ?, updated_at = ? WHERE media_id = ?`).run(status, now(), mediaId), `run ${patch.outcome.replace("_", " ")}`);
       if (patch.outcome === "main_story" || patch.outcome === "full") {
         db.prepare(`INSERT OR IGNORE INTO media_detail (media_id, updated_at) VALUES (?, ?)`).run(mediaId, now());
         // Never downgrade: 100% stays 100% even if a later playthrough only finishes the story.
