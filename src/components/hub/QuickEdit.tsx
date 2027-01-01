@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { api } from "@/lib/client/api";
-import { statusLabel, WATCH_STATUSES, type MediaType, type WatchStatus } from "@/lib/domain/types";
+import { isScreen, statusLabel, WATCH_STATUSES, type MediaType, type WatchStatus } from "@/lib/domain/types";
 import { formatRating } from "@/lib/domain/rating";
 import { StarInput } from "../StarInput";
 import { useToast } from "../Toasts";
@@ -13,7 +13,8 @@ type Fields = { rating: number | null; status: WatchStatus | null; watchedOn: st
 const MOVIE_STATUSES: WatchStatus[] = ["completed", "plan"];
 
 /**
- * Rate, set status and (for films) the watch date and where, right on the title's page.
+ * Rate, set status and (for films) the watch date and where, right on the title's page. Games,
+ * books, manga and comics get a finish date instead; theater/streaming is for films only.
  * Every change shows at once, saves in the background, and can be undone from the toast.
  * The rating scale is the same half-star scale as everywhere else.
  */
@@ -75,6 +76,12 @@ export function QuickEdit({ id, type, version, initial }: { id: number; type: Me
           {f.status && !statuses.includes(f.status) && <option value={f.status}>{statusLabel(type, f.status)}</option>}
         </select>
       </label>
+      {!isScreen(type) && (
+        <label className="qe-field">
+          <span className="qe-label">Finished on</span>
+          <input type="date" value={f.watchedOn ?? ""} max={new Date().toISOString().slice(0, 10)} onChange={(e) => save({ watchedOn: e.target.value || null }, e.target.value ? `Finished on ${e.target.value}.` : "Finish date cleared.")} />
+        </label>
+      )}
       {type === "movie" && (
         <>
           <label className="qe-field">

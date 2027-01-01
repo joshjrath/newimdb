@@ -27,6 +27,8 @@ export interface RelationView {
   provider: string | null;
   hidden: boolean;
   note: string;
+  /** The row as stored (for an exact undo of a delete). */
+  stored: { fromId: number; toId: number; relation: Relation };
 }
 export function relationsFor(mediaId: number, opts: { includeHidden?: boolean } = {}, db = getDb()): RelationView[] {
   const rows = all(
@@ -44,7 +46,7 @@ export function relationsFor(mediaId: number, opts: { includeHidden?: boolean } 
     const k = `${r.oid}:${rel}`;
     if (seen.has(k)) continue;
     seen.add(k);
-    out.push({ id: Number(r.id), relation: rel, direction: r.direction as "out" | "in", other: { id: Number(r.oid), title: String(r.title), type: String(r.type), year: (r.year as number) ?? null, posterUrl: (r.poster_url as string) ?? null, status: (r.status as string) ?? null }, source: r.source as "user", provider: (r.provider as string) ?? null, hidden: Boolean(r.hidden), note: String(r.note ?? "") });
+    out.push({ id: Number(r.id), relation: rel, direction: r.direction as "out" | "in", other: { id: Number(r.oid), title: String(r.title), type: String(r.type), year: (r.year as number) ?? null, posterUrl: (r.poster_url as string) ?? null, status: (r.status as string) ?? null }, source: r.source as "user", provider: (r.provider as string) ?? null, hidden: Boolean(r.hidden), note: String(r.note ?? ""), stored: { fromId: Number(r.from_media_id), toId: Number(r.to_media_id), relation: r.relation as Relation } });
   }
   return out;
 }
