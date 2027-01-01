@@ -23,7 +23,7 @@ export interface PositionRef {
 /** Any rateable / rankable / linkable subject. */
 export type SubjectKind =
   | "media" | "segment" | "episode" | "story_part" | "arc" | "unit" | "character" | "franchise"
-  | "lore" | "moment" | "game_item" | "theme_song" | "memory" | "wiki" | "person";
+  | "lore" | "moment" | "game_item" | "theme_song" | "memory" | "wiki" | "person" | "plan" | "session" | "space" | "list";
 export interface SubjectRef { subject: SubjectKind; id: number }
 
 /** A resolved subject for display (title, artwork, link) after spoiler checks. */
