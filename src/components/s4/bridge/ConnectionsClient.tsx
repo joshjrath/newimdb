@@ -227,7 +227,7 @@ export function ConnectionsClient({ initial, scopeDefs, lists, initialSuggestion
                         {hist.items.map((h) => (
                           <li key={h.id} className={`bx-ev s-${h.status}`}>
                             <span className={`bx-ev-status s-${h.status}`}>{h.status.replace("_", " ")}</span>
-                            <span className="bx-ev-main">{h.direction === "in" ? "← received" : "→ sent"} · {h.type} · {h.resource}<span className="hint"> · {when(h.created_at)}{h.attempts > 1 ? ` · ${h.attempts} attempts` : ""}{h.next_attempt_at && (h.status === "failed" || h.status === "pending") ? ` · next try ${when(h.next_attempt_at)}` : ""}</span>
+                            <span className="bx-ev-main">{h.direction === "in" ? "← incoming" : "→ outgoing"} · {h.type} · {h.resource}<span className="hint"> · {when(h.created_at)}{h.attempts > 1 ? ` · ${h.attempts} attempts` : ""}{h.next_attempt_at && (h.status === "failed" || h.status === "pending") ? ` · next try ${when(h.next_attempt_at)}` : ""}</span>
                               {(h.error || h.explained) && <span className="hint bx-ev-why">{h.error ?? h.explained}</span>}
                             </span>
                           </li>

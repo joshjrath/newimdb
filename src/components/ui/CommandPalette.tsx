@@ -77,8 +77,12 @@ export function CommandPalette({ departments }: { departments: DeptLite[] }) {
   const input = useRef<HTMLInputElement>(null);
   const [q, setQ] = useState("");
   const [hits, setHits] = useState<Hit[]>([]);
+  // The term the current hits answer: "No titles match" only once the search for this term has come back.
+  const [hitsFor, setHitsFor] = useState("");
   const [recent, setRecent] = useState<Hit[]>([]);
   const [active, setActive] = useState(0);
+  const [mac, setMac] = useState(false);
+  useEffect(() => setMac(/Mac|iPhone|iPad/.test(navigator.platform)), []);
   const router = useRouter();
   const listId = useId();
 
@@ -90,7 +94,7 @@ export function CommandPalette({ departments }: { departments: DeptLite[] }) {
     setActive(0);
     requestAnimationFrame(() => input.current?.focus());
     // Recently touched titles, so the palette is useful before typing.
-    api<{ items: Hit[] }>(`/api/media?pageSize=6&sort=recent`).then((r) => setRecent(r.items), () => {});
+    api<{ items: Hit[] }>(`/api/media?pageSize=6&sort=recent`).then((r) => setRecent(r.items ?? []), () => {});
   }, []);
   const close = () => ref.current?.close();
 
@@ -116,10 +120,10 @@ export function CommandPalette({ departments }: { departments: DeptLite[] }) {
 
   useEffect(() => {
     const term = q.trim();
-    if (term.length < 2) return setHits([]);
+    if (term.length < 2) { setHitsFor(term); return setHits([]); }
     const ctl = new AbortController();
     const t = setTimeout(() => {
-      api<{ items: Hit[] }>(`/api/media?q=${encodeURIComponent(term)}&pageSize=8&sort=recent`, { signal: ctl.signal }).then((r) => setHits(r.items), () => {});
+      api<{ items: Hit[] }>(`/api/media?q=${encodeURIComponent(term)}&pageSize=8&sort=recent`, { signal: ctl.signal }).then((r) => { setHits(r.items ?? []); setHitsFor(term); }, () => {});
     }, 140);
     return () => {
       clearTimeout(t);
@@ -248,12 +252,12 @@ export function CommandPalette({ departments }: { departments: DeptLite[] }) {
               </li>
             );
           })}
-          {term.length >= 2 && !titleCount && <li className="palette-empty">No titles match “{term}”.</li>}
+          {term.length >= 2 && !titleCount && hitsFor === term && <li className="palette-empty">No titles match “{term}”.</li>}
         </ul>
         <div className="palette-foot" aria-hidden="true">
           <span><kbd>↑</kbd><kbd>↓</kbd> move</span>
           <span><kbd>↵</kbd> open</span>
-          <span><kbd>/</kbd> or <kbd>⌘K</kbd> anywhere</span>
+          <span><kbd>/</kbd> or <kbd>{mac ? "⌘K" : "Ctrl K"}</kbd> anywhere</span>
         </div>
       </div>
     </dialog>

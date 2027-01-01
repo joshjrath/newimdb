@@ -16,7 +16,9 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   }, []);
   const push = useCallback((kind: Toast["kind"], text: string, action?: ToastAction) => {
     const id = ++n.current;
-    setToasts((t) => [...t.slice(-3), { id, kind, text, action }]);
+    // A repeat of the same message (e.g. "Result saved." for each pick in a bracket) replaces the earlier one
+    // instead of stacking: on a phone a stack of identical toasts covers what you're tapping.
+    setToasts((t) => [...t.filter((x) => action || x.action || x.kind !== kind || x.text !== text).slice(-3), { id, kind, text, action }]);
     // Errors stay until dismissed so they can't be missed; one with a button stays a little longer.
     if (kind !== "error") setTimeout(() => dismiss(id), action ? 8000 : 3500);
   }, [dismiss]);

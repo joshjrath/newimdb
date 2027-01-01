@@ -1,6 +1,7 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { eco } from "@/lib/client/eco";
+import { onQueue } from "@/lib/s4/device/client/queue";
 import type { ReceiptInfo } from "@/lib/s4/device/sync";
 
 type Summary = { total: number; applied: number; openConflicts: number; openRejected: number };
@@ -25,6 +26,20 @@ export function SyncReceiptsPanel({ initial, summary: initialSummary }: { initia
     setRows(r.receipts);
     setSummary(r.summary);
   };
+  const reloadRef = useRef(reload);
+  reloadRef.current = reload;
+  // When this device's queue changes (a capture synced, a conflict settled here), the server's receipts may
+  // have changed too: refresh so a conflict resolved on this device doesn't stay listed as waiting.
+  const filterRef = useRef(filter);
+  filterRef.current = filter;
+  useEffect(() => {
+    let t: ReturnType<typeof setTimeout> | undefined;
+    const off = onQueue("change", () => {
+      clearTimeout(t);
+      t = setTimeout(() => { if (navigator.onLine) void reloadRef.current(filterRef.current).catch(() => {}); }, 400);
+    });
+    return () => { clearTimeout(t); off(); };
+  }, []);
   const settle = async (opId: string, choice: "server" | "acknowledge") => {
     setBusy(opId);
     setMsg(null);
