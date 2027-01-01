@@ -24,7 +24,7 @@ export function TournamentsHome({ tournaments, deleted, drafts, reveal, prefill 
   const [open, setOpen] = useState(prefill.length > 0);
   const [name, setName] = useState("");
   const [pool, setPool] = useState<Pool>("mixed");
-  const [picked, setPicked] = useState<Picked[]>(() => prefill.map((c) => ({ ...c, key: keyOf(c) })));
+  const [picked, setPicked] = useState<Picked[]>(() => prefill.map((c) => ({ ...c, key: `${c.entity}:${c.entityId ?? c.title.toLowerCase()}` })));
   const [custom, setCustom] = useState("");
   const [seeding, setSeeding] = useState<"manual" | "random">("manual");
   const [format, setFormat] = useState<"single" | "groups">("single");
