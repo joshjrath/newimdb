@@ -45,6 +45,9 @@ describe("Sprint 04 spoiler remediation", () => {
     expect(titleCharacters(s.id).shown.map((c) => c.name)).not.toContain("Main Hero");
     expect(titleCharacters(s.id).hidden).toBe(1);
     complete(s.id);
+    // Completed, but your own episode ticks stop at 1 of 4: contradictory progress stays hidden.
+    expect(titleCharacters(s.id).hidden).toBe(1);
+    s.eps.slice(1).forEach(mark);
     expect(titleCharacters(s.id).shown.map((c) => c.id)).toEqual([hero.id]);
   });
 

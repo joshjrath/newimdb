@@ -1,5 +1,5 @@
 import { getDb } from "../../db";
-import { shouldHide, type Progress } from "../../spoiler/shield";
+import type { Progress } from "../../spoiler/shield";
 import { rolesRevealed } from "../../spoiler/guard";
 import { RepoError } from "../../errors";
 import { audit } from "../audit";
@@ -228,10 +228,8 @@ export function isSpoilerFor(c: Character, mediaId: number, progress: Progress |
   const a = c.appearances.find((x) => x.mediaId === mediaId);
   if (!a) return false;
   if (!shield) return false;
-  if (progress?.revealAll) return false;
-  const certainty = a.firstCertainty === "approximate" ? "approximate" : "exact";
-  if (a.firstEpisodeId || a.firstUnitId || a.firstSegmentId) {
-    return !rolesRevealed([{ media_id: mediaId, first_sort: a.firstSort, first_episode_id: a.firstEpisodeId, first_unit_id: a.firstUnitId, first_segment_id: a.firstSegmentId, first_certainty: a.firstCertainty, continuity: a.continuity }], { shield: true }, db)[0];
-  }
-  return shouldHide(progress, a.firstSort, { shield, certainty, continuity: a.continuity }).hidden;
+  // The single rule (guard.ts): structured first appearance, else the legacy number, else hidden
+  // until the title is fully revealed.
+  const row = { media_id: mediaId, first_sort: a.firstSort, first_episode_id: a.firstEpisodeId, first_unit_id: a.firstUnitId, first_segment_id: a.firstSegmentId, first_certainty: a.firstCertainty, continuity: a.continuity };
+  return !rolesRevealed([row], { shield: true, ...(progress ? { progress: new Map([[mediaId, progress]]) } : {}) }, db)[0];
 }

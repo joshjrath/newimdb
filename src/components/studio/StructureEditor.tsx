@@ -62,14 +62,19 @@ function newRow(rows: Row[], kind: SegmentKind): Row {
   };
 }
 
-export function StructureEditor({ mediaId, type, segments, version, onChange, onDirty }: {
+export function StructureEditor({ mediaId, type, segments, version, onChange, onDirty, reveal = false }: {
   mediaId: number;
   type: MediaType;
   segments: SegmentView[];
   version: number;
-  /** New server state; `version` is set when the entry's version changed. */
-  onChange: (s: SegmentView[], version?: number) => void;
+  /**
+   * New server state; `version` is set when the entry's version changed. Episode titles/overviews
+   * beyond your progress come back withheld (`hidden` counts them) unless `reveal` is set.
+   */
+  onChange: (s: SegmentView[], version?: number, hidden?: number) => void;
   onDirty: (d: boolean) => void;
+  /** You explicitly revealed spoilers on this page: ask the server for unredacted data (`?spoilers=1`). */
+  reveal?: boolean;
 }) {
   const toast = useToast();
   const [rows, setRows] = useState<Row[]>(() => toRows(segments));
@@ -81,8 +86,9 @@ export function StructureEditor({ mediaId, type, segments, version, onChange, on
   useEffect(() => onDirty(dirty), [dirty, onDirty]);
   const progressById = useMemo(() => new Map(segments.map((s) => [s.id, computeProgress(s.episodes)])), [segments]);
 
-  const reset = (segs: SegmentView[], version?: number) => {
-    onChange(segs, version);
+  const q = reveal ? "?spoilers=1" : "";
+  const reset = (segs: SegmentView[], version?: number, hidden?: number) => {
+    onChange(segs, version, hidden);
     const fresh = toRows(segs);
     setRows(fresh);
     setBase(fresh);
@@ -101,7 +107,7 @@ export function StructureEditor({ mediaId, type, segments, version, onChange, on
     setSaving(true);
     setError(null);
     try {
-      const r = await api<{ segments: SegmentView[]; version: number }>(`/api/media/${mediaId}/structure`, {
+      const r = await api<{ segments: SegmentView[]; version: number; hiddenEpisodes?: number }>(`/api/media/${mediaId}/structure${q}`, {
         method: "PUT",
         body: {
           version,
@@ -118,7 +124,7 @@ export function StructureEditor({ mediaId, type, segments, version, onChange, on
           })),
         },
       });
-      reset(r.segments, r.version);
+      reset(r.segments, r.version, r.hiddenEpisodes);
       toast.push("ok", "Seasons saved.");
     } catch (e) {
       if (e instanceof ApiError && e.body.code === "needs_confirmation") {
@@ -140,10 +146,10 @@ export function StructureEditor({ mediaId, type, segments, version, onChange, on
     if (dirty) return toast.push("info", "Save the structure first, then fetch episode titles.");
     setFetching(r.id);
     try {
-      const res = await api<{ added: number; updated: number; segments: SegmentView[] }>(`/api/media/${mediaId}/segments/${r.id}/fetch`, {
+      const res = await api<{ added: number; updated: number; segments: SegmentView[]; hiddenEpisodes?: number }>(`/api/media/${mediaId}/segments/${r.id}/fetch${q}`, {
         body: { provider: r.provider || undefined, providerRef: r.providerRef || undefined },
       });
-      reset(res.segments);
+      reset(res.segments, undefined, res.hiddenEpisodes);
       toast.push("ok", `${r.label}: ${res.updated} titles updated, ${res.added} episodes added. Ratings untouched.`);
     } catch (e) {
       toast.push("error", (e as Error).message);

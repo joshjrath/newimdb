@@ -1,18 +1,20 @@
 import { getDb, type DB } from "../../db";
-import { getSettings } from "../../repo/eco/prefs";
+import { episodePositions as guardEpisodePositions, ownDetailsRevealed, positionRevealed, shieldOn as guardShieldOn } from "../../spoiler/guard";
 import { progressFor, type Progress } from "../../spoiler/shield";
 
 /**
- * Episode positions and the reveal rule for the anime area, built on the shared Spoiler Shield
- * (`progressFor`: the CONTIGUOUS frontier over the main seasons/cours, per title).
+ * The anime area's view of the ONE spoiler rule in src/lib/spoiler/guard.ts. Nothing here decides
+ * on its own: a RevealCtx caches, per title, the shared `Progress` and main-order positions, and
+ * every check goes through `positionRevealed` (the guard's decision) — so the anime pages, the
+ * Universe Explorer and every other surface agree.
  *
- * An episode's details (title, synopsis) are sent only when:
- *  - the shield is off, or
- *  - its position is within your contiguous progress, or
- *  - you have marked that very episode watched (you've seen it, even out of order).
- * A title marked "completed" does NOT reveal episodes you haven't watched (an airing series you
- * marked completed early keeps its later episodes hidden). Episodes outside the main seasons
- * (specials, OVAs, movies) have no position and are revealed only when watched or shield off.
+ * - An episode's own details (title, synopsis) are sent when its position is revealed, or when
+ *   you watched that very episode (out of order included). Skipped episodes don't count.
+ * - A title marked "completed" reveals released episodes only when your own episode ticks agree;
+ *   ticks with gaps (an airing series you marked completed early) keep later episodes hidden,
+ *   and future-dated episodes are always hidden.
+ * - Specials, OVAs and films have no main-order position: revealed only once watched.
+ * - A range (arc) is "reached" when its first episode is within your progress (not one ahead).
  * Withheld data is OMITTED server-side — never sent and masked in the browser.
  */
 export interface RevealCtx {
@@ -23,37 +25,36 @@ export interface RevealCtx {
 }
 
 export function shieldOn(db: DB = getDb()) {
-  return getSettings(db).spoilerShield !== false;
+  return guardShieldOn(db);
 }
 
-/** Positions for the given episodes of one title (or all main episodes when ids is omitted). */
+/** Main-order positions of a title's episodes (the guard's definition). */
 export function episodePositions(mediaId: number, db: DB = getDb()): Map<number, number> {
-  const rows = db
-    .prepare(
-      `SELECT e.id, ROW_NUMBER() OVER (ORDER BY s.position, s.id, e.number, e.id) AS pos
-         FROM episode e JOIN segment s ON s.id = e.segment_id
-        WHERE s.media_id = ? AND s.kind IN ('season','cour')`,
-    )
-    .all(mediaId) as { id: number; pos: number }[];
-  return new Map(rows.map((r) => [r.id, r.pos]));
+  return guardEpisodePositions(mediaId, db);
 }
 
 export function revealCtx(mediaId: number, db: DB = getDb()): RevealCtx {
   return { shield: shieldOn(db), progress: progressFor([mediaId], db).get(mediaId), pos: episodePositions(mediaId, db) };
 }
 
-export function episodeRevealed(ctx: RevealCtx, episodeId: number, watched: boolean): boolean {
-  if (!ctx.shield || watched) return true;
-  const p = ctx.pos.get(episodeId);
-  const f = ctx.progress?.frontier ?? null;
-  return p != null && f != null && p <= f;
+/** Position of a main-run episode revealed (guard rule)? Off-main or unknown episodes → false. */
+function mainPositionRevealed(ctx: RevealCtx, pos: number | null | undefined): boolean {
+  return positionRevealed(ctx.progress, pos == null ? null : { pos, continuity: "main" });
 }
 
-/** A range starting at `startPos` is "reached" when its first episode is at most one past your frontier. */
+/**
+ * May this episode's own details be sent? `watched` must mean state === 'watched' for that exact
+ * episode (skipped doesn't count).
+ */
+export function episodeRevealed(ctx: RevealCtx, episodeId: number, watched: boolean): boolean {
+  if (!ctx.shield) return true;
+  return ownDetailsRevealed(mainPositionRevealed(ctx, ctx.pos.get(episodeId)), watched);
+}
+
+/** A range starting at main-order `startPos` is "reached" when that first episode is within your progress. */
 export function rangeReached(ctx: RevealCtx, startPos: number | null): boolean {
   if (!ctx.shield) return true;
-  if (startPos == null) return false;
-  return startPos <= (ctx.progress?.frontier ?? 0) + 1;
+  return mainPositionRevealed(ctx, startPos);
 }
 
 /** Resolve a main-order position (1-based, as shown on the episode list) to an episode id of the title. */

@@ -28,7 +28,9 @@ export async function DepthTitlePanels({ mediaId }: { mediaId: number; type: Med
     mediaId,
   );
   const vis = characterVisibility(chars.map((c) => c.id), db, shield);
-  const shown = chars.filter((c) => vis.get(c.id)?.visible);
+  // Listed here only when revealed ON THIS TITLE (a character you know from elsewhere may still
+  // arrive later here; their role on this title would be the spoiler).
+  const shown = chars.filter((c) => !shield || vis.get(c.id)?.appearances.some((a) => a.mediaId === mediaId && a.revealed));
   const hiddenChars = chars.length - shown.length;
   const lore = loreForMedia(mediaId, db);
   const hall = all<{ category: string }>(db, `SELECT category FROM hall_of_fame WHERE subject = 'media' AND subject_id = ?`, mediaId);

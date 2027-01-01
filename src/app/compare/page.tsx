@@ -42,9 +42,9 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
             <thead>
               <tr>
                 <th scope="col"><span className="visually-hidden">Field</span></th>
-                {c.columns.map((col) => (
-                  <th key={`${col.card.subject}:${col.card.id}`} scope="col">
-                    <SubjectChip card={col.card}><CompareRemove current={current} k={`${col.card.subject}:${col.card.id}`} label={col.card.title} /></SubjectChip>
+                {c.columns.map((col, i) => (
+                  <th key={i} scope="col">
+                    <SubjectChip card={col.card}><CompareRemove current={current} k={col.slot != null && refs[col.slot] ? `${refs[col.slot].subject}:${refs[col.slot].id}` : ""} label={col.card.title} /></SubjectChip>
                   </th>
                 ))}
               </tr>

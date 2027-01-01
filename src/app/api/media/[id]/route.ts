@@ -1,13 +1,17 @@
 import { HttpError, idParams, ownerApi, readJson } from "@/lib/guard";
 import { mediaPatchSchema } from "@/lib/schemas";
+import { segmentsForResponse } from "@/lib/spoiler/titlePanels";
 import { deleteMedia, getMediaDetail, requireMedia, updateMedia } from "@/lib/repo/media";
 
 type Ctx = { params: Promise<{ id: string }> };
 
-export const GET = ownerApi<Ctx>(async (_req, { params }) => {
+export const GET = ownerApi<Ctx>(async (req, { params }) => {
   const { id } = await idParams(params);
   requireMedia(id);
-  return { media: getMediaDetail(id) };
+  const media = getMediaDetail(id)!;
+  // Episode titles/overviews beyond your progress are omitted unless `?spoilers=1`.
+  const red = segmentsForResponse(id, media.segments, req);
+  return { media: { ...media, segments: red.segments }, hiddenEpisodes: red.hidden };
 });
 
 export const PATCH = ownerApi<Ctx>(async (req, { params }) => {

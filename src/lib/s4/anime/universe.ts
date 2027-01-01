@@ -4,8 +4,10 @@ import { audit } from "../../repo/audit";
 import { mediaHref } from "../../domain/links";
 import type { MediaType } from "../../domain/types";
 import { getFranchise, type Franchise } from "../../repo/eco/franchises";
-import { all, mediaRef, now, one } from "../../repo/eco/util";
-import { progressFor, type Progress } from "../../spoiler/shield";
+import { all, mediaRef, now } from "../../repo/eco/util";
+import { roleRowsFor, rolesRevealed } from "../../spoiler/guard";
+import { loreVisible } from "../depth/reveal";
+import { visibleMask, type SpoilerLevel } from "../memory/visibility";
 import { shieldOn } from "./reveal";
 import { derivedFranchiseOrder, ordersFor } from "./orders";
 import { dateLabel, type DateLabel } from "./hq";
@@ -48,31 +50,11 @@ export interface UniverseView {
 const SPIN: UniverseRelation[] = ["spin_off", "side_story", "companion"];
 const ALT: UniverseRelation[] = ["remake", "reboot", "alternate", "alternate_timeline"];
 
-/** Revealed position check for a character/entity first seen at an episode (or sort position) of a title. */
-function revealedAt(db: DB, prog: Map<number, Progress>, shield: boolean, mediaId: number | null, episodeId: number | null, sort: number | null, unitId: number | null = null): boolean {
-  if (!shield) return true;
-  if (mediaId == null) return false;
-  const p = prog.get(mediaId);
-  if (!p) return false;
-  if (episodeId) {
-    const st = one<{ state: string }>(db, `SELECT state FROM episode_assessment WHERE episode_id = ?`, episodeId)?.state;
-    if (st === "watched") return true;
-    const pos = one<{ p: number }>(db, `SELECT p FROM (SELECT e.id, ROW_NUMBER() OVER (ORDER BY s.position, s.id, e.number, e.id) p FROM episode e JOIN segment s ON s.id = e.segment_id WHERE s.media_id = ? AND s.kind IN ('season','cour')) WHERE id = ?`, mediaId, episodeId)?.p;
-    return pos != null && p.frontier != null && pos <= p.frontier;
-  }
-  if (unitId) {
-    const u = one<{ sort_key: number; state: string | null }>(db, `SELECT u.sort_key, k.state FROM reading_unit u LEFT JOIN reading_mark k ON k.unit_id = u.id WHERE u.id = ?`, unitId);
-    if (!u) return false;
-    return u.state === "read" || (p.frontier != null && u.sort_key <= p.frontier);
-  }
-  return sort != null && p.frontier != null && sort <= p.frontier;
-}
 
 export function universeView(franchiseId: number, db: DB = getDb(), opts: { maxNodes?: number } = {}): UniverseView {
   const f = getFranchise(franchiseId, db);
   const shield = shieldOn(db);
   const memberIds = f.members.map((m) => m.mediaId);
-  const prog = progressFor(memberIds, db);
   const ph = memberIds.map(() => "?").join(",") || "NULL";
 
   // Relations touching members (members ↔ members and members → outside titles).
@@ -144,9 +126,12 @@ export function universeView(franchiseId: number, db: DB = getDb(), opts: { maxN
     : [];
   const chars = new Map<number, UniverseView["characters"][number]>();
   const hiddenChar = new Set<number>();
-  for (const r of chRows) {
-    // Protagonists are not assumed safe: every character needs a revealed first appearance (or a finished title).
-    const ok = revealedAt(db, prog, shield, r.media_id, r.first_episode_id, r.first_sort, r.first_unit_id) || (shield && prog.get(r.media_id)?.finished === true && r.first_episode_id == null && r.first_sort == null && r.first_unit_id == null && !isAiring(db, r.media_id));
+  // The single rule (guard.ts): protagonists are not assumed safe; every character needs a revealed
+  // first appearance (or a fully revealed title) on that title.
+  const roleRows = roleRowsFor(chRows.map((r) => ({ characterId: r.id, mediaId: r.media_id })), db);
+  const chOk = rolesRevealed(chRows.map((r) => roleRows.get(`${r.id}:${r.media_id}`) ?? { media_id: r.media_id, first_sort: r.first_sort, first_episode_id: r.first_episode_id, first_unit_id: r.first_unit_id }), { shield }, db);
+  for (const [i, r] of chRows.entries()) {
+    const ok = chOk[i];
     if (!ok) {
       if (!chars.has(r.id)) hiddenChar.add(r.id);
       continue;
@@ -160,12 +145,11 @@ export function universeView(franchiseId: number, db: DB = getDb(), opts: { maxN
   const lore = all<{ id: number; kind: string; name: string; description: string; reveal_media_id: number | null; reveal_episode_id: number | null; reveal_unit_id: number | null }>(db, `SELECT id, kind, name, description, reveal_media_id, reveal_episode_id, reveal_unit_id FROM lore_entity WHERE franchise_id = ? ORDER BY kind, name LIMIT 200`, franchiseId);
   let hiddenFactions = 0;
   const factions: UniverseView["factions"] = [];
-  for (const l of lore) {
-    // No reveal point recorded = you didn't mark it as a spoiler. With one, it waits until you get there.
-    const marked = l.reveal_media_id != null || l.reveal_episode_id != null || l.reveal_unit_id != null;
-    const mid = l.reveal_media_id ?? (l.reveal_episode_id ? one<{ m: number }>(db, `SELECT s.media_id m FROM episode e JOIN segment s ON s.id = e.segment_id WHERE e.id = ?`, l.reveal_episode_id)?.m ?? null : l.reveal_unit_id ? one<{ m: number }>(db, `SELECT media_id m FROM reading_unit WHERE id = ?`, l.reveal_unit_id)?.m ?? null : null);
-    if (mid != null && !prog.has(mid)) prog.set(mid, progressFor([mid], db).get(mid)!);
-    const ok = !marked || revealedAt(db, prog, shield, mid, l.reveal_episode_id, null, l.reveal_unit_id) || (!l.reveal_episode_id && !l.reveal_unit_id && mid != null && (prog.get(mid)?.finished ?? false) && !isAiring(db, mid));
+  // No reveal point recorded = you didn't mark it as a spoiler. With one, it waits until you get
+  // there (depth's loreVisible, i.e. the guard rule).
+  const loreOk = loreVisible(lore, db, shield);
+  for (const [i, l] of lore.entries()) {
+    const ok = loreOk[i];
     if (ok) factions.push({ id: l.id, kind: l.kind, name: l.name, description: l.description.slice(0, 300) });
     else hiddenFactions++;
   }
@@ -182,8 +166,9 @@ export function universeView(franchiseId: number, db: DB = getDb(), opts: { maxN
     : [];
   let hiddenMoments = 0;
   const moments: UniverseView["moments"] = [];
-  for (const m of momRows) {
-    const ok = m.spoiler === "none" || revealedAt(db, prog, shield, m.media_id, m.episode_id, null, m.unit_id) || (!m.episode_id && !m.unit_id && (prog.get(m.media_id)?.finished ?? false));
+  const momOk = visibleMask(momRows.map((m) => ({ mediaId: m.media_id, episodeId: m.episode_id, unitId: m.unit_id, spoiler: m.spoiler as SpoilerLevel })), db, { shield });
+  for (const [i, m] of momRows.entries()) {
+    const ok = momOk[i];
     if (!ok) {
       hiddenMoments++;
       continue;
@@ -213,10 +198,6 @@ export function universeView(franchiseId: number, db: DB = getDb(), opts: { maxN
   };
 }
 
-/** Still airing per the catalogue: a "completed" mark doesn't reveal what hasn't aired/been watched. */
-function isAiring(db: DB, mediaId: number) {
-  return Boolean(one(db, `SELECT 1 FROM media m JOIN anime_catalog c ON c.anilist_id = m.anilist_id WHERE m.id = ? AND c.status IN ('RELEASING','NOT_YET_RELEASED')`, mediaId));
-}
 
 /** Record a relationship (any of the universe types, including companion / alternate timeline / your own link). */
 export function relate(fromId: number, toId: number, relation: UniverseRelation, note = "", db: DB = getDb()) {

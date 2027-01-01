@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { HttpError, idParams, ownerApi, readJson } from "@/lib/guard";
 import { applyTextAssignments, getSegments, requireMedia } from "@/lib/repo/media";
+import { segmentsForResponse } from "@/lib/spoiler/titlePanels";
 import { exportEpisodeText, parseEpisodeText, resolveAssignments } from "@/lib/domain/episodeText";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -20,5 +21,6 @@ export const POST = ownerApi<Ctx>(async (req, { params }) => {
   const { resolved, errors } = resolveAssignments(getSegments(id), parseEpisodeText(text));
   if (errors.length) throw new HttpError(400, `${errors.length} line(s) need fixing. Nothing was applied.`, { lineErrors: errors });
   if (dryRun) return { count: resolved.length, dryRun: true };
-  return { count: resolved.length, segments: applyTextAssignments(id, resolved) };
+  const red = segmentsForResponse(id, applyTextAssignments(id, resolved), req);
+  return { count: resolved.length, segments: red.segments, hiddenEpisodes: red.hidden };
 });

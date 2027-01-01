@@ -60,6 +60,9 @@ describe("Moments", () => {
     updateMoment({ id: late.id, spoiler: "none" });
     expect(listMoments({ mediaId: s.id }).items.some((m) => m.id === late.id)).toBe(true);
     db.prepare(`INSERT INTO review (media_id, status, created_at, updated_at) VALUES (?, 'completed', ?, ?) ON CONFLICT(media_id) DO UPDATE SET status = 'completed'`).run(s.id, NOW, NOW);
+    // Completed, but your episode ticks stop at 1 of 4: not trusted, the unplaced moment stays hidden.
+    expect(listMoments({ mediaId: s.id }).total).toBe(2);
+    s.eps.slice(1).forEach((e) => mark(e));
     expect(listMoments({ mediaId: s.id }).total).toBe(3);
   });
   it("edits refuse a stale version; delete is exact and undoable", () => {

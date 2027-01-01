@@ -6,7 +6,7 @@ import { leaderboard } from "../../intel/arena";
 import { all, now, one } from "../../repo/eco/util";
 import { progressFor } from "../../spoiler/shield";
 import type { SubjectCard, SubjectKind, SubjectRef } from "../contracts";
-import { characterVisibility, resolveSubjects } from "./reveal";
+import { characterVisibility, resolveSubjectMap } from "./reveal";
 import { criteriaFor, getSubjectRating, scoresOf, weightedAverage, type LabSubject } from "./lab";
 
 /**
@@ -17,6 +17,8 @@ import { criteriaFor, getSubjectRating, scoresOf, weightedAverage, type LabSubje
  */
 export interface CompareColumn {
   card: SubjectCard;
+  /** Index of the requested subject this column shows (a withheld card carries no id of its own). */
+  slot?: number;
   opinion: {
     overall: number | null;
     criteria: Record<string, number>;
@@ -67,7 +69,9 @@ function arenaFor(db: DB, subject: string): Map<number, { rank: number; of: numb
 
 export function compare(refs: SubjectRef[], db: DB = getDb()): Comparison {
   if (refs.length < 2) throw new RepoError("invalid", "Pick at least two things to compare.");
-  const cards = resolveSubjects(refs, db);
+  const cardMap = resolveSubjectMap(refs, db);
+  const present = refs.map((r, slot) => ({ slot, card: cardMap.get(`${r.subject}:${r.id}`) })).filter((x): x is { slot: number; card: SubjectCard } => !!x.card);
+  const cards = present.map((x) => x.card);
   const arenas = new Map<string, ReturnType<typeof arenaFor>>();
   const arena = (s: string) => (arenas.has(s) ? arenas.get(s)! : (arenas.set(s, arenaFor(db, s)), arenas.get(s)!));
   const mediaIds = cards.filter((c) => c.subject === "media").map((c) => c.id);
@@ -150,7 +154,7 @@ export function compare(refs: SubjectRef[], db: DB = getDb()): Comparison {
       records: null,
       metadata: card.subtitle ? [{ label: "From", value: card.subtitle }] : [],
     };
-  });
+  }).map((col, i) => ({ ...col, slot: present[i].slot }));
   const used = new Set(columns.flatMap((c) => Object.keys(c.opinion.criteria)));
   return { columns, criteria: [...critKeys].filter(([k]) => used.has(k)).map(([key, label]) => ({ key, label })), missing: refs.length - cards.length };
 }

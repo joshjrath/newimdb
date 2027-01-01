@@ -1,5 +1,6 @@
 import { getDb, type DB } from "../db";
 import { progressFor } from "./shield";
+import { episodeDetailsRevealed } from "./guard";
 import { isSpoilerFor, listCharacters, type Character, type CharacterRole } from "../repo/eco/ratings";
 import { milestonesFor, type Milestone } from "../repo/eco/milestones";
 import { getSettings } from "../repo/eco/prefs";
@@ -51,29 +52,47 @@ export function titleMilestones(mediaId: number, db: DB = getDb(), opts: { revea
  * keep theirs only once watched. The grid shows "Episode N" instead, and `spoiler.revealEpisodes`
  * returns them on request (nothing is written). Nothing in the database changes.
  */
-export function redactSegmentsCounted(mediaId: number, segments: SegmentView[], db: DB = getDb()): { segments: SegmentView[]; hidden: number } {
-  const s = getSettings(db);
-  if (!s.spoilerShield) return { segments, hidden: 0 };
-  const p = progressFor([mediaId], db).get(mediaId);
-  if (p?.revealAll) return { segments, hidden: 0 };
-  const limit = p?.limit ?? p?.frontier ?? 0;
-  let idx = 0;
-  const main = [...segments].filter((g) => g.kind === "season" || g.kind === "cour").sort((a, b) => a.position - b.position || a.id - b.id);
-  const posOf = new Map<number, number>();
-  for (const g of main) for (const e of [...g.episodes].sort((a, b) => a.number - b.number || a.id - b.id)) posOf.set(e.id, ++idx);
+export function redactSegmentsCounted(mediaId: number, segments: SegmentView[], db: DB = getDb(), opts: { shield?: boolean } = {}): { segments: SegmentView[]; hidden: number } {
+  const shield = opts.shield ?? getSettings(db).spoilerShield;
+  if (!shield) return { segments, hidden: 0 };
+  // The single rule (guard.ts): position within the frontier, or that exact episode watched.
+  const flat = segments.flatMap((g) => g.episodes);
+  const ok = episodeDetailsRevealed(mediaId, flat.map((e) => ({ id: e.id, state: e.state })), { shield: true }, db);
+  const shown = new Map(flat.map((e, i) => [e.id, ok[i]]));
   let hidden = 0;
   const out = segments.map((g) => ({
     ...g,
     episodes: g.episodes.map((e) => {
-      const pos = posOf.get(e.id);
-      const seen = e.state !== "unwatched";
-      const hide = pos != null ? pos > limit && !seen : !seen;
-      if (!hide) return e;
+      if (shown.get(e.id)) return e;
       if (e.title || e.overview) hidden++;
       return { ...e, overview: null, title: null };
     }),
   }));
   return { segments: out, hidden };
+}
+
+/** One episode for the browser (single-episode PATCH): same rule, title and overview omitted when withheld. */
+export function redactEpisode<E extends { id: number; state: string; title: string | null; overview?: string | null }>(mediaId: number, e: E, db: DB = getDb(), opts: { shield?: boolean } = {}): { episode: E; withheld: boolean } {
+  const ok = episodeDetailsRevealed(mediaId, [{ id: e.id, state: e.state }], opts, db)[0];
+  if (ok) return { episode: e, withheld: false };
+  return { episode: { ...e, title: null, overview: null }, withheld: Boolean(e.title || e.overview) };
+}
+
+/**
+ * The explicit reveal parameter, `?spoilers=1` (the same one /characters and /lore use): the owner
+ * asked to see withheld data. Nothing else (a header, a body flag) reveals.
+ */
+export function revealRequested(req: Request): boolean {
+  try {
+    return new URL(req.url).searchParams.get("spoilers") === "1";
+  } catch {
+    return false;
+  }
+}
+
+/** Segments for an API response: redacted (with a count) unless the request explicitly asked to reveal. */
+export function segmentsForResponse(mediaId: number, segments: SegmentView[], req: Request, db: DB = getDb()): { segments: SegmentView[]; hidden: number } {
+  return revealRequested(req) ? { segments, hidden: 0 } : redactSegmentsCounted(mediaId, segments, db);
 }
 
 export function redactSegments(mediaId: number, segments: SegmentView[], db: DB = getDb()): SegmentView[] {

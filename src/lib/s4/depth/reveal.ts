@@ -2,17 +2,16 @@ import { getDb, type DB } from "../../db";
 import { mediaHref } from "../../domain/links";
 import type { MediaType } from "../../domain/types";
 import { getSettings } from "../../repo/eco/prefs";
-import { revealMany } from "../../spoiler/guard";
-import { progressFor, shouldHide, type Progress } from "../../spoiler/shield";
-import type { PositionRef, SubjectCard, SubjectKind, SubjectRef } from "../contracts";
+import { positionsRevealed, rolesRevealed, type RoleRow } from "../../spoiler/guard";
+import { progressFor, type Progress } from "../../spoiler/shield";
+import type { SubjectCard, SubjectKind, SubjectRef } from "../contracts";
 
 /**
  * Depth area spoiler rules, applied on the SERVER before anything is sent to a browser.
  *
- * - A position is revealed when the title is finished, or when its structured reference
- *   (episode / unit) is within your contiguous progress (src/lib/spoiler/guard.ts), or — for older
- *   records that only have a numeric first appearance — when that number is within progress.
- * - Unknown position on a title you haven't finished: hidden. Protagonists get NO exemption.
+ * - Every decision is the guard's single rule (src/lib/spoiler/guard.ts positionsRevealed /
+ *   rolesRevealed): structured reference first, legacy number second, and no position → shown only
+ *   when the title is fully revealed (a completed airing show is not). Protagonists get NO exemption.
  * - Withheld data is omitted (name, image, description, first appearance), never masked in CSS.
  */
 export function shieldOn(db: DB): boolean {
@@ -27,25 +26,18 @@ export interface RevealInput {
   mediaId: number;
   episodeId?: number | null;
   unitId?: number | null;
+  segmentId?: number | null;
   /** Legacy numeric position (character_role.first_sort, arc.first_ep). */
   sort?: number | null;
   continuity?: string | null;
+  /** Certainty of a structured first appearance. */
+  certainty?: "exact" | "approximate" | "unknown" | null;
 }
 
-/** Batch reveal check. `shield=false` (setting off, or you asked to see spoilers) reveals all. */
+/** Batch reveal check — the guard's single rule (positionsRevealed). `shield=false` (setting off, or you asked to see spoilers) reveals all. */
 export function revealPositions(inputs: RevealInput[], db: DB = getDb(), shield = shieldOn(db)): boolean[] {
   if (!shield) return inputs.map(() => true);
-  const prog = progressFor(inputs.map((i) => i.mediaId), db);
-  const refs: (PositionRef | null)[] = inputs.map((i) => (i.episodeId || i.unitId ? { mediaId: i.mediaId, episodeId: i.episodeId ?? null, unitId: i.unitId ?? null, continuity: i.continuity ?? null } : null));
-  const guarded = revealMany(refs, {}, db);
-  return inputs.map((i, k) => {
-    const p = prog.get(i.mediaId);
-    if (p?.finished) return true;
-    if (refs[k]) return guarded[k];
-    if (i.continuity && i.continuity !== "main") return false;
-    if (i.sort != null) return !shouldHide(p, i.sort, { shield: true, harmless: false }).hidden;
-    return false;
-  });
+  return positionsRevealed(inputs.map((i) => ({ mediaId: i.mediaId, episodeId: i.episodeId ?? null, unitId: i.unitId ?? null, segmentId: i.segmentId ?? null, sort: i.sort ?? null, continuity: i.continuity ?? null, certainty: i.certainty ?? null })), { shield: true }, db);
 }
 
 // ---- characters ----------------------------------------------------------------------------
@@ -67,9 +59,9 @@ export function characterVisibility(ids: number[] | null, db: DB = getDb(), shie
   const args = ids ? [JSON.stringify(ids)] : [];
   const chars = db.prepare(`SELECT c.id, c.rating, c.favorite, c.note FROM character c ${where}`).all(...args) as { id: number; rating: number | null; favorite: number; note: string }[];
   const roles = db
-    .prepare(`SELECT cr.character_id, cr.media_id, cr.first_sort, cr.first_episode_id, cr.first_unit_id, cr.continuity FROM character_role cr ${ids ? "WHERE cr.character_id IN (SELECT value FROM json_each(?))" : ""}`)
-    .all(...args) as { character_id: number; media_id: number; first_sort: number | null; first_episode_id: number | null; first_unit_id: number | null; continuity: string | null }[];
-  const rev = revealPositions(roles.map((r) => ({ mediaId: r.media_id, episodeId: r.first_episode_id, unitId: r.first_unit_id, sort: r.first_sort, continuity: r.continuity })), db, shield);
+    .prepare(`SELECT cr.character_id, cr.media_id, cr.first_sort, cr.first_segment_id, cr.first_episode_id, cr.first_unit_id, cr.first_certainty, cr.continuity FROM character_role cr ${ids ? "WHERE cr.character_id IN (SELECT value FROM json_each(?))" : ""}`)
+    .all(...args) as (RoleRow & { character_id: number })[];
+  const rev = shield ? rolesRevealed(roles, { shield: true }, db) : roles.map(() => true);
   const byChar = new Map<number, AppearanceReveal[]>();
   roles.forEach((r, i) => byChar.set(r.character_id, [...(byChar.get(r.character_id) ?? []), { mediaId: r.media_id, revealed: rev[i] }]));
   const out = new Map<number, CharacterReveal>();
@@ -93,6 +85,32 @@ const mediaCard = (r: R) => ({ href: mediaHref({ id: Number(r.mid), type: r.type
  * deleted subjects are dropped. Order is preserved.
  */
 export function resolveSubjects(refs: SubjectRef[], db: DB = getDb(), opts: { reveal?: boolean } = {}): SubjectCard[] {
+  const cards = resolveSubjectMap(refs, db, opts);
+  return refs.map((r) => cards.get(`${r.subject}:${r.id}`)).filter((c): c is SubjectCard => !!c);
+}
+
+/**
+ * A withheld card as it may leave the server: an opaque placeholder. No id, name, image, link,
+ * rating or role — only the kind ("Hidden character") and, for things placed in a title (episode,
+ * arc, moment…), that title's name, which isn't a spoiler.
+ */
+export function publicCard(c: SubjectCard): SubjectCard {
+  if (!c.withheld) return c;
+  const keepSub = c.subject !== "character" && c.subject !== "lore";
+  return { subject: c.subject, id: 0, title: c.title, subtitle: keepSub ? (c.subtitle ?? null) : null, imageUrl: null, href: null, mediaType: keepSub ? (c.mediaType ?? null) : null, withheld: true };
+}
+
+/**
+ * Cards keyed by the REQUESTED `subject:id` (so callers can pair them with their own rows on the
+ * server); the values are already public (withheld ones are opaque placeholders with id 0).
+ */
+export function resolveSubjectMap(refs: SubjectRef[], db: DB = getDb(), opts: { reveal?: boolean } = {}): Map<string, SubjectCard> {
+  const out = new Map<string, SubjectCard>();
+  for (const [k, c] of resolveInternal(refs, db, opts)) out.set(k, publicCard(c));
+  return out;
+}
+
+function resolveInternal(refs: SubjectRef[], db: DB, opts: { reveal?: boolean }): Map<string, SubjectCard> {
   const shield = opts.reveal ? false : shieldOn(db);
   const by = new Map<SubjectKind, number[]>();
   for (const r of refs) by.set(r.subject, [...(by.get(r.subject) ?? []), r.id]);
@@ -175,7 +193,7 @@ export function resolveSubjects(refs: SubjectRef[], db: DB = getDb(), opts: { re
         const rows = q(`SELECT g.id, g.title, g.kind, g.spoiler, g.state, m.id AS mid, m.type, m.title AS mtitle, m.poster_url FROM game_item g JOIN media m ON m.id = g.media_id WHERE g.id ${IN}`, ids);
         const prog = progressFor(rows.map((r) => Number(r.mid)), db);
         for (const r of rows) {
-          const ok = !shield || !Number(r.spoiler) || r.state === "done" || prog.get(Number(r.mid))?.finished;
+          const ok = !shield || !Number(r.spoiler) || r.state === "done" || prog.get(Number(r.mid))?.revealAll;
           put({ subject, id: Number(r.id), title: ok ? String(r.title) : `Hidden ${r.kind}`, subtitle: String(r.mtitle), imageUrl: (r.poster_url as string) ?? null, withheld: !ok, ...mediaCard(r) });
         }
         break;
@@ -188,7 +206,7 @@ export function resolveSubjects(refs: SubjectRef[], db: DB = getDb(), opts: { re
         break;
     }
   }
-  return refs.map((r) => cards.get(`${r.subject}:${r.id}`)).filter((c): c is SubjectCard => !!c);
+  return cards;
 }
 
 /** Lore entity visible? No reveal point → visible (you wrote it, or it carries no plot). */

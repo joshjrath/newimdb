@@ -4,7 +4,7 @@ import { audit } from "../../repo/audit";
 import { deleteUndoable } from "../../repo/eco/exactDelete";
 import { all, day, newUid, now, one } from "../../repo/eco/util";
 import type { SubjectCard, SubjectKind } from "../contracts";
-import { characterVisibility, resolveSubjects } from "./reveal";
+import { characterVisibility, resolveSubjectMap, resolveSubjects } from "./reveal";
 
 /**
  * Hall of Fame: your hand-picked all-time favourites. Suggestions (from your ratings and
@@ -24,13 +24,13 @@ export interface HallEntry {
 }
 export function listHall(db: DB = getDb(), opts: { reveal?: boolean } = {}): { categories: { name: string; entries: HallEntry[] }[] } {
   const rows = all<Record<string, unknown>>(db, `SELECT * FROM hall_of_fame ORDER BY category COLLATE NOCASE, position, id`);
-  const cards = resolveSubjects(rows.map((r) => ({ subject: r.subject as SubjectKind, id: Number(r.subject_id) })), db, opts);
-  const byKey = new Map(cards.map((c) => [`${c.subject}:${c.id}`, c]));
+  const byKey = resolveSubjectMap(rows.map((r) => ({ subject: r.subject as SubjectKind, id: Number(r.subject_id) })), db, opts);
   const cats = new Map<string, HallEntry[]>();
   for (const r of rows) {
     const card = byKey.get(`${r.subject}:${r.subject_id}`);
     if (!card) continue; // the subject was deleted: the pick stays stored (and backed up) but can't be shown
-    const e = { id: Number(r.id), category: String(r.category), position: Number(r.position), note: String(r.note ?? ""), inductedOn: (r.inducted_on as string) ?? null, card };
+    // A withheld pick keeps only its place: your note could name what's hidden.
+    const e = { id: Number(r.id), category: String(r.category), position: Number(r.position), note: card.withheld ? "" : String(r.note ?? ""), inductedOn: (r.inducted_on as string) ?? null, card };
     cats.set(e.category, [...(cats.get(e.category) ?? []), e]);
   }
   return { categories: [...cats].map(([name, entries]) => ({ name, entries })) };

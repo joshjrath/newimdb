@@ -61,7 +61,7 @@ function mainEpisodes(db: DB, mediaId: number): EpRow[] {
     db,
     `SELECT e.id, ROW_NUMBER() OVER (ORDER BY s.position, s.id, e.number, e.id) AS pos, COALESCE(a.state, 'unwatched') AS state
        FROM episode e JOIN segment s ON s.id = e.segment_id LEFT JOIN episode_assessment a ON a.episode_id = e.id
-      WHERE s.media_id = ? AND s.kind IN ('season','cour')`,
+      WHERE s.media_id = ? AND s.kind IN ('season','cour') ORDER BY pos`,
     mediaId,
   );
 }
@@ -83,13 +83,14 @@ export function listParts(mediaId: number, db: DB = getDb(), ctx: RevealCtx = re
   const posOf = new Map(eps.map((e) => [e.id, e.pos]));
   const byPos = eps; // index pos-1
   const count = (from: number | null, to: number | null) => {
-    if (from == null || to == null) return { n: 0, w: 0 };
-    let n = 0, w = 0;
+    if (from == null || to == null) return { n: 0, w: 0, seen: 0 };
+    let n = 0, w = 0, seen = 0;
     for (let p = Math.min(from, to); p <= Math.max(from, to) && p <= byPos.length; p++) {
       n++;
       if (byPos[p - 1]?.state !== "unwatched") w++;
+      if (byPos[p - 1]?.state === "watched") seen++;
     }
-    return { n, w };
+    return { n, w, seen };
   };
   const rows = all<Record<string, unknown>>(
     db,
@@ -108,16 +109,19 @@ export function listParts(mediaId: number, db: DB = getDb(), ctx: RevealCtx = re
         to: x.to_episode_id ? (posOf.get(x.to_episode_id) ?? null) : null,
         label: x.from_episode_id ? `${epLabel(db, x.from_episode_id)} – ${epLabel(db, x.to_episode_id)}` : `${unitLabel(db, x.from_unit_id)} – ${unitLabel(db, x.to_unit_id)}`,
       }));
-    let n = 0, w = 0;
+    let n = 0, w = 0, seen = 0;
     for (const x of rs) {
       const c = count(x.from, x.to);
       n += c.n;
       w += c.w;
+      seen += c.seen;
     }
     const start = rs.map((x) => x.from).filter((x): x is number => x != null).sort((a, b) => a - b)[0] ?? null;
     const source = r.source as Provenance;
     // Your own parts are yours to see; provider/imported names are spoilers until you reach them.
-    const reached = source === "user" || rangeReached(ctx, start) || (n > 0 && w > 0);
+    // Reached: its first episode is within your progress (guard rule), or you watched (not merely
+    // skipped) an episode inside it.
+    const reached = source === "user" || rangeReached(ctx, start) || (n > 0 && seen > 0);
     views.set(Number(r.id), {
       id: Number(r.id), uid: String(r.uid), kind: r.kind as PartKind, name: reached ? String(r.name) : null, withheld: !reached,
       parentId: (r.parent_id as number) ?? null, position: Number(r.position), canon: r.canon as Canon, continuity: String(r.continuity),

@@ -7,7 +7,7 @@ import { audit } from "../../repo/audit";
 import { deleteUndoable } from "../../repo/eco/exactDelete";
 import { all, day, newUid, now, one } from "../../repo/eco/util";
 import type { SubjectCard, SubjectKind } from "../contracts";
-import { characterVisibility, resolveSubjects } from "./reveal";
+import { characterVisibility, resolveSubjectMap, resolveSubjects } from "./reveal";
 
 /**
  * Specular Awards: your own annual (or custom-period) ceremonies.
@@ -418,26 +418,32 @@ export function ceremonyView(id: number, db: DB = getDb()) {
   const cats = all<Record<string, unknown>>(db, `SELECT k.*, ? AS cuid FROM award_category k WHERE k.ceremony_id = ? ORDER BY k.position, k.id`, c.uid, id);
   const categories: CategoryView[] = cats.map((k) => {
     const noms = all<Record<string, unknown>>(db, `SELECT * FROM award_nominee WHERE category_id = ? ORDER BY CASE status WHEN 'winner' THEN 0 WHEN 'shortlist' THEN 1 WHEN 'honorable' THEN 2 ELSE 3 END, position, id`, k.id);
-    const cards = resolveSubjects(noms.map((n) => ({ subject: n.subject as SubjectKind, id: Number(n.subject_id) })), db);
-    const cardOf = new Map(cards.map((x) => [`${x.subject}:${x.id}`, x]));
+    const cardOf = resolveSubjectMap(noms.map((n) => ({ subject: n.subject as SubjectKind, id: Number(n.subject_id) })), db);
     const votes = votesOf(db, k);
     const ids = noms.map((n) => Number(n.subject_id));
     const f = votes.length ? fit(ids, votes) : null;
+    // Server-side pairing uses the real subject ids; what is sent for a withheld nominee is an
+    // opaque card (id 0) with no note, rating or vote count.
+    const sidOf = new Map<NomineeView, number>();
     const nominees: NomineeView[] = noms.flatMap((n) => {
       const card = cardOf.get(`${n.subject}:${n.subject_id}`);
       if (!card) return [];
       const sid = Number(n.subject_id);
-      return [{ id: Number(n.id), status: n.status as NomineeStatus, note: String(n.note ?? ""), card, voteRating: f && (f.games.get(sid) ?? 0) > 0 ? toRating(f.theta.get(sid)!) : null, votes: f?.games.get(sid) ?? 0 }];
+      const hidden = Boolean(card.withheld);
+      const v: NomineeView = { id: Number(n.id), status: n.status as NomineeStatus, note: hidden ? "" : String(n.note ?? ""), card, voteRating: !hidden && f && (f.games.get(sid) ?? 0) > 0 ? toRating(f.theta.get(sid)!) : null, votes: hidden ? 0 : (f?.games.get(sid) ?? 0) };
+      sidOf.set(v, sid);
+      return [v];
     });
-    const contenders = nominees.filter((n) => n.status !== "honorable").map((n) => n.card.id);
+    const contenders = nominees.filter((n) => n.status !== "honorable").map((n) => sidOf.get(n)!);
     const p = c.status === "draft" ? nextPair(contenders, votes) : null;
-    const cardById = new Map(nominees.map((n) => [n.card.id, n.card]));
-    const seeded = [...nominees].filter((n) => n.status !== "honorable").sort((a, b) => (b.voteRating ?? 0) - (a.voteRating ?? 0)).map((n) => n.card.id);
+    const cardById = new Map(nominees.map((n) => [sidOf.get(n)!, n.card]));
+    const publicId = (sid: number | null) => (sid == null ? null : cardById.get(sid)?.withheld ? 0 : sid);
+    const seeded = [...nominees].filter((n) => n.status !== "honorable").sort((a, b) => (b.voteRating ?? 0) - (a.voteRating ?? 0)).map((n) => sidOf.get(n)!);
     return {
       id: Number(k.id), name: String(k.name), subject: k.subject as AwardSubject, kinds: parseKinds(k.kinds), note: String(k.note ?? ""), nominees,
       winner: nominees.find((n) => n.status === "winner") ?? null,
       pair: p ? [cardById.get(p[0])!, cardById.get(p[1])!] : null,
-      bracket: bracketFor(seeded, votes).map((rd) => rd.map((m) => ({ round: m.round, a: m.a != null ? cardById.get(m.a) ?? null : null, b: m.b != null ? cardById.get(m.b) ?? null : null, winner: m.winner }))),
+      bracket: bracketFor(seeded, votes).map((rd) => rd.map((m) => ({ round: m.round, a: m.a != null ? cardById.get(m.a) ?? null : null, b: m.b != null ? cardById.get(m.b) ?? null : null, winner: publicId(m.winner) }))),
       voteCount: votes.length,
     };
   });

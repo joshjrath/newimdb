@@ -4,9 +4,9 @@ import { MEDIA_TYPES, TYPE_LABEL, type MediaType } from "../../domain/types";
 import { RepoError } from "../../errors";
 import { RANKABLE_SQL } from "../../repo/rankings";
 import { getSettings } from "../../repo/eco/prefs";
-import { progressFor, shouldHide } from "../../spoiler/shield";
+import { progressFor } from "../../spoiler/shield";
 import { resolveSubjects } from "../../s4/depth/reveal";
-import { roleRowsFor, rolesRevealed } from "../../spoiler/guard";
+import { positionsRevealed, roleRowsFor, rolesRevealed } from "../../spoiler/guard";
 
 /**
  * What can go into the Arena, per subject and scope. Only things you have experienced are
@@ -91,13 +91,10 @@ export function candidates(db: DB, subject: ArenaSubject, scope: string): Entity
       }));
     case "arc": {
       const list = rows(db, `SELECT a.id, a.name, a.last_ep, COALESCE(a.scope, 'episode') AS scope, m.id AS mid, m.type, m.title, m.poster_url FROM arc a JOIN media m ON m.id = a.media_id WHERE 1=1${ms.sql} ORDER BY m.title COLLATE NOCASE, a.first_ep`, ms.args);
-      const prog = progressFor(list.map((r) => Number(r.mid)), db);
-      return list.filter((r) => {
-        const p = prog.get(Number(r.mid));
-        if (p?.revealAll) return true;
-        // Only an episode arc lines up with the episode frontier; others wait for the title to be finished.
-        return r.scope === "episode" && !shouldHide(p, Number(r.last_ep), { shield: true }).hidden;
-      }).map((r) => ({
+      // The guard's rule: an episode arc is placed at its LAST episode (ranked only once you've seen
+      // all of it); other arcs have no episode position and wait until the title is fully revealed.
+      const ok = positionsRevealed(list.map((r) => ({ mediaId: Number(r.mid), sort: r.scope === "episode" ? Number(r.last_ep) : null })), { shield: true }, db);
+      return list.filter((_, i) => ok[i]).map((r) => ({
         id: Number(r.id), label: String(r.name), sub: String(r.title), imageUrl: (r.poster_url as string) ?? null,
         href: mediaHref({ id: Number(r.mid), type: r.type as MediaType, title: String(r.title) }), mediaId: Number(r.mid),
       }));
@@ -110,7 +107,10 @@ export function candidates(db: DB, subject: ArenaSubject, scope: string): Entity
       const ok = rolesRevealed(list.map((r) => roles.get(`${r.id}:${r.mid}`) ?? { media_id: Number(r.mid), first_sort: (r.first_sort as number | null) ?? null }), { shield }, db);
       const prog = progressFor(list.map((r) => Number(r.mid)), db);
       const out = new Map<number, Entity>();
-      list.forEach((r, i) => {
+      // Revealed rows first, so a card's subtitle never names a title where they're still hidden.
+      const order = list.map((_, i) => i).sort((a, b) => Number(ok[b]) - Number(ok[a]));
+      order.forEach((i) => {
+        const r = list[i];
         const id = Number(r.id);
         if (out.has(id)) return;
         // You rated or favourited them yourself: you've met them.
@@ -118,7 +118,7 @@ export function candidates(db: DB, subject: ArenaSubject, scope: string): Entity
         const p = prog.get(Number(r.mid));
         const started = Boolean(p?.started || p?.finished);
         const visible = known || (started && ok[i]);
-        if (visible) out.set(id, { id, label: String(r.name), sub: String(r.title), imageUrl: (r.image_url as string) ?? null, href: `/characters/${id}`, mediaId: Number(r.mid) });
+        if (visible) out.set(id, { id, label: String(r.name), sub: ok[i] ? String(r.title) : null, imageUrl: (r.image_url as string) ?? null, href: `/characters/${id}`, mediaId: Number(r.mid) });
       });
       return [...out.values()];
     }

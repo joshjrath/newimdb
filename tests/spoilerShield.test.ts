@@ -71,6 +71,9 @@ describe("Spoiler Shield: contiguous progress", () => {
     expect(isSpoilerFor(villain, s.id, p)).toBe(true);
     expect(isSpoilerFor(hero, s.id, p)).toBe(true); // no role is assumed safe
     db.prepare(`INSERT INTO review (media_id, status, created_at, updated_at) VALUES (?, 'completed', ?, ?) ON CONFLICT(media_id) DO UPDATE SET status = 'completed'`).run(s.id, NOW, NOW);
+    // Completed with gaps in your own episode ticks: not trusted (conservative).
+    expect(isSpoilerFor(villain, s.id, progressFor([s.id]).get(s.id))).toBe(true);
+    s.eps.slice(1).forEach((e) => mark(e));
     expect(isSpoilerFor(villain, s.id, progressFor([s.id]).get(s.id))).toBe(false);
     expect(isSpoilerFor(villain, s.id, p, false)).toBe(false);
   });

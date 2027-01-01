@@ -165,7 +165,7 @@ function FirstAppearances({ c, onDone }: { c: CharacterProfile; onDone: () => vo
     setLabel(a.first?.label ?? "");
     setCertainty((a.first?.certainty as typeof certainty) ?? "exact");
     setContinuity(a.first?.continuity ?? "main");
-    setRole(a.role);
+    setRole(a.role ?? "supporting");
     setSeg(a.first?.segmentId ?? "");
     setOpts(await eco("character.firstOptions", { mediaId }));
   };
@@ -188,7 +188,7 @@ function FirstAppearances({ c, onDone }: { c: CharacterProfile; onDone: () => vo
           <li key={a.mediaId}>
             <div className="dp-row">
               <Link href={a.href}><strong>{a.title}</strong></Link>
-              <span className="pill">{a.role}</span>
+              {a.role && <span className="pill">{a.role}</span>}
               <span className="muted dp-small">
                 {a.first ? (
                   <>First: {[a.first.episodeCode, a.first.unitLabel, a.first.segmentLabel && !a.first.episodeCode ? a.first.segmentLabel : null, a.first.label].filter(Boolean).join(" · ") || "—"} ({a.first.certainty}{a.first.continuity !== "main" ? `, ${a.first.continuity}` : ""})</>
