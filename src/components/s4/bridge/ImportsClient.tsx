@@ -27,13 +27,16 @@ type Filter = "all" | "create" | "link" | "skip" | "conflicts" | "review";
 
 const FIELD_LABEL: Record<Field, string> = { rating: "Rating", status: "Status", watchedOn: "Date", review: "Review" };
 const show = (f: Field, v: unknown) => (v == null || v === "" ? "—" : f === "rating" ? `${v}★` : f === "review" ? `“${String(v).slice(0, 60)}${String(v).length > 60 ? "…" : ""}”` : String(v));
-const STATUS_TEXT: Record<Status, string> = { live: "Live", mock: "Mock", fixture: "Fixture", cached: "Cached", unconfigured: "Not configured", unavailable: "Unavailable", file: "File import" };
+/** Provenance labels (Sprint 05 §1.5): live, file, mock and fixture are always told apart. */
+const STATUS_TEXT: Record<Status, string> = { live: "Live (fetched from the service)", mock: "Mock (synthetic data)", fixture: "Fixture (test data)", cached: "Cached", unconfigured: "Not configured", unavailable: "Unavailable", file: "File (your own export)" };
+const SOURCE_TEXT: Partial<Record<Status, string>> = { live: "Live available", file: "File import" };
 
 export function ImportsClient({ sources, initialBatches }: { sources: Source[]; initialBatches: Batch[] }) {
   const { push } = useToast();
   const [batches, setBatches] = useState(initialBatches);
   const [source, setSource] = useState(sources[0]?.source ?? "letterboxd");
   const [busy, setBusy] = useState(false);
+  const [prov, setProv] = useState<"file" | "fixture" | "mock">("file");
   const [active, setActive] = useState<number | null>(null);
   const [page, setPage] = useState<{ total: number; page: number; pageSize: number; items: Row[]; batch: { status: string; summary: { counts: Record<string, number>; sourceStatus: string; warnings: string[] } } } | null>(null);
   const [filter, setFilter] = useState<Filter>("all");
@@ -55,7 +58,7 @@ export function ImportsClient({ sources, initialBatches }: { sources: Source[]; 
     setBusy(true);
     try {
       const text = await file.text();
-      const r = await eco<{ batchId: number; counts: Record<string, number> }>("import.preview", { source, text, fileName: file.name });
+      const r = await eco<{ batchId: number; counts: Record<string, number> }>("import.preview", { source, text, fileName: file.name, provenance: prov });
       setDecisions({});
       setFilter("all");
       setPageNo(1);
@@ -138,7 +141,7 @@ export function ImportsClient({ sources, initialBatches }: { sources: Source[]; 
             <button key={s.source} type="button" role="radio" aria-checked={s.source === source} className={`bx-source${s.source === source ? " on" : ""}`} onClick={() => setSource(s.source)}>
               <strong>{s.label}</strong>
               <span className="hint">{s.kinds}</span>
-              <span className={`bx-status s-${s.status}`}>{STATUS_TEXT[s.status]}</span>
+              <span className={`bx-status s-${s.status}`}>{SOURCE_TEXT[s.status] ?? STATUS_TEXT[s.status]}</span>
             </button>
           ))}
         </div>
@@ -150,6 +153,13 @@ export function ImportsClient({ sources, initialBatches }: { sources: Source[]; 
               <label className="btn primary bx-file">
                 {busy ? "Reading…" : `Upload ${src.file}`}
                 <input type="file" accept=".csv,.json,.xml,.txt" disabled={busy} onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])} />
+              </label>
+              <label className="field bx-prov-pick"><span>This file is</span>
+                <select className="select" value={prov} onChange={(e) => setProv(e.target.value as typeof prov)}>
+                  <option value="file">My own export</option>
+                  <option value="fixture">A test fixture</option>
+                  <option value="mock">Mock / sample data</option>
+                </select>
               </label>
               {src.source === "steam" && src.status === "live" && (
                 <button type="button" className="btn" disabled={busy} onClick={steamLive}>Fetch from Steam (live)</button>

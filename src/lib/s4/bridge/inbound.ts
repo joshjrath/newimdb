@@ -4,8 +4,13 @@ import { audit } from "../../repo/audit";
 import { BridgeError, requireScope, type AuthedConnection } from "./auth";
 import { APP_ID, envelopeSchema, IMPORT_DATA, IMPORT_RESOURCES, type Envelope, type ImportResource } from "./protocol";
 
-export type InboundOutcome = { event_id: string; status: "applied" | "duplicate" | "skipped" | "conflict"; message?: string };
+import { eventHash, type Ack, type AckOutcome } from "../../s5/bridge/ack";
+
+export type InboundOutcome = { event_id: string; status: "applied" | "duplicate" | "skipped" | "conflict"; message?: string; ack?: Ack };
 const sha = (s: string) => crypto.createHash("sha256").update(s).digest("hex");
+const OUTCOME: Record<InboundOutcome["status"], AckOutcome> = { applied: "accepted", duplicate: "already_applied", skipped: "rejected", conflict: "conflict" };
+/** Attach the Sprint 05 per-event acknowledgement: event id, hash of exactly what was received, outcome. */
+const withAck = (o: InboundOutcome, raw: unknown): InboundOutcome => ({ ...o, ack: { eventId: o.event_id, payloadHash: eventHash(raw), outcome: OUTCOME[o.status], ...(o.message ? { reason: o.message.slice(0, 200) } : {}) } });
 
 /**
  * Receive one event from a connected app. The caller has already authenticated the connection and
@@ -18,12 +23,17 @@ const sha = (s: string) => crypto.createHash("sha256").update(s).digest("hex");
  * - Origin must be the connection's own app (no relaying other apps' data).
  */
 export function receiveEvent(c: AuthedConnection, raw: unknown, db: DB = getDb()): InboundOutcome {
+  return withAck(receive(c, raw, db), raw);
+}
+function receive(c: AuthedConnection, raw: unknown, db: DB): InboundOutcome {
   const parsed = envelopeSchema.safeParse(raw);
   if (!parsed.success) throw new BridgeError(400, `Invalid event: ${parsed.error.issues.slice(0, 3).map((i) => `${i.path.join(".") || "event"}: ${i.message}`).join("; ")}`, "invalid");
   const e: Envelope = parsed.data;
-  const prior = db.prepare(`SELECT status, connection_id FROM bridge_event WHERE event_id = ?`).get(e.event_id) as { status: string; connection_id: number | null } | undefined;
+  const prior = db.prepare(`SELECT status, connection_id, payload_hash FROM bridge_event WHERE event_id = ?`).get(e.event_id) as { status: string; connection_id: number | null; payload_hash: string } | undefined;
   if (prior) {
     if (prior.connection_id !== c.id) throw new BridgeError(409, "event_id already used.", "duplicate");
+    // Same id, different content: refused, never applied (Sprint 05).
+    if (prior.payload_hash !== sha(JSON.stringify(e))) throw new BridgeError(409, "event_id reused with different content; refused.", "event_id_reuse");
     return { event_id: e.event_id, status: "duplicate", message: `Already received (${prior.status}).` };
   }
   if (!(e.resource in IMPORT_RESOURCES)) throw new BridgeError(404, "Unknown resource.", "resource");
@@ -55,10 +65,11 @@ export function receiveEvent(c: AuthedConnection, raw: unknown, db: DB = getDb()
       log("failed", "invalid data");
       throw new BridgeError(400, `Invalid ${res} data: ${data.error.issues.slice(0, 3).map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")}`, "invalid");
     }
+    // Received under a granted scope, so it is actively authorised (until that scope is revoked).
     db.prepare(
-      `INSERT INTO bridge_record (connection_id, origin_app, origin_id, kind, data, version, received_at, updated_at) VALUES (?,?,?,?,?,?,?,?)
-       ON CONFLICT(origin_app, origin_id, kind) DO UPDATE SET connection_id = excluded.connection_id, data = excluded.data, version = excluded.version, updated_at = excluded.updated_at, deleted_at = NULL`,
-    ).run(c.id, e.origin_app, e.resource_id, res, JSON.stringify(data.data), e.version, now, now);
+      `INSERT INTO bridge_record (connection_id, origin_app, origin_id, kind, data, version, received_at, updated_at, scope, authorized) VALUES (?,?,?,?,?,?,?,?,?,1)
+       ON CONFLICT(origin_app, origin_id, kind) DO UPDATE SET connection_id = excluded.connection_id, data = excluded.data, version = excluded.version, updated_at = excluded.updated_at, deleted_at = NULL, scope = excluded.scope, authorized = 1`,
+    ).run(c.id, e.origin_app, e.resource_id, res, JSON.stringify(data.data), e.version, now, now, IMPORT_RESOURCES[res].scope);
     log("applied");
     return { event_id: e.event_id, status: "applied" };
   })();

@@ -92,7 +92,7 @@ export function readFeed(resource: ExportResource, opts: { app: CounterpartApp; 
       }
       const lists = sel.lists.length ? sel.lists : [-1];
       const p = paged(db, `
-        SELECT q.updated_at AS ts, 'q:' || q.uid AS k, 'queue' AS list, q.lane, q.position, ${M} FROM queue_item q JOIN media m ON m.id = q.media_id WHERE ? = 1 AND q.space_id IS NULL
+        SELECT q.updated_at AS ts, 'q:' || m.uid AS k, 'queue' AS list, q.lane, q.position, ${M} FROM queue_item q JOIN media m ON m.id = q.media_id WHERE ? = 1 AND q.space_id IS NULL
         UNION ALL
         SELECT li.added_at AS ts, 'l:' || l.id || ':' || m.uid AS k, l.name, NULL, li.position, ${M} FROM list_item li JOIN list l ON l.id = li.list_id JOIN media m ON m.id = li.media_id WHERE l.id IN (${lists.map(() => "?").join(",")})`, [sel.queue ? 1 : 0, ...lists], cursor, limit);
       out.items = p.rows.map((r) => base(eosId("watchlist", r.k), "watchlist_item", r.ts, { title: title(r), list: r.list, lane: r.lane ?? null, position: r.position }));

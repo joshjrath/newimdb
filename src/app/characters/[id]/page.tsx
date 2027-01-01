@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { requireOwnerPage } from "@/lib/guard";
 import { Shell } from "@/components/Shell";
 import { SubjectNotes } from "@/components/s4/memory/SubjectNotes";
+import { JournalFor } from "@/components/s5/journal/JournalFor";
 import { DepthNav } from "@/components/s4/depth/DepthNav";
 import { CharacterEditor } from "@/components/s4/depth/CharacterEditor";
 import { posterSrc } from "@/lib/posterSrc";
@@ -81,6 +82,7 @@ export default async function CharacterPage({ params, searchParams }: { params: 
         )}
         <CharacterEditor c={c} franchises={franchises} />
         <SubjectNotes subject="character" id={id} name={c.name} />
+        <JournalFor subject="character" id={id} name={c.name} />
       </article>
     </Shell>
   );

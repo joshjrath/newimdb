@@ -127,7 +127,7 @@ test("offline quick capture: keep a title offline, capture while offline, sync, 
   await ctx.setOffline(true);
   await p.getByRole("button", { name: "Watched S1 · E1" }).first().click();
   await p.waitForSelector(".dv-op .dv-state.s-pending, .dv-op .dv-state.s-failed");
-  assert.match(await p.locator(".dv-chip").innerText(), /Offline · 1 waiting/);
+  assert.match(await p.locator(".dv-chip").innerText(), /Offline · 1 saved on this device/); // Sprint 05 wording (was "Offline · 1 waiting")
   await ctx.setOffline(false);
   // Coming back online syncs by itself; "Sync now" is only needed if that hasn't happened yet.
   const syncNow = p.getByRole("button", { name: "Sync now" });
@@ -170,7 +170,12 @@ test("sync API: owner-only, same-origin, idempotent, refuses destructive actions
   assert.equal((await fetch(S.base + "/api/sync", { method: "POST", headers: { "Content-Type": "application/json", Cookie: S.cookie, Origin: "https://evil.example" }, body: JSON.stringify({ ops: [op] }) })).status, 403);
   const r = await call("POST", "/api/sync", { ops: [op] });
   assert.equal(r.body.outcomes[0].status, "rejected");
-  assert.equal((await call("POST", "/api/sync", { ops: [op] })).body.outcomes[0].status, "duplicate");
+  // Sprint 05 (owner's audit fix): a repeated op gets its REAL recorded outcome. This op was
+  // rejected, so the replay is "rejected" again with the same reason — never "duplicate", which
+  // now only ever means "already applied" (the device used to mark it synced).
+  const again = (await call("POST", "/api/sync", { ops: [op] })).body.outcomes[0];
+  assert.equal(again.status, "rejected");
+  assert.equal(again.message, r.body.outcomes[0].message);
   assert.equal((await call("GET", `/api/media/${ids.film}`)).status, 200, "title still exists");
   assert.match(r.headers.get("cache-control"), /no-store/);
 });

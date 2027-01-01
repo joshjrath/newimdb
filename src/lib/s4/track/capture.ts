@@ -54,8 +54,9 @@ export function withReceipt<T>(action: string, meta: OpMeta, args: unknown, fn: 
     }
     const r = fn();
     if (r.status !== "duplicate")
-      db.prepare(`INSERT INTO sync_receipt (op_id, device_id, action, args_hash, status, result, received_at) VALUES (?,?,?,?,?,?,?)`).run(
+      db.prepare(`INSERT INTO sync_receipt (op_id, device_id, action, args_hash, status, result, received_at, media_id) VALUES (?,?,?,?,?,?,?,?)`).run(
         meta.opId, (meta.deviceId ?? "web").slice(0, 80), action, h, r.status, JSON.stringify(r).slice(0, 20000), now(),
+        Number.isInteger((args as { mediaId?: unknown } | null)?.mediaId) ? (args as { mediaId: number }).mediaId : null,
       );
     return { ...r, opId: meta.opId };
   })();
