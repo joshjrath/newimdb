@@ -80,7 +80,11 @@ describe("workflow: arcs → episode logging → arc review", () => {
     expect(JSON.stringify(listParts(m.id))).not.toContain("Betrayal");
     for (const e of eps.slice(0, 8)) setAssessment(m.id, e.id, { state: "watched" });
     p = listParts(m.id).find((x) => x.id === pid)!;
-    expect(p.name).toBe("Betrayal Arc"); // next episode is the arc's first
+    // Sprint 04 single rule: the arc's first episode must be within your progress, not merely next.
+    expect(p.name).toBeNull();
+    setAssessment(m.id, eps[8].id, { state: "watched" });
+    p = listParts(m.id).find((x) => x.id === pid)!;
+    expect(p.name).toBe("Betrayal Arc");
     setSettings({ spoilerShield: false });
     expect(listParts(m.id).length).toBe(1);
   });
@@ -236,6 +240,9 @@ describe("voice credits and spoilers", () => {
     expect(c.hiddenVoices).toBe(2);
     db.prepare(`UPDATE character_role SET first_episode_id = ? WHERE character_id = ?`).run(eps[0].id, hero.id);
     for (const e of eps.slice(0, 6)) setAssessment(m.id, e.id, { state: "watched" });
+    // A structured first appearance whose certainty is 'unknown' (the column default) is not relied on.
+    expect(creditsFor(m.id).credits.map((x) => x.person)).toEqual(["Studio Fixture", "VA Two"]);
+    db.prepare(`UPDATE character_role SET first_certainty = 'exact' WHERE character_id = ?`).run(hero.id);
     c = creditsFor(m.id);
     expect(c.credits.map((x) => x.person)).toEqual(["Studio Fixture", "VA One", "VA Two"]);
     expect(addCredit({ mediaId: m.id, person: "va one", role: "voice", characterId: hero.id }).duplicate).toBe(true);

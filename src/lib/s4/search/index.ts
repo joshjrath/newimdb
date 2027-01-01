@@ -1,7 +1,7 @@
 import { getDb, type DB } from "../../db";
 import { mediaHref } from "../../domain/links";
 import type { MediaType } from "../../domain/types";
-import { progressFor, shouldHide } from "../../spoiler/shield";
+import { positionsRevealed, roleRowsFor, rolesRevealed } from "../../spoiler/guard";
 import type { SearchHit } from "../contracts";
 import { shieldOn, visibleMask, type Positioned, type SpoilerLevel } from "../memory/visibility";
 
@@ -194,8 +194,7 @@ function resolve(db: DB, items: Candidate[], shield: boolean): (SearchHit & { vi
           const m = r && (mediaOf.get(r.media_id) as M | undefined);
           if (r && m) {
             hit = { ...card(c, r.name, `Arc · ${m.title}`, mediaHref(m), m.poster_url, m.type), subject: "arc", id: r.id };
-            const p = progressFor([m.id], db).get(m.id);
-            if (shouldHide(p, r.first_ep, { shield }).hidden) hit.visible = false;
+            if (!positionsRevealed([{ mediaId: m.id, sort: r.first_ep }], { shield }, db)[0]) hit.visible = false;
           }
         }
         break;
@@ -283,14 +282,13 @@ export function characterVisibility(db: DB, ids: number[], shield: boolean): Map
   const out = new Map<number, boolean>();
   if (!ids.length) return out;
   const uniq = [...new Set(ids)];
-  const roles = db.prepare(`SELECT character_id, media_id, first_sort, first_episode_id, first_unit_id FROM character_role WHERE character_id IN (${uniq.map(() => "?").join(",")})`).all(...uniq) as { character_id: number; media_id: number; first_sort: number | null; first_episode_id: number | null; first_unit_id: number | null }[];
-  for (const id of uniq) out.set(id, !roles.some((r) => r.character_id === id) || !shield);
+  const rows = db.prepare(`SELECT character_id, media_id FROM character_role WHERE character_id IN (${uniq.map(() => "?").join(",")})`).all(...uniq) as { character_id: number; media_id: number }[];
+  for (const id of uniq) out.set(id, !rows.some((r) => r.character_id === id) || !shield);
   if (!shield) return out;
-  const prog = progressFor(roles.map((r) => r.media_id), db);
-  const structured = roles.filter((r) => r.first_episode_id || r.first_unit_id);
-  const sMask = visibleMask(structured.map((r) => ({ mediaId: r.media_id, episodeId: r.first_episode_id, unitId: r.first_unit_id })), db, { shield });
-  structured.forEach((r, k) => sMask[k] && out.set(r.character_id, true));
-  for (const r of roles) if (!r.first_episode_id && !r.first_unit_id && !shouldHide(prog.get(r.media_id), r.first_sort, { shield }).hidden) out.set(r.character_id, true);
+  // The guard's single rule on every role row (structured first appearance, else the legacy number).
+  const roles = roleRowsFor(rows.map((r) => ({ characterId: r.character_id, mediaId: r.media_id })), db);
+  const ok = rolesRevealed(rows.map((r) => roles.get(`${r.character_id}:${r.media_id}`)!), { shield: true }, db);
+  rows.forEach((r, k) => ok[k] && out.set(r.character_id, true));
   return out;
 }
 

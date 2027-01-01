@@ -49,35 +49,79 @@ export function revealMany(refs: (PositionRef | null)[], opts: GuardOpts = {}, d
   const resolve = resolver(db);
   return refs.map((r) => {
     if (!r) return !!opts.noSpoilerWithoutPosition;
-    const p = prog.get(r.mediaId);
-    const at = resolve(r);
-    return decide(p, at, r.continuity ?? null, opts.certainty ?? null);
+    return positionRevealed(prog.get(r.mediaId), resolve(r), r.continuity ?? null, opts.certainty ?? null);
   });
 }
 
-function decide(p: Progress | undefined, at: ResolvedPosition | null, continuity: string | null, certainty: GuardOpts["certainty"]) {
-  if (p?.revealAll) return true;
+/**
+ * THE rule, for one resolved position (exported so helpers that already hold a `Progress` — the
+ * anime area's RevealCtx — use exactly this decision instead of re-implementing it):
+ *  - a reference that can't be placed (deleted episode, no episode list) → hidden, always;
+ *  - specials / OVAs / films outside the main run → only once you watched that episode;
+ *  - a fully revealed title (completed, everything released, tracking consistent) → shown;
+ *  - otherwise the contiguous frontier of that title and continuity decides (shield.shouldHide),
+ *    with one step of margin for approximate positions and none at all for unknown ones.
+ */
+export function positionRevealed(p: Progress | undefined, at: ResolvedPosition | null, continuity: string | null = null, certainty: GuardOpts["certainty"] = null): boolean {
   if (!at) return false;
   if (at.offMain) return at.offMain.watched;
+  if (p?.revealAll) return true;
   // NULL / '' / 'main' all mean the title's main continuity (existing data has NULL).
   const c = continuity?.trim();
   const cont = c && c !== "main" ? c : at.continuity;
   return !shouldHide(p, at.pos, { shield: true, continuity: cont, certainty }).hidden;
 }
 
+/**
+ * An item's OWN details (an episode's title and synopsis, a chapter's title): shown when its
+ * position is revealed, or when you watched/read that exact item (out of order included — you've
+ * seen it). "Skipped" doesn't count. Nothing else positioned there (characters, moments, lore)
+ * gets this exemption: out-of-order watching never unlocks anything but the item itself.
+ */
+export function ownDetailsRevealed(positionIsRevealed: boolean, seenExactly: boolean): boolean {
+  return seenExactly || positionIsRevealed;
+}
+
+/** Episode details for the browser (see ownDetailsRevealed). `state` is the episode's assessment state. */
+export function episodeDetailsRevealed(mediaId: number, episodes: { id: number; state: string | null | undefined }[], opts: GuardOpts = {}, db: DB = getDb()): boolean[] {
+  const shield = opts.shield ?? shieldOn(db);
+  if (!shield) return episodes.map(() => true);
+  const pos = revealMany(episodes.map((e) => ({ mediaId, episodeId: e.id })), { shield: true }, db);
+  return episodes.map((e, i) => ownDetailsRevealed(pos[i], e.state === "watched"));
+}
+
+/** Certainty as stored on a structured first appearance ('exact' unless it says otherwise). */
+export function certaintyOf(s: string | null | undefined): "exact" | "approximate" | "unknown" {
+  return s === "approximate" ? "approximate" : s === "unknown" ? "unknown" : "exact";
+}
+
+/**
+ * Main-run positions (1-based) of every episode of a title: seasons/cours in order, then episode
+ * number. Specials, OVAs and films have no position. One query per title.
+ */
+export function episodePositions(mediaId: number, db: DB = getDb()): Map<number, number> {
+  const rows = db
+    .prepare(
+      `SELECT e.id, ROW_NUMBER() OVER (ORDER BY s.position, s.id, e.number, e.id) AS pos
+         FROM episode e JOIN segment s ON s.id = e.segment_id
+        WHERE s.media_id = ? AND s.kind IN ('season','cour')`,
+    )
+    .all(mediaId) as { id: number; pos: number }[];
+  return new Map(rows.map((r) => [r.id, r.pos]));
+}
+
 /** Resolve structured references (episode, segment, unit, story part) to positions. */
 export function resolver(db: DB = getDb()) {
-  const epInfo = db.prepare(`SELECT e.id, e.number, s.id AS sid, s.media_id AS mid, s.kind, s.position FROM episode e JOIN segment s ON s.id = e.segment_id WHERE e.id = ?`);
-  const epIndex = db.prepare(
-    `SELECT COUNT(*) AS n FROM episode e2 JOIN segment s2 ON s2.id = e2.segment_id
-      WHERE s2.media_id = ? AND s2.kind IN ('season','cour') AND (s2.position < ? OR (s2.position = ? AND (s2.id < ? OR (s2.id = ? AND (e2.number < ? OR (e2.number = ? AND e2.id <= ?))))))`,
-  );
-  const watched = db.prepare(`SELECT 1 FROM episode_assessment WHERE episode_id = ? AND state <> 'unwatched'`);
-  const firstEp = db.prepare(`SELECT id FROM episode WHERE segment_id = ? ORDER BY number, id LIMIT 1`);
+  const epInfo = db.prepare(`SELECT e.id, s.media_id AS mid, s.kind FROM episode e JOIN segment s ON s.id = e.segment_id WHERE e.id = ?`);
+  const watched = db.prepare(`SELECT 1 FROM episode_assessment WHERE episode_id = ? AND state = 'watched'`);
+  // A whole season/cour as a reference ("somewhere in season 2"): placed at its LAST episode, so
+  // nothing is revealed before you've watched all of it (an uncertain position waits longest).
+  const lastEp = db.prepare(`SELECT id FROM episode WHERE segment_id = ? ORDER BY number DESC, id DESC LIMIT 1`);
   const unit = db.prepare(`SELECT id, media_id AS mid, sort_key AS sk, COALESCE(NULLIF(TRIM(continuity), ''), 'main') AS cont FROM reading_unit WHERE id = ?`);
   const contCounts = db.prepare(`SELECT COALESCE(NULLIF(TRIM(continuity), ''), 'main') AS cont, COUNT(*) AS n FROM reading_unit WHERE media_id = ? AND kind IN ('chapter','issue','part') GROUP BY 1`);
   const partStart = db.prepare(`SELECT from_episode_id AS ep, from_unit_id AS un FROM story_part_range WHERE part_id = ? ORDER BY position, id LIMIT 1`);
   const mainCont = new Map<number, string>();
+  const positions = new Map<number, Map<number, number>>();
   const mainOf = (mid: number) => {
     if (!mainCont.has(mid)) {
       const rows = contCounts.all(mid) as { cont: string; n: number }[];
@@ -85,12 +129,15 @@ export function resolver(db: DB = getDb()) {
     }
     return mainCont.get(mid)!;
   };
+  const posOf = (mid: number, id: number) => {
+    if (!positions.has(mid)) positions.set(mid, episodePositions(mid, db));
+    return positions.get(mid)!.get(id) ?? null;
+  };
   const byEpisode = (id: number): ResolvedPosition | null => {
-    const e = epInfo.get(id) as { id: number; number: number; sid: number; mid: number; kind: string; position: number } | undefined;
+    const e = epInfo.get(id) as { id: number; mid: number; kind: string } | undefined;
     if (!e) return null;
     if (e.kind !== "season" && e.kind !== "cour") return { pos: null, continuity: "main", offMain: { watched: Boolean(watched.get(id)) } };
-    const n = (epIndex.get(e.mid, e.position, e.position, e.sid, e.sid, e.number, e.number, e.id) as { n: number }).n;
-    return { pos: n || null, continuity: "main" };
+    return { pos: posOf(e.mid, e.id), continuity: "main" };
   };
   const byUnit = (id: number): ResolvedPosition | null => {
     const u = unit.get(id) as { id: number; mid: number; sk: number; cont: string } | undefined;
@@ -101,7 +148,7 @@ export function resolver(db: DB = getDb()) {
     if (r.episodeId) return byEpisode(r.episodeId);
     if (r.unitId) return byUnit(r.unitId);
     if (r.segmentId) {
-      const f = firstEp.get(r.segmentId) as { id: number } | undefined;
+      const f = lastEp.get(r.segmentId) as { id: number } | undefined;
       return f ? byEpisode(f.id) : null;
     }
     if (r.partId) {
@@ -116,6 +163,49 @@ export function resolver(db: DB = getDb()) {
     }
     return null;
   };
+}
+
+/**
+ * Anything placed on a title, in whatever form the record has it: a structured reference
+ * (episode / unit / segment / story part) wins; otherwise a legacy number (character_role.first_sort,
+ * arc.first_ep) in the title's main order; otherwise nothing (no position).
+ */
+export interface PositionInput {
+  mediaId: number;
+  episodeId?: number | null;
+  unitId?: number | null;
+  segmentId?: number | null;
+  partId?: number | null;
+  /** Legacy numeric position in the main order. */
+  sort?: number | null;
+  continuity?: string | null;
+  /** Certainty of a STRUCTURED reference (legacy numbers are read as recorded). */
+  certainty?: "exact" | "approximate" | "unknown" | null;
+}
+
+/**
+ * The single batch decision for positioned things. No position at all → shown only when the
+ * title is fully revealed. A legacy number in a non-main continuity → hidden (it can't be placed
+ * reliably). Protagonists and other roles are never assumed safe.
+ */
+export function positionsRevealed(items: PositionInput[], opts: { shield?: boolean; progress?: Map<number, Progress> } = {}, db: DB = getDb()): boolean[] {
+  const shield = opts.shield ?? shieldOn(db);
+  if (!shield) return items.map(() => true);
+  const prog = opts.progress ?? progressFor(items.map((i) => i.mediaId), db);
+  const resolve = resolver(db);
+  return items.map((i) => {
+    const p = prog.get(i.mediaId);
+    if (i.episodeId || i.unitId || i.segmentId || i.partId) {
+      const at = resolve({ mediaId: i.mediaId, episodeId: i.episodeId, unitId: i.unitId, segmentId: i.segmentId, partId: i.partId });
+      return positionRevealed(p, at, i.continuity ?? null, i.certainty ?? "exact");
+    }
+    if (i.sort != null) {
+      const c = i.continuity?.trim();
+      if (c && c !== "main") return Boolean(p?.revealAll);
+      return !shouldHide(p, i.sort, { shield: true, certainty: i.certainty === "approximate" ? "approximate" : "exact" }).hidden;
+    }
+    return Boolean(p?.revealAll);
+  });
 }
 
 /**
@@ -148,22 +238,16 @@ export interface RoleRow {
  * Is a character revealed on a title? Structured references win; the legacy `first_sort` number is
  * the fallback. No position → hidden unless the title is fully completed. Roles are never "safe".
  */
-export function rolesRevealed(rows: RoleRow[], opts: { shield?: boolean } = {}, db: DB = getDb()): boolean[] {
-  const shield = opts.shield ?? shieldOn(db);
-  if (!shield) return rows.map(() => true);
-  const prog = progressFor(rows.map((r) => r.media_id), db);
-  const resolve = resolver(db);
-  return rows.map((r) => {
-    const p = prog.get(r.media_id);
-    if (p?.revealAll) return true;
-    const structured = r.first_episode_id || r.first_unit_id || r.first_segment_id;
-    const certainty = r.first_certainty === "approximate" ? "approximate" : "exact";
-    if (structured) {
-      const at = resolve({ mediaId: r.media_id, episodeId: r.first_episode_id, unitId: r.first_unit_id, segmentId: r.first_segment_id });
-      return decide(p, at, r.continuity ?? null, certainty);
-    }
-    return !shouldHide(p, r.first_sort, { shield: true, continuity: r.continuity, certainty }).hidden;
-  });
+export function rolesRevealed(rows: RoleRow[], opts: { shield?: boolean; progress?: Map<number, Progress> } = {}, db: DB = getDb()): boolean[] {
+  return positionsRevealed(rows.map(roleInput), opts, db);
+}
+
+/** A stored role row as a PositionInput (structured first appearance, else the legacy number). */
+export function roleInput(r: RoleRow): PositionInput {
+  return {
+    mediaId: r.media_id, episodeId: r.first_episode_id ?? null, unitId: r.first_unit_id ?? null, segmentId: r.first_segment_id ?? null,
+    sort: r.first_sort, continuity: r.continuity ?? null, certainty: certaintyOf(r.first_certainty),
+  };
 }
 
 /** Role rows for (character, media) pairs with every first-appearance column (older schemas tolerated). */

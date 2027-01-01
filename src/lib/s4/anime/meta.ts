@@ -3,7 +3,8 @@ import { RepoError } from "../../errors";
 import { deleteUndoable } from "../../repo/eco/exactDelete";
 import { all, halfStar, mediaRef, newUid, now, one } from "../../repo/eco/util";
 import type { Provenance } from "../contracts";
-import { episodeRevealed, revealCtx, type RevealCtx } from "./reveal";
+import { roleRowsFor, rolesRevealed } from "../../spoiler/guard";
+import { revealCtx, type RevealCtx } from "./reveal";
 
 /**
  * Production metadata for a title: studios and staff, voice actors per character, opening /
@@ -17,17 +18,16 @@ export const CREDIT_LABEL: Record<CreditRole, string> = { studio: "Studio", dire
 export interface CreditView { id: number; person: string; role: CreditRole; language: string | null; source: Provenance; favorite: boolean; character: { id: number; name: string } | null }
 export interface CreditsView { credits: CreditView[]; hiddenVoices: number }
 
-/** Is a character revealed for this title? (position of first appearance within your progress, or you've finished it). */
+/**
+ * Is a character revealed for this title? The guard's rule on the character's role row
+ * (structured first appearance, else the legacy number, else hidden until fully revealed). A
+ * voice credit for a character not linked to this title has no position: hidden.
+ */
 function characterShown(db: DB, ctx: RevealCtx, mediaId: number, characterId: number): boolean {
   if (!ctx.shield) return true;
-  const r = one<{ first_episode_id: number | null; first_sort: number | null }>(db, `SELECT first_episode_id, first_sort FROM character_role WHERE character_id = ? AND media_id = ?`, characterId, mediaId);
-  if (!r) return false; // a voice credit for a character not linked to this title: no position known
-  if (r.first_episode_id) {
-    const st = one<{ state: string }>(db, `SELECT state FROM episode_assessment WHERE episode_id = ?`, r.first_episode_id)?.state;
-    return episodeRevealed(ctx, r.first_episode_id, st === "watched");
-  }
-  const f = ctx.progress?.frontier ?? null;
-  return r.first_sort != null && f != null && r.first_sort <= f;
+  const r = roleRowsFor([{ characterId, mediaId }], db).get(`${characterId}:${mediaId}`);
+  if (!r) return false;
+  return rolesRevealed([r], { shield: true, progress: ctx.progress ? new Map([[mediaId, ctx.progress]]) : undefined }, db)[0];
 }
 
 export function creditsFor(mediaId: number, db: DB = getDb(), ctx: RevealCtx = revealCtx(mediaId, db)): CreditsView {
