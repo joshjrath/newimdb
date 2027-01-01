@@ -193,11 +193,15 @@ export function positionsRevealed(items: PositionInput[], opts: { shield?: boole
   if (!shield) return items.map(() => true);
   const prog = opts.progress ?? progressFor(items.map((i) => i.mediaId), db);
   const resolve = resolver(db);
+  const partCertainty = storyPartCertainty(db);
   return items.map((i) => {
     const p = prog.get(i.mediaId);
     if (i.episodeId || i.unitId || i.segmentId || i.partId) {
       const at = resolve({ mediaId: i.mediaId, episodeId: i.episodeId, unitId: i.unitId, segmentId: i.segmentId, partId: i.partId });
-      return positionRevealed(p, at, i.continuity ?? null, i.certainty ?? "exact");
+      // A story part (arc/saga) placed with approximate or unknown certainty is treated as such,
+      // whatever the caller assumed: the less certain of the two wins.
+      const c = i.partId && !i.episodeId && !i.unitId && !i.segmentId ? lessCertain(i.certainty ?? "exact", partCertainty(i.partId)) : (i.certainty ?? "exact");
+      return positionRevealed(p, at, i.continuity ?? null, c);
     }
     if (i.sort != null) {
       const c = i.continuity?.trim();
@@ -206,6 +210,28 @@ export function positionsRevealed(items: PositionInput[], opts: { shield?: boole
     }
     return Boolean(p?.revealAll);
   });
+}
+
+const RANK = { exact: 0, approximate: 1, unknown: 2 } as const;
+/** The less certain of two certainties. */
+export function lessCertain(a: "exact" | "approximate" | "unknown", b: "exact" | "approximate" | "unknown") {
+  return RANK[a] >= RANK[b] ? a : b;
+}
+/** story_part.certainty by id (memoised per call; 'exact' when the column or row is missing). */
+function storyPartCertainty(db: DB) {
+  const memo = new Map<number, "exact" | "approximate" | "unknown">();
+  return (id: number) => {
+    if (!memo.has(id)) {
+      let c: string | undefined;
+      try {
+        c = (db.prepare(`SELECT certainty FROM story_part WHERE id = ?`).get(id) as { certainty: string } | undefined)?.certainty;
+      } catch {
+        c = undefined;
+      }
+      memo.set(id, certaintyOf(c));
+    }
+    return memo.get(id)!;
+  };
 }
 
 /**

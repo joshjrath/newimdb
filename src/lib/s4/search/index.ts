@@ -4,6 +4,7 @@ import type { MediaType } from "../../domain/types";
 import { positionsRevealed, roleRowsFor, rolesRevealed } from "../../spoiler/guard";
 import type { SearchHit } from "../contracts";
 import { shieldOn, visibleMask, type Positioned, type SpoilerLevel } from "../memory/visibility";
+import { bridgeSearchRecords } from "./bridge";
 
 /**
  * Global Search 2.0.
@@ -17,16 +18,45 @@ import { shieldOn, visibleMask, type Positioned, type SpoilerLevel } from "../me
  * ranking is cut (query time), and the final hits are re-resolved from the live tables (response
  * time), so a deleted or newly-hidden record never appears and hidden text is never in a snippet.
  */
-export const SEARCH_KINDS = ["media", "character", "franchise", "lore", "episode", "season", "arc", "chapter", "review", "ranking", "moment", "wiki", "memory", "collection", "activity", "release"] as const;
+export const SEARCH_KINDS = [
+  "media", "character", "franchise", "lore", "episode", "season", "arc", "chapter", "review", "ranking", "moment", "wiki", "memory", "collection", "activity", "release",
+  // Sprint 05
+  "journal", "draft", "tournament", "matchup", "profile", "history", "bridge",
+] as const;
 export type SearchKind = (typeof SEARCH_KINDS)[number];
 export const KIND_LABEL: Record<SearchKind, string> = {
   media: "Titles", character: "Characters", franchise: "Franchises", lore: "Lore", episode: "Episodes", season: "Seasons", arc: "Arcs", chapter: "Chapters & issues",
   review: "Reviews & notes", ranking: "Rankings", moment: "Moments", wiki: "Wiki", memory: "Memories", collection: "Collections", activity: "Activity", release: "Releases",
+  journal: "Journal", draft: "Drafts", tournament: "Tournaments", matchup: "Matchups", profile: "Profile", history: "Time Machine", bridge: "Connected apps",
 };
-const WEIGHT: Record<SearchKind, number> = { media: 3, character: 2.2, franchise: 2.4, lore: 1.8, wiki: 1.8, moment: 1.7, memory: 1.6, collection: 1.5, ranking: 1.4, season: 1.2, arc: 1.3, episode: 1, chapter: 1, review: 1.1, activity: 0.8, release: 1.1 };
+const WEIGHT: Record<SearchKind, number> = {
+  media: 3, character: 2.2, franchise: 2.4, lore: 1.8, wiki: 1.8, moment: 1.7, memory: 1.6, collection: 1.5, ranking: 1.4, season: 1.2, arc: 1.3, episode: 1, chapter: 1, review: 1.1, activity: 0.8, release: 1.1,
+  journal: 1.7, draft: 1.3, tournament: 1.4, matchup: 1.3, profile: 1, history: 0.7, bridge: 0.9,
+};
+
+/**
+ * Where Sprint 05 hits link to (one place, so the integrator can align them with the pages the
+ * Journal, Play and History areas ship).
+ */
+export const S5_SEARCH_HREFS = {
+  journal: (id: number) => `/journal?entry=${id}`,
+  draft: (id: number) => `/arena/drafts/${id}`,
+  tournament: (id: number) => `/arena/tournaments/${id}`,
+  matchup: (id: number) => `/arena/matchups/${id}`,
+  profile: () => `/profile`,
+  history: (id: number) => `/history?event=${id}`,
+};
+
+/** Time Machine event kinds, in words (kind → label). Unknown kinds show as "Change". */
+export const HISTORY_KIND_LABEL: Record<string, string> = {
+  rating_changed: "Rating changed", status_changed: "Status changed", started: "Started", completed: "Completed", review_edited: "Review edited",
+  rewatch_logged: "Rewatch logged", favourite_added: "Favourite added", favourite_removed: "Favourite removed", character_rated: "Character rated",
+  rank_changed: "Rank changed", award_finalized: "Award finalised", franchise_milestone: "Franchise milestone", journal_written: "Journal entry written",
+  moment_recorded: "Moment recorded", challenge_completed: "Challenge completed",
+};
 
 /** Source of each kind: `sql` returns (ref, title, body) rows; `%W` is replaced by an optional filter on the id. */
-interface Source { kind: SearchKind; refKey: string; sql: string; fp: string }
+interface Source { kind: SearchKind; refKey: string; sql: string; fp: string; requires?: string }
 const SOURCES: Source[] = [
   { kind: "media", refKey: "m.id", sql: `SELECT m.id AS ref, m.title AS title, trim(COALESCE(m.original_title, '') || ' ' || COALESCE(m.year, '') || ' ' || COALESCE((SELECT group_concat(a.title, ' ') FROM media_alias a WHERE a.media_id = m.id), '') || ' ' || COALESCE((SELECT group_concat(c.name, ' ') FROM media_creator c WHERE c.media_id = m.id), '')) AS body FROM media m WHERE 1 %W`, fp: `SELECT COUNT(*) || ':' || COALESCE(MAX(updated_at), '') || ':' || (SELECT COUNT(*) || TOTAL(length(title)) FROM media_alias) FROM media` },
   { kind: "character", refKey: "c.id", sql: `SELECT c.id AS ref, c.name AS title, trim(COALESCE((SELECT group_concat(value, ' ') FROM json_each(c.aliases)), '') || ' ' || COALESCE(c.version_label, '') || ' ' || COALESCE(c.description, '')) AS body FROM character c WHERE 1 %W`, fp: `SELECT COUNT(*) || ':' || COALESCE(MAX(updated_at), '') FROM character` },
@@ -43,15 +73,44 @@ const SOURCES: Source[] = [
   { kind: "memory", refKey: "y.id", sql: `SELECT y.id AS ref, y.title AS title, trim(y.body || ' ' || COALESCE(y.place, '') || ' ' || y.kind) AS body FROM memory y WHERE 1 %W`, fp: `SELECT COUNT(*) || ':' || COALESCE(MAX(updated_at), '') FROM memory` },
   { kind: "collection", refKey: "x.ref", sql: `SELECT * FROM (SELECT 'l' || l.id AS ref, l.name AS title, COALESCE(l.description, '') || ' ' || COALESCE(l.note, '') AS body FROM list l UNION ALL SELECT 'm' || ml.id AS ref, ml.name AS title, 'moments ' || ml.note AS body FROM moment_list ml) x WHERE 1 %W`, fp: `SELECT (SELECT COUNT(*) || ':' || COALESCE(MAX(updated_at), '') FROM list) || ':' || (SELECT COUNT(*) || ':' || COALESCE(MAX(updated_at), '') FROM moment_list)` },
   { kind: "activity", refKey: "a.id", sql: `SELECT a.id AS ref, (SELECT title FROM media WHERE id = a.media_id) AS title, a.note AS body FROM activity_session a WHERE a.note IS NOT NULL AND a.note <> '' %W`, fp: `SELECT COUNT(*) || ':' || COALESCE(MAX(updated_at), '') FROM activity_session` },
+  // ---- Sprint 05 (tables from migration 35; skipped on older schemas) ----
+  // Journal: private; deleted entries are never indexed. Title, body and moods.
+  { kind: "journal", requires: "journal_entry", refKey: "j.id", sql: `SELECT j.id AS ref, CASE WHEN trim(j.title) <> '' THEN j.title ELSE substr(j.body, 1, 80) END AS title, trim(j.body || ' ' || COALESCE((SELECT group_concat(value, ' ') FROM json_each(j.moods)), '')) AS body FROM journal_entry j WHERE j.deleted_at IS NULL %W`, fp: `SELECT COUNT(*) || ':' || COALESCE(MAX(updated_at), '') || ':' || TOTAL(deleted_at IS NOT NULL) FROM journal_entry` },
+  // Drafts and tournaments: names, participants, custom entries and the TITLES of picked works.
+  // Character names are deliberately not indexed (a hidden character must not be findable here).
+  { kind: "draft", requires: "draft", refKey: "d.id", sql: `SELECT d.id AS ref, d.name AS title, trim(d.pool || ' draft ' || COALESCE((SELECT group_concat(name, ' ') FROM draft_participant WHERE draft_id = d.id), '') || ' ' || COALESCE((SELECT group_concat(COALESCE(p.custom_label, CASE p.entity WHEN 'media' THEN (SELECT title FROM media WHERE id = p.entity_id) WHEN 'franchise' THEN (SELECT name FROM franchise WHERE id = p.entity_id) END), ' ') FROM draft_pick p WHERE p.draft_id = d.id), '')) AS body FROM draft d WHERE d.deleted_at IS NULL %W`, fp: `SELECT (SELECT COUNT(*) || ':' || COALESCE(MAX(updated_at), '') || ':' || TOTAL(deleted_at IS NOT NULL) FROM draft) || ':' || (SELECT COUNT(*) || ':' || COALESCE(MAX(id), 0) FROM draft_pick)` },
+  { kind: "tournament", requires: "tournament", refKey: "t.id", sql: `SELECT t.id AS ref, t.name AS title, trim(t.entrant_kind || ' tournament ' || t.status || ' ' || COALESCE((SELECT group_concat(COALESCE(e.custom_label, CASE e.entity WHEN 'media' THEN (SELECT title FROM media WHERE id = e.entity_id) WHEN 'franchise' THEN (SELECT name FROM franchise WHERE id = e.entity_id) END), ' ') FROM tournament_entrant e WHERE e.tournament_id = t.id), '')) AS body FROM tournament t WHERE t.deleted_at IS NULL %W`, fp: `SELECT (SELECT COUNT(*) || ':' || COALESCE(MAX(updated_at), '') || ':' || TOTAL(deleted_at IS NOT NULL) FROM tournament) || ':' || (SELECT COUNT(*) || ':' || COALESCE(MAX(id), 0) FROM tournament_entrant)` },
+  // Matchups: hidden entirely when either character is hidden (checked at resolve time).
+  { kind: "matchup", requires: "matchup", refKey: "x.id", sql: `SELECT x.id AS ref, x.title AS title, trim(x.a_version || ' ' || x.b_version || ' ' || x.conditions || ' ' || x.conclusion) AS body FROM matchup x WHERE x.deleted_at IS NULL %W`, fp: `SELECT COUNT(*) || ':' || COALESCE(MAX(updated_at), '') || ':' || TOTAL(deleted_at IS NOT NULL) FROM matchup` },
+  // Profile: your own display name and bio (owner-only search; never a public surface).
+  { kind: "profile", requires: "profile", refKey: "p.id", sql: `SELECT p.id AS ref, CASE WHEN trim(p.display_name) <> '' THEN p.display_name ELSE 'Your Entertainment Profile' END AS title, trim(p.bio || ' profile') AS body FROM profile p WHERE 1 %W`, fp: `SELECT COUNT(*) || ':' || COALESCE(MAX(updated_at), '') FROM profile` },
+  // Time Machine: kind label + the title (or subject) it's about, and your note. Values aren't indexed.
+  { kind: "history", requires: "history_event", refKey: "h.id", sql: `SELECT h.id AS ref, COALESCE((SELECT title FROM media WHERE id = h.media_id), CASE h.subject WHEN 'franchise' THEN (SELECT name FROM franchise WHERE id = h.subject_id) WHEN 'board' THEN (SELECT name FROM ranking_board WHERE id = h.subject_id) END, h.subject) AS title, trim(replace(h.kind, '_', ' ') || ' ' || h.note) AS body FROM history_event h WHERE 1 %W`, fp: `SELECT COUNT(*) || ':' || COALESCE(MAX(id), 0) FROM history_event` },
   { kind: "release", refKey: "r.id", sql: `SELECT r.id AS ref, COALESCE(r.title, (SELECT title FROM media WHERE id = r.media_id)) AS title, trim(r.kind || ' ' || COALESCE(r.date, '') || ' ' || COALESCE((SELECT title FROM media WHERE id = r.media_id), '')) AS body FROM release_event r WHERE 1 %W`, fp: `SELECT COUNT(*) || ':' || COALESCE(MAX(updated_at), '') FROM release_event` },
 ];
-const SOURCE = new Map(SOURCES.map((s) => [s.kind, s]));
+/** Bridge records come from the Bridge area's authorisation function, not from SQL (see ./bridge). */
+const BRIDGE_SOURCE: Source = { kind: "bridge", refKey: "", sql: "", fp: "" };
+const SOURCE = new Map<SearchKind, Source>([...SOURCES.map((s) => [s.kind, s] as const), ["bridge", BRIDGE_SOURCE]]);
 
 const hasIndex = (db: DB) => Boolean(db.prepare(`SELECT 1 FROM sqlite_master WHERE name = 'search_index'`).get());
-const fpOf = (db: DB, s: Source) => String((db.prepare(s.fp).pluck().get() as string | number | null) ?? "");
+const hasTable = (db: DB, t: string) => Boolean(db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?`).get(t));
+/** Sources whose tables exist in this database (Sprint 05 kinds are skipped on older schemas). */
+const activeSources = (db: DB) => [...SOURCES.filter((s) => !s.requires || hasTable(db, s.requires)), BRIDGE_SOURCE];
+const fpOf = (db: DB, s: Source) => {
+  if (s === BRIDGE_SOURCE) {
+    const rows = bridgeSearchRecords(db);
+    return `${rows.length}:${rows.map((r) => `${r.ref}|${r.title.length}|${r.body.length}`).join(",").length}:${rows.map((r) => r.ref).join(",").slice(-200)}`;
+  }
+  return String((db.prepare(s.fp).pluck().get() as string | number | null) ?? "");
+};
 
 function fillKind(db: DB, s: Source, id?: string | number) {
   const ins = db.prepare(`INSERT INTO search_index (kind, ref, title, body) VALUES (?,?,?,?)`);
+  if (s === BRIDGE_SOURCE) {
+    for (const r of bridgeSearchRecords(db)) if ((id == null || r.ref === String(id)) && (r.title || r.body)) ins.run("bridge", r.ref, r.title, r.body);
+    return;
+  }
+  if (s.requires && !hasTable(db, s.requires)) return;
   const rows = db.prepare(s.sql.replace("%W", id == null ? "" : `AND ${s.refKey} = ?`)).all(...(id == null ? [] : [id])) as { ref: string | number; title: string | null; body: string | null }[];
   for (const r of rows) if (r.title || r.body) ins.run(s.kind, String(r.ref), r.title ?? "", r.body ?? "");
 }
@@ -65,12 +124,12 @@ export function rebuildSearchIndex(db: DB = getDb()): { rows: number; kinds: num
   if (!hasIndex(db)) return { rows: 0, kinds: 0 };
   db.transaction(() => {
     db.prepare(`DELETE FROM search_index`).run();
-    for (const s of SOURCES) {
+    for (const s of activeSources(db)) {
       fillKind(db, s);
       setFp(db, s.kind, fpOf(db, s));
     }
   })();
-  return { rows: (db.prepare(`SELECT COUNT(*) FROM search_index WHERE kind <> '__fp'`).pluck().get() as number), kinds: SOURCES.length };
+  return { rows: (db.prepare(`SELECT COUNT(*) FROM search_index WHERE kind <> '__fp'`).pluck().get() as number), kinds: activeSources(db).length };
 }
 
 const lastCheck = new WeakMap<DB, string>();
@@ -79,11 +138,24 @@ export function ensureSearchIndex(db: DB = getDb()): { rebuilt: SearchKind[] } {
   if (!hasIndex(db)) return { rebuilt: [] };
   // Skip even the fingerprint queries when this connection hasn't written anything since the last check.
   const stamp = `${db.prepare(`SELECT total_changes()`).pluck().get()}:${db.pragma("data_version", { simple: true })}`;
-  if (lastCheck.get(db) === stamp) return { rebuilt: [] };
+  if (lastCheck.get(db) === stamp) {
+    // Bridge records live behind another area's authorisation (a permission can be revoked
+    // without any write here), so that kind is re-checked on every search.
+    const fp = fpOf(db, BRIDGE_SOURCE);
+    const stored = db.prepare(`SELECT title FROM search_index WHERE kind = '__fp' AND ref = 'bridge'`).pluck().get() as string | undefined;
+    if (stored === fp) return { rebuilt: [] };
+    db.transaction(() => {
+      db.prepare(`DELETE FROM search_index WHERE kind = 'bridge'`).run();
+      fillKind(db, BRIDGE_SOURCE);
+      setFp(db, "bridge", fp);
+    })();
+    lastCheck.set(db, `${db.prepare(`SELECT total_changes()`).pluck().get()}:${db.pragma("data_version", { simple: true })}`);
+    return { rebuilt: ["bridge"] };
+  }
   const stored = new Map((db.prepare(`SELECT ref, title FROM search_index WHERE kind = '__fp'`).all() as { ref: string; title: string }[]).map((r) => [r.ref, r.title]));
   const rebuilt: SearchKind[] = [];
   db.transaction(() => {
-    for (const s of SOURCES) {
+    for (const s of activeSources(db)) {
       const fp = fpOf(db, s);
       if (stored.get(s.kind) === fp) continue;
       db.prepare(`DELETE FROM search_index WHERE kind = ?`).run(s.kind);
@@ -99,7 +171,7 @@ export function ensureSearchIndex(db: DB = getDb()): { rebuilt: SearchKind[] } {
 /** Incremental upsert of one record (called by write paths). Keeps that kind's fingerprint current. */
 export function indexSubject(db: DB, kind: SearchKind, id: string | number) {
   const s = SOURCE.get(kind);
-  if (!s || !hasIndex(db)) return;
+  if (!s || !hasIndex(db) || (s.requires && !hasTable(db, s.requires))) return;
   const stored = db.prepare(`SELECT title FROM search_index WHERE kind = '__fp' AND ref = ?`).pluck().get(kind) as string | undefined;
   db.prepare(`DELETE FROM search_index WHERE kind = ? AND ref = ?`).run(kind, String(id));
   fillKind(db, s, id);
@@ -249,6 +321,61 @@ function resolve(db: DB, items: Candidate[], shield: boolean): (SearchHit & { vi
         const r = db.prepare(`SELECT id, media_id, started_at FROM activity_session WHERE id = ?`).get(n) as { id: number; media_id: number; started_at: string } | undefined;
         const m = r && (mediaOf.get(r.media_id) as M | undefined);
         if (r && m) hit = { ...card(c, m.title, `Session · ${r.started_at.slice(0, 10)}`, `/diary`, m.poster_url, m.type), id: r.id };
+        break;
+      }
+      // ---- Sprint 05 ----
+      case "journal": {
+        const r = db.prepare(`SELECT id, title, entry_date, date_precision FROM journal_entry WHERE id = ? AND deleted_at IS NULL`).get(n) as { id: number; title: string; entry_date: string | null; date_precision: string } | undefined;
+        if (r) hit = { ...card(c, c.title, `Journal · ${r.entry_date ? (r.date_precision === "year" ? r.entry_date.slice(0, 4) : r.date_precision === "month" ? r.entry_date.slice(0, 7) : r.entry_date) : "undated"}`, S5_SEARCH_HREFS.journal(r.id)), id: r.id };
+        break;
+      }
+      case "draft": {
+        const r = db.prepare(`SELECT id, name, status FROM draft WHERE id = ? AND deleted_at IS NULL`).get(n) as { id: number; name: string; status: string } | undefined;
+        if (r) hit = { ...card(c, r.name, `Draft · ${r.status}`, S5_SEARCH_HREFS.draft(r.id)), id: r.id };
+        break;
+      }
+      case "tournament": {
+        const r = db.prepare(`SELECT id, name, status FROM tournament WHERE id = ? AND deleted_at IS NULL`).get(n) as { id: number; name: string; status: string } | undefined;
+        if (r) hit = { ...card(c, r.name, `Tournament · ${r.status}`, S5_SEARCH_HREFS.tournament(r.id)), id: r.id };
+        break;
+      }
+      case "matchup": {
+        const r = db.prepare(`SELECT id, title, a_character_id, b_character_id FROM matchup WHERE id = ? AND deleted_at IS NULL`).get(n) as { id: number; title: string; a_character_id: number | null; b_character_id: number | null } | undefined;
+        if (r) {
+          hit = { ...card(c, r.title, "Matchup", S5_SEARCH_HREFS.matchup(r.id)), id: r.id };
+          const ids = [r.a_character_id, r.b_character_id].filter((x): x is number => x != null);
+          if (ids.length) {
+            const v = characterVisibility(db, ids, shield);
+            if (ids.some((x) => !v.get(x))) hit.visible = false;
+          }
+        }
+        break;
+      }
+      case "profile": {
+        const r = db.prepare(`SELECT id FROM profile WHERE id = ?`).get(n) as { id: number } | undefined;
+        if (r) hit = { ...card(c, c.title, "Your Entertainment Profile", S5_SEARCH_HREFS.profile()), id: r.id };
+        break;
+      }
+      case "history": {
+        const r = db.prepare(`SELECT id, kind, subject, subject_id, media_id, occurred_at, source FROM history_event WHERE id = ?`).get(n) as { id: number; kind: string; subject: string; subject_id: number | null; media_id: number | null; occurred_at: string; source: string } | undefined;
+        if (r) {
+          const m = r.media_id ? (mediaOf.get(r.media_id) as M | undefined) : undefined;
+          const label = HISTORY_KIND_LABEL[r.kind] ?? "Change";
+          hit = { ...card(c, c.title, `${label} · ${r.occurred_at.slice(0, 10)}${r.source !== "recorded" ? ` (${r.source})` : ""}`, S5_SEARCH_HREFS.history(r.id), m?.poster_url ?? null, m?.type ?? null), id: r.id };
+          // Events about a character or a moment follow that record's spoiler rule.
+          if (r.subject === "character" && r.subject_id != null) {
+            if (!characterVisibility(db, [r.subject_id], shield).get(r.subject_id)) hit.visible = false;
+          } else if (r.subject === "moment" && r.subject_id != null) {
+            const mo = db.prepare(`SELECT media_id, episode_id, unit_id, spoiler FROM moment WHERE id = ?`).get(r.subject_id) as { media_id: number; episode_id: number | null; unit_id: number | null; spoiler: SpoilerLevel } | undefined;
+            if (mo) pos = { mediaId: mo.media_id, episodeId: mo.episode_id, unitId: mo.unit_id, spoiler: mo.spoiler };
+          }
+        }
+        break;
+      }
+      case "bridge": {
+        // Re-checked against the Bridge area's authorisation at response time (revoked → gone).
+        const r = bridgeSearchRecords(db).find((x) => x.ref === c.ref);
+        if (r) hit = { ...card(c, r.title, r.subtitle, r.href), id: Number(r.ref) || 0 };
         break;
       }
       case "release": {

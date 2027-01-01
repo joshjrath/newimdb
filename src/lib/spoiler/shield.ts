@@ -1,4 +1,5 @@
 import { getDb, type DB } from "../db";
+import { finishedTitleSet, getSpoilerPrefs } from "./prefs";
 
 /**
  * Spoiler Shield: one definition of "how far you've got", used everywhere that could reveal
@@ -52,6 +53,16 @@ export interface Progress {
    * conservatively: only the contiguous frontier counts, as if the title weren't completed.
    */
   completionUnverified?: boolean;
+  /**
+   * Sprint 05: you said you finished this title although episode/chapter history is incomplete
+   * (spoiler setting only; status must be "completed"). Every released part counts as seen.
+   */
+  treatedAsFinished?: boolean;
+  /**
+   * Sprint 05: the reveal limit was extended by progress in an adaptation or source, through
+   * mappings you marked exact or your own (only when the adaptation-reveal preference is on).
+   */
+  viaAdaptation?: { mediaId: number; upTo: number };
   /** Which continuity `frontier` describes ('main' for shows and the main reading continuity). */
   continuity: string;
   /** Other reading continuities, each with its own frontier. */
@@ -61,6 +72,16 @@ export interface Progress {
 const MAIN_SEGMENTS = `('season','cour')`;
 
 export function progressFor(mediaIds: number[], db: DB = getDb(), today = new Date().toISOString().slice(0, 10)): Map<number, Progress> {
+  const out = progressForInner(mediaIds, db, today);
+  try {
+    if (out.size && getSpoilerPrefs(db).adaptationReveal) applyAdaptationReveal(out, db);
+  } catch {
+    /* adaptation tables not available in older schemas */
+  }
+  return out;
+}
+
+function progressForInner(mediaIds: number[], db: DB, today = new Date().toISOString().slice(0, 10)): Map<number, Progress> {
   const out = new Map<number, Progress>();
   const ids = [...new Set(mediaIds)].filter((x) => Number.isInteger(x));
   if (!ids.length) return out;
@@ -133,9 +154,18 @@ export function progressFor(mediaIds: number[], db: DB = getDb(), today = new Da
   }
 
   // Effective reveal limit.
+  let finishedOverride = new Set<number>();
+  try {
+    finishedOverride = finishedTitleSet(db);
+  } catch {
+    /* no settings table in very old schemas */
+  }
   for (const p of out.values()) {
     p.limit = p.frontier;
     if (!p.finished) continue;
+    // "I finished this" (completed titles only): tracking gaps are not held against you.
+    const override = finishedOverride.has(p.mediaId);
+    if (override) p.treatedAsFinished = true;
     if (p.total === 0) {
       // Nothing positioned to be careful about (a film, a book without chapters): fully revealed
       // — unless the catalogue says it is still airing.
@@ -152,13 +182,109 @@ export function progressFor(mediaIds: number[], db: DB = getDb(), today = new Da
     // part is uncertain progress and is NOT trusted (only the frontier counts). Watching ahead
     // out of order never extends the limit.
     const released = lastAired === Infinity ? Number.MAX_SAFE_INTEGER : lastAired;
-    if (p.tracked) {
+    if (p.tracked && !override) {
       p.completionUnverified = (p.frontier ?? 0) < Math.min(released, maxPos);
       p.limit = p.frontier;
-    } else p.limit = released;
+    } else p.limit = Math.max(released, p.frontier ?? 0);
     p.revealAll = !airing.has(p.mediaId) && !p.completionUnverified && (p.limit ?? 0) >= maxPos && Object.keys(p.continuities).length <= 1;
   }
   return out;
+}
+
+/**
+ * Adaptation ↔ source reveal (Sprint 05, off unless the owner turns it on). Uses ONLY mappings
+ * marked `exact` or `user`; approximate/unknown mappings and anime-original episodes never reveal.
+ * Contiguous, like everything else:
+ *  - anime → manga: the episodes within the anime's contiguous limit, in order from episode 1, whose
+ *    mapped chapter ranges cover the manga's main continuity from its first chapter without a gap,
+ *    extend the manga's limit to the end of that covered run;
+ *  - manga → anime: episodes from episode 1 whose mapped range ends within the manga's limit
+ *    extend the anime's limit through the last such consecutive episode.
+ * The limit is only ever raised, never lowered, and nothing is marked watched or read.
+ */
+function applyAdaptationReveal(out: Map<number, Progress>, db: DB) {
+  const ids = [...out.keys()];
+  if (!ids.length) return;
+  const ph = ids.map(() => "?").join(",");
+  const maps = db
+    .prepare(
+      `SELECT am.media_id AS anime, am.source_media_id AS src, am.episode_id AS ep,
+              fu.sort_key AS fromSk, tu.sort_key AS toSk, COALESCE(NULLIF(TRIM(fu.continuity), ''), 'main') AS cont
+         FROM adaptation_map am JOIN reading_unit fu ON fu.id = am.from_unit_id JOIN reading_unit tu ON tu.id = COALESCE(am.to_unit_id, am.from_unit_id)
+        WHERE am.precision IN ('exact','user') AND am.anime_original = 0 AND am.episode_id IS NOT NULL
+          AND (am.media_id IN (${ph}) OR am.source_media_id IN (${ph}))`,
+    )
+    .all(...ids, ...ids) as { anime: number; src: number; ep: number; fromSk: number; toSk: number; cont: string }[];
+  if (!maps.length) return;
+  const pairs = new Map<string, typeof maps>();
+  for (const m of maps) {
+    if (m.cont !== "main") continue;
+    const k = `${m.anime}:${m.src}`;
+    pairs.set(k, [...(pairs.get(k) ?? []), m]);
+  }
+  for (const [k, rows] of pairs) {
+    const [anime, src] = k.split(":").map(Number);
+    const need = [anime, src].filter((x) => !out.has(x));
+    const extra = need.length ? progressNoAdapt(need, db) : new Map<number, Progress>();
+    const pa = out.get(anime) ?? extra.get(anime);
+    const ps = out.get(src) ?? extra.get(src);
+    if (!pa || !ps) continue;
+    const pos = new Map((db.prepare(`SELECT e.id, ROW_NUMBER() OVER (ORDER BY s.position, s.id, e.number, e.id) AS p FROM episode e JOIN segment s ON s.id = e.segment_id WHERE s.media_id = ? AND s.kind IN ('season','cour')`).all(anime) as { id: number; p: number }[]).map((r) => [r.id, r.p]));
+    const byPos = new Map<number, { fromSk: number; toSk: number }[]>();
+    for (const r of rows) {
+      const p = pos.get(r.ep);
+      if (p == null) continue;
+      byPos.set(p, [...(byPos.get(p) ?? []), { fromSk: r.fromSk, toSk: r.toSk }]);
+    }
+    const sks = (db.prepare(`SELECT sort_key FROM reading_unit WHERE media_id = ? AND kind IN ('chapter','issue','part') AND COALESCE(NULLIF(TRIM(continuity), ''), 'main') = 'main' ORDER BY sort_key`).pluck().all(src) as number[]);
+    const firstSk = sks.length ? sks[0] : null;
+    // anime → manga
+    const aLimit = pa.revealAll ? Infinity : (pa.limit ?? 0);
+    if (out.has(src) && firstSk != null && aLimit > 0) {
+      // Ranges of the watched episodes, in order from episode 1; an unmapped episode ends the chain.
+      const ranges: { fromSk: number; toSk: number }[] = [];
+      for (let e = 1; e <= Math.min(aLimit, pos.size); e++) {
+        const rs = byPos.get(e);
+        if (!rs) break;
+        ranges.push(...rs);
+      }
+      // Cover the manga's chapters from the first one, without a gap.
+      let i = 0;
+      let covered: number | null = null;
+      while (i < sks.length) {
+        const here = sks[i];
+        const reach = Math.max(-Infinity, ...ranges.filter((r) => r.fromSk <= here && r.toSk >= here).map((r) => r.toSk));
+        if (!Number.isFinite(reach)) break;
+        covered = reach;
+        while (i < sks.length && sks[i] <= reach) i++;
+      }
+      const s = out.get(src)!;
+      if (covered != null && (s.limit == null || covered > s.limit) && !s.revealAll) {
+        s.limit = covered;
+        s.viaAdaptation = { mediaId: anime, upTo: covered };
+      }
+    }
+    // manga → anime
+    const sLimit = ps.revealAll ? Infinity : (ps.limit ?? null);
+    if (out.has(anime) && sLimit != null) {
+      let upTo = 0;
+      for (let e = 1; e <= pos.size; e++) {
+        const rs = byPos.get(e);
+        if (!rs || !rs.every((r) => r.toSk <= sLimit)) break;
+        upTo = e;
+      }
+      const a = out.get(anime)!;
+      if (upTo > 0 && (a.limit == null || upTo > a.limit) && !a.revealAll) {
+        a.limit = upTo;
+        a.viaAdaptation = { mediaId: src, upTo };
+      }
+    }
+  }
+}
+
+/** Progress without the adaptation step (the other side of a mapping, computed on its own). */
+function progressNoAdapt(ids: number[], db: DB): Map<number, Progress> {
+  return progressForInner(ids, db);
 }
 
 function mainContinuityOf(list: { cont: string }[]) {

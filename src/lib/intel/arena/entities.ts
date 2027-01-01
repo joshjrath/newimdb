@@ -7,6 +7,7 @@ import { getSettings } from "../../repo/eco/prefs";
 import { progressFor } from "../../spoiler/shield";
 import { resolveSubjects } from "../../s4/depth/reveal";
 import { positionsRevealed, roleRowsFor, rolesRevealed } from "../../spoiler/guard";
+import { getSpoilerPrefs } from "../../spoiler/prefs";
 
 /**
  * What can go into the Arena, per subject and scope. Only things you have experienced are
@@ -107,6 +108,7 @@ export function candidates(db: DB, subject: ArenaSubject, scope: string): Entity
       const ok = rolesRevealed(list.map((r) => roles.get(`${r.id}:${r.mid}`) ?? { media_id: Number(r.mid), first_sort: (r.first_sort as number | null) ?? null }), { shield }, db);
       const prog = progressFor(list.map((r) => Number(r.mid)), db);
       const out = new Map<number, Entity>();
+      const knownShown = !shield || getSpoilerPrefs(db).showKnownCharacters;
       // Revealed rows first, so a card's subtitle never names a title where they're still hidden.
       const order = list.map((_, i) => i).sort((a, b) => Number(ok[b]) - Number(ok[a]));
       order.forEach((i) => {
@@ -114,7 +116,7 @@ export function candidates(db: DB, subject: ArenaSubject, scope: string): Entity
         const id = Number(r.id);
         if (out.has(id)) return;
         // You rated or favourited them yourself: you've met them.
-        const known = r.rating != null || Number(r.favorite) === 1;
+        const known = knownShown && (r.rating != null || Number(r.favorite) === 1);
         const p = prog.get(Number(r.mid));
         const started = Boolean(p?.started || p?.finished);
         const visible = known || (started && ok[i]);

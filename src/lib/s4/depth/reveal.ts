@@ -4,6 +4,7 @@ import type { MediaType } from "../../domain/types";
 import { getSettings } from "../../repo/eco/prefs";
 import { positionsRevealed, rolesRevealed, type RoleRow } from "../../spoiler/guard";
 import { progressFor, type Progress } from "../../spoiler/shield";
+import { getSpoilerPrefs } from "../../spoiler/prefs";
 import type { SubjectCard, SubjectKind, SubjectRef } from "../contracts";
 
 /**
@@ -65,11 +66,14 @@ export function characterVisibility(ids: number[] | null, db: DB = getDb(), shie
   const byChar = new Map<number, AppearanceReveal[]>();
   roles.forEach((r, i) => byChar.set(r.character_id, [...(byChar.get(r.character_id) ?? []), { mediaId: r.media_id, revealed: rev[i] }]));
   const out = new Map<number, CharacterReveal>();
+  // Sprint 05 preference (default on = the Sprint 04 behaviour): characters you rated, favourited or
+  // wrote about are shown before their first appearance. Off: they follow the same rule as anyone.
+  const knownShown = shield ? getSpoilerPrefs(db).showKnownCharacters : true;
   for (const c of chars) {
     const apps = byChar.get(c.id) ?? [];
     const known = c.rating != null || Number(c.favorite) === 1 || Boolean(c.note?.trim());
     // A character with no titles attached has nothing to spoil.
-    const visible = !shield || known || apps.length === 0 || apps.some((a) => a.revealed);
+    const visible = !shield || (known && knownShown) || apps.length === 0 || apps.some((a) => a.revealed);
     out.set(c.id, { visible, known, appearances: apps });
   }
   return out;
