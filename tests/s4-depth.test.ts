@@ -178,6 +178,18 @@ describe("Rating Laboratory", () => {
     expect(() => setSubjectScores("media", a.id, [{ criterion: "story", score: 7 }])).toThrow(/half stars/);
     expect(() => setSubjectScores("media", a.id, [{ criterion: "nonsense_key", score: 3 }])).toThrow(/no criterion/);
   });
+  it("scores a built-in criterion before the criteria list was ever read (built-ins are ensured on write, idempotently)", () => {
+    const a = film("Fresh Lab Film", 4, null);
+    expect(db.prepare(`SELECT COUNT(*) n FROM rating_criterion`).get()).toEqual({ n: 0 });
+    setSubjectScores("media", a, [{ criterion: "story", score: 4 }]);
+    const n = (db.prepare(`SELECT COUNT(*) n FROM rating_criterion`).get() as { n: number }).n;
+    expect(n).toBeGreaterThan(1);
+    setSubjectScores("media", a, [{ criterion: "story", score: 3.5 }, { criterion: "characters", score: 4 }]);
+    expect((db.prepare(`SELECT COUNT(*) n FROM rating_criterion`).get() as { n: number }).n).toBe(n);
+    expect(db.prepare(`SELECT builtin FROM rating_criterion WHERE key = 'story'`).get()).toEqual({ builtin: 1 });
+    expect(db.prepare(`SELECT criterion, score FROM criterion_score WHERE media_id = ? ORDER BY criterion`).all(a)).toEqual([{ criterion: "characters", score: 4 }, { criterion: "story", score: 3.5 }]);
+    expect(overall(a)).toBe(4);
+  });
   it("your own default template replaces the built-in for its kind", () => {
     saveTemplate({ name: "My anime", subject: "media", kinds: ["anime"], criteria: [{ key: "story", weight: 2 }, { key: "animation", weight: 1 }], isDefault: true });
     expect(templateFor("anime")?.name).toBe("My anime");
