@@ -230,4 +230,25 @@ describe("Sprint 05 records: uploaded files", () => {
     // restore bookkeeping is never exported or fingerprinted as personal data
     expect(JSON.stringify(exportAll())).not.toContain("backup.lastRebuildRestoreAt");
   });
+
+  it("a logical backup carries Recently deleted (e.g. a deleted journal entry) to a new library: listed, intact, not auto-restored", async () => {
+    sprint05Library(getDb());
+    const db = getDb();
+    const je = (db.prepare(`SELECT id FROM journal_entry WHERE uid = 'je1'`).get() as { id: number }).id;
+    const del = deleteUndoable(db, "journal_entry", { id: je }, "Journal entry “Fictional”");
+    const snap = (db.prepare(`SELECT snapshot FROM undo_entry WHERE token = ?`).get(del.undoToken) as { snapshot: string }).snapshot;
+    const before = buildInventory(db);
+    const b = roundTrip();
+    expect(b.recentlyDeleted?.some((u) => u.token === del.undoToken)).toBe(true);
+    fresh();
+    await restoreBackup(b, "replace");
+    const after = buildInventory(getDb());
+    expect(after.personal.recoverableDeletes.sha256).toBe(before.personal.recoverableDeletes.sha256);
+    expect((getDb().prepare(`SELECT snapshot FROM undo_entry WHERE token = ?`).get(del.undoToken) as { snapshot: string }).snapshot).toBe(snap);
+    expect(listRecentlyDeleted({}, getDb()).items.map((i) => i.label)).toContain("Journal entry “Fictional”");
+    expect(previewRestore(del.undoToken!, getDb())).toMatchObject({ ok: false });
+    // restoring the same backup again adds nothing
+    await restoreBackup(b, "merge", getDb());
+    expect((getDb().prepare(`SELECT COUNT(*) n FROM undo_entry WHERE token = ?`).get(del.undoToken) as { n: number }).n).toBe(1);
+  });
 });

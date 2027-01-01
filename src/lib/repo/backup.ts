@@ -5,7 +5,7 @@ import { REVIEW_SOURCES } from "../domain/types";
 import { ECO_STANDALONE, ECO_TABLES, LEGACY_STANDALONE, exportEco, importEco, onlyTables, repointEco, POLYMORPHIC_TABLES, type EcoImportResult } from "./ecoBackup";
 import { backupSegmentSchema, metadataSchema, mediaTypeSchema, reviewSchema } from "../schemas";
 import { audit } from "./audit";
-import { RESTORE_EPOCH_KEY } from "./eco/exactDelete";
+import { RESTORE_EPOCH_KEY, RESTORED_UNDO_KEY } from "./eco/exactDelete";
 import { getMediaDetail, insertMedia, metadataOf, restoreAssessments } from "./media";
 import { personIdForName } from "./people";
 import { exportRankings, restoreRankings } from "./rankings";
@@ -119,6 +119,15 @@ export const backupSchema = z.object({
     .optional(),
   /** v2: background jobs you switched on or off. */
   jobSettings: z.array(z.object({ key: z.string().max(80), enabled: z.boolean() })).max(200).optional(),
+  /**
+   * Sprint 05: Recently deleted (undo snapshots of deleted records, e.g. journal entries), carried
+   * verbatim so a logical backup never loses them. They hold rows by internal id, so on restore they
+   * are listed and kept intact but never put back automatically (see assertRestorableAfterBackupRestore).
+   */
+  recentlyDeleted: z.array(z.object({
+    token: z.string().min(1).max(200), label: z.string().max(2000), snapshot: z.string().max(50_000_000), createdAt: z.string().max(40), restoredAt: z.string().max(40).nullable(),
+    entity: z.string().max(80).nullable().optional(), entityId: z.number().int().nullable().optional(), expiresAt: z.string().max(40).nullable().optional(),
+  })).max(100_000).optional(),
   /** v3: games, books, manga and comics, sessions, characters, franchises, queue, calendar, Together, services… */
   ecosystem: z
     .object({
@@ -183,6 +192,9 @@ export function exportAll(db = getDb()): Backup {
       `SELECT source, external_id, media_id, content_hash, decision, payload, imported_at FROM import_record ORDER BY id`,
     ).map((r) => ({ source: r.source, externalId: r.external_id, uid: r.media_id == null ? null : uidOf.get(r.media_id) ?? null, contentHash: r.content_hash, decision: r.decision, payload: r.payload, importedAt: r.imported_at })),
     jobSettings: rows<{ key: string; enabled: number }>(`SELECT key, enabled FROM job_setting ORDER BY key`).map((j) => ({ key: j.key, enabled: Boolean(j.enabled) })),
+    recentlyDeleted: rows<{ token: string; label: string; snapshot: string; created_at: string; restored_at: string | null; entity?: string | null; entity_id?: number | null; expires_at?: string | null }>(
+      `SELECT * FROM undo_entry ORDER BY created_at, rowid`,
+    ).map((u) => ({ token: u.token, label: u.label, snapshot: u.snapshot, createdAt: u.created_at, restoredAt: u.restored_at, entity: u.entity ?? null, entityId: u.entity_id ?? null, expiresAt: u.expires_at ?? null })),
     // Sprint 05: with its creation time, so a restored genre filter is identical (older backups lack it).
     genres: listGenres(db).map(({ name, rules }) => ({ name, rules, createdAt: (db.prepare(`SELECT created_at FROM genre WHERE name = ?`).get(name) as { created_at: string } | undefined)?.created_at })),
     rankings: exportRankings(db),
@@ -476,6 +488,21 @@ export async function restoreBackup(b: Backup, mode: "merge" | "replace", db = g
     // older entries stay listed (nothing is lost) but are no longer put back automatically.
     if (mode === "replace" || counts.replaced > 0)
       db.prepare(`INSERT OR REPLACE INTO app_setting (key, value, updated_at) VALUES (?, ?, ?)`).run(RESTORE_EPOCH_KEY, nowIso(), nowIso());
+    // Recently deleted from the backup: added (never replacing an entry this library has), verbatim.
+    if (b.recentlyDeleted?.length) {
+      const extra = db.prepare(`SELECT 1 FROM pragma_table_info('undo_entry') WHERE name = 'expires_at'`).get();
+      const ins = extra
+        ? db.prepare(`INSERT OR IGNORE INTO undo_entry (token, label, snapshot, created_at, restored_at, entity, entity_id, expires_at) VALUES (?,?,?,?,?,?,?,?)`)
+        : db.prepare(`INSERT OR IGNORE INTO undo_entry (token, label, snapshot, created_at, restored_at) VALUES (?,?,?,?,?)`);
+      const added: string[] = [];
+      for (const u of b.recentlyDeleted)
+        if ((extra ? ins.run(u.token, u.label, u.snapshot, u.createdAt, u.restoredAt, u.entity ?? null, u.entityId ?? null, u.expiresAt ?? null) : ins.run(u.token, u.label, u.snapshot, u.createdAt, u.restoredAt)).changes) added.push(u.token);
+      if (added.length) {
+        const prev = (db.prepare(`SELECT value FROM app_setting WHERE key = ?`).get(RESTORED_UNDO_KEY) as { value: string } | undefined)?.value;
+        const list = [...new Set([...(prev ? (JSON.parse(prev) as string[]) : []), ...added])];
+        db.prepare(`INSERT OR REPLACE INTO app_setting (key, value, updated_at) VALUES (?, ?, ?)`).run(RESTORED_UNDO_KEY, JSON.stringify(list), nowIso());
+      }
+    }
     audit(db, "restore_backup", "library", null, { mode, ...counts, snapshot: path.basename(snapshot) });
   })();
   return { ...counts, ecosystem: eco, snapshot: path.basename(snapshot) };
