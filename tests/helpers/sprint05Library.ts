@@ -92,6 +92,9 @@ export function sprint05Library(db: DB) {
   // A boss rating whose boss was removed (orphaned, must be preserved)
   const boss2 = x(`INSERT INTO game_item (uid, media_id, kind, title, created_at, updated_at) VALUES ('gi-orphan', ?, 'boss', 'Removed boss', ?, ?)`, game.id, T, T);
   x(`INSERT INTO subject_rating (subject, subject_id, rating, review, created_at, updated_at) VALUES ('game_item', ?, 4, 'Brutal', ?, ?)`, boss2, T, T);
+  x(`INSERT INTO subject_score (subject, subject_id, criterion, score, updated_at) VALUES ('game_item', ?, 'design', 5, ?)`, boss2, T);
+  x(`INSERT INTO rating_history (subject, subject_id, criterion, score, context, recorded_at) VALUES ('game_item', ?, NULL, 4, 'first', ?)`, boss2, T);
+  x(`DELETE FROM game_item WHERE id = ?`, boss2); // the boss is removed; its rating, score and history stay (orphaned)
   void e3; void p2;
   return { ...base, d1, tn, j1, board };
 }

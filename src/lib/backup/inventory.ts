@@ -373,6 +373,11 @@ export function buildInventory(db: DB, opts: { bytes?: number; uploadsDir?: stri
     ["sync_receipt", "syncReceipts", `SELECT op_id, device_id, action, args_hash, status, result, received_at, resolved_at, resolution, ${M("x")} AS uid FROM sync_receipt x`, (r) => String(r.op_id), false],
   ];
   for (const [table, name, sql, key, perTitle] of S5) if (has(table)) domain(name, q(db, sql), key, perTitle ? (r) => (r.uid ? String(r.uid) : null) : undefined);
+  // Recently deleted, still recoverable (undo snapshots). Listed as personal so a migration or a
+  // full-backup restore proves they survived; a logical (JSON) backup can't carry them (they restore by
+  // row id), which BACKUP_RESTORE_REPORT.md documents.
+  if (has("undo_entry"))
+    domain("recoverableDeletes", q(db, `SELECT token, label, created_at, restored_at, snapshot FROM undo_entry`).map((r) => ({ token: r.token, label: r.label, created_at: r.created_at, restored_at: r.restored_at, snapshot_sha256: sha(String(r.snapshot)) })), (r) => String(r.token));
   // Sprint 05 columns on bridge tables: only rows that use them (or carry delivery state), so an older library compares equal.
   if (hasCol("bridge_connection", "retention"))
     domain("connectedAppsS5", q(db, `SELECT uid AS connection, allowed_host, retention, last_sync_at, last_error FROM bridge_connection WHERE allowed_host IS NOT NULL OR retention <> 'keep' OR last_sync_at IS NOT NULL OR last_error IS NOT NULL`), (r) => String(r.connection));

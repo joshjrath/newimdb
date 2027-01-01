@@ -80,8 +80,10 @@ describe("Sprint 05 records: backup and restore", () => {
     expect(db.prepare(`SELECT uid FROM rating_reflection WHERE deleted_at IS NOT NULL`).all()).toEqual([{ uid: "rr2" }]);
     // history whose subject is gone is kept (only the dead link is dropped)
     expect(db.prepare(`SELECT subject_id, after_json FROM history_event WHERE uid = 'he9'`).get()).toEqual({ subject_id: null, after_json: '{"rating":4}' });
-    // the orphaned boss rating is still there
-    expect(db.prepare(`SELECT r.rating FROM subject_rating r JOIN game_item g ON g.id = r.subject_id WHERE r.subject = 'game_item' AND g.uid = 'gi-orphan'`).get()).toEqual({ rating: 4 });
+    // the orphaned boss rating, score and rating history are still there (never dropped), still unattached
+    expect(db.prepare(`SELECT rating, review FROM subject_rating WHERE subject = 'game_item' AND review = 'Brutal'`).get()).toEqual({ rating: 4, review: "Brutal" });
+    expect(db.prepare(`SELECT COUNT(*) n FROM subject_rating r WHERE r.subject = 'game_item' AND NOT EXISTS (SELECT 1 FROM game_item g WHERE g.id = r.subject_id)`).get()).toEqual({ n: 1 });
+    expect(db.prepare(`SELECT COUNT(*) n FROM subject_score WHERE subject = 'game_item' AND criterion = 'design'`).get()).toEqual({ n: 1 });
     // pending outgoing events and durable cursors are restored
     expect(db.prepare(`SELECT status, attempts, ack FROM bridge_event`).get()).toEqual({ status: "pending", attempts: 2, ack: "acknowledged" });
     expect(db.prepare(`SELECT snapshot_complete FROM bridge_cursor`).get()).toEqual({ snapshot_complete: 1 });

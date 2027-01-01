@@ -204,6 +204,21 @@ const ENTITY_COLS: Record<string, { kind: string; ids: string[] }> = {
  * titles gives them new ids, so these rows are cleared and re-created from stable references (the
  * library's own rows first, so your values win; then anything only the backup has).
  */
+/**
+ * Sprint 05: an entity reference whose target no longer exists (an orphaned personal record, e.g. a
+ * boss rating whose boss was removed). Such rows are kept, never dropped: exported as ORPHAN + the old
+ * id, and restored with that id when no other record has taken it, otherwise with the id negated (so
+ * it can never attach to the wrong record). Library health lists them to reattach or keep.
+ */
+export const ORPHAN = String.fromCharCode(31) + "orphan" + String.fromCharCode(31);
+const REF_TABLE: Partial<Record<Ref, string>> = { ...UID_TABLE, unit: "reading_unit", segment: "segment", episode: "episode", person: "person", board: "ranking_board", goal: "goal", award_category: "award_category", draft_participant: "draft_participant", entrant: "tournament_entrant", tournament_match: "tournament_match" };
+/** The table an entity kind lives in (for orphan checks), or null for kinds without one. */
+export function tableForKind(kind: string): string | null {
+  if (kind === "arc") return "arc";
+  const r = ENTITY_REF[kind];
+  return r ? REF_TABLE[r] ?? null : null;
+}
+
 export const POLYMORPHIC_TABLES = ["arena_match", "board_entry", "subject_rating", "subject_score", "rating_history", "hall_of_fame", "award_nominee", "memory_link", "wiki_link", "lore_link", "journal_link", "profile_item"] as const;
 
 export type EcoBackup = {
@@ -311,13 +326,15 @@ export function exportEco(db: DB): EcoBackup {
           if (ref) {
             const v = enc(ref, r[col]);
             if (v == null) {
+              if (r[col] == null) continue; // no link at all (allowed where the column is nullable)
               if (t.softEntity) { o[col] = null; continue; }
-              continue rows;
+              o[col] = `${ORPHAN}${r[col]}`; // orphaned: kept, never dropped
+              continue;
             }
             o[col] = v;
           } else if (kind === "arc") {
             const a = db.prepare(`SELECT m.uid, a.name, a.first_ep FROM arc a JOIN media m ON m.id = a.media_id WHERE a.id = ?`).get(r[col]) as { uid: string; name: string; first_ep: number } | undefined;
-            if (!a) continue rows;
+            if (!a) { o[col] = `${ORPHAN}${r[col]}`; continue; }
             o[col] = [a.uid, a.name, a.first_ep].join(String.fromCharCode(31));
           }
         }
@@ -422,6 +439,14 @@ export function importEco(db: DB, eco: EcoBackup, result: EcoImportResult = { in
         for (const col of ec.ids) {
           let id: number | null = null;
           if (r[col] == null) continue;
+          if (typeof r[col] === "string" && (r[col] as string).startsWith(ORPHAN)) {
+            // An orphaned record: keep it, with its old id when free, else negated (never attached to the wrong record).
+            const old = Number((r[col] as string).slice(ORPHAN.length));
+            const target = tableForKind(kind);
+            const taken = target && hasTable(db, target) ? db.prepare(`SELECT 1 FROM ${target} WHERE id = ?`).get(old) : null;
+            o[col] = taken ? -Math.abs(old) : old;
+            continue;
+          }
           if (ref) id = dec(ref, r[col]);
           else if (kind === "arc") {
             const [uid, name, first] = String(r[col]).split(S);
