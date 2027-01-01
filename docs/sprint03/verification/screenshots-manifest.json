@@ -1,0 +1,615 @@
+{
+  "note": "All screenshots use FICTIONAL demo data in a scratch copy, never the owner's library. External catalogue providers are not configured in this sandbox, so catalogue items show their honest cached/unavailable states. Today's date in the sandbox is 2027-01-01, so “this year” views are nearly empty; Wrapped and the calendar are shown for 2026.",
+  "shots": [
+    {
+      "file": "desktop/home.png",
+      "route": "/",
+      "desc": "Home command centre",
+      "viewport": "desktop",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "desktop/assistant.png",
+      "route": "/assistant",
+      "desc": "Assistant (empty state with suggested questions and privacy note)",
+      "viewport": "desktop",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "desktop/dna.png",
+      "route": "/dna",
+      "desc": "Entertainment DNA dashboard",
+      "viewport": "desktop",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "desktop/discover.png",
+      "route": "/recommended",
+      "desc": "Discover: For you, every pick with its reasons",
+      "viewport": "desktop",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "desktop/discover_finish.png",
+      "route": "/recommended?mode=finish-something",
+      "desc": "Recommendations: Finish Something",
+      "viewport": "desktop",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "desktop/queue.png",
+      "route": "/queue",
+      "desc": "Queue with the planner",
+      "viewport": "desktop",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "desktop/arena.png",
+      "route": "/arena",
+      "desc": "Ranking Arena: pair, leaderboard with uncertainty, history",
+      "viewport": "desktop",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "desktop/wrapped.png",
+      "route": "/wrapped?year=2026",
+      "desc": "Wrapped 2026",
+      "viewport": "desktop",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "desktop/wrapped_month.png",
+      "route": "/wrapped?year=2026&month=12",
+      "desc": "Wrapped for one month",
+      "viewport": "desktop",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "desktop/wrapped_lifetime.png",
+      "route": "/wrapped?lifetime=1",
+      "desc": "Wrapped, all time",
+      "viewport": "desktop",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "desktop/wrapped_empty.png",
+      "route": "/wrapped?year=1990",
+      "desc": "Wrapped with nothing recorded: no invented content",
+      "viewport": "desktop",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "desktop/services.png",
+      "route": "/services",
+      "desc": "Services intelligence (per-currency spend, rates, usage)",
+      "viewport": "desktop",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "desktop/together.png",
+      "route": "/together/1",
+      "desc": "Together space with availability slots",
+      "viewport": "desktop",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "desktop/calendar.png",
+      "route": "/calendar?view=week&d=2026-12-14",
+      "desc": "Calendar week with time slots",
+      "viewport": "desktop",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "desktop/calendar_month.png",
+      "route": "/calendar?view=month&d=2026-12-14",
+      "desc": "Calendar month",
+      "viewport": "desktop",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "desktop/calendar_timeline.png",
+      "route": "/calendar?view=timeline&d=2026-12-14",
+      "desc": "Timeline with full labels",
+      "viewport": "desktop",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "desktop/insights.png",
+      "route": "/stats",
+      "desc": "Insights with interactive charts",
+      "viewport": "desktop",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "desktop/settings.png",
+      "route": "/studio/settings",
+      "desc": "Settings: assistant, notifications, time zone",
+      "viewport": "desktop",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "desktop/notifications.png",
+      "route": "/notifications",
+      "desc": "Notifications inbox (opted in)",
+      "viewport": "desktop",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "desktop/assistant_answer.png",
+      "route": "/assistant",
+      "desc": "Answer: title cards, evidence, “From your records” vs “Interpretation”, follow-ups",
+      "viewport": "desktop",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "desktop/assistant_confirm.png",
+      "route": "/assistant",
+      "desc": "Proposed change with an exact preview, waiting for confirmation (nothing saved yet)",
+      "viewport": "desktop",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "desktop/assistant_closest.png",
+      "route": "/assistant",
+      "desc": "Closest to finishing, with spoiler-safe episode codes",
+      "viewport": "desktop",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "desktop/assistant_cant_answer.png",
+      "route": "/assistant",
+      "desc": "Declining to invent an answer it can't ground in your records",
+      "viewport": "desktop",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "desktop/palette_ask.png",
+      "route": "/ (Ctrl+K)",
+      "desc": "Command palette with “Ask the Assistant”",
+      "viewport": "desktop",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "desktop/arena_after_vote.png",
+      "route": "/arena",
+      "desc": "Arena after a vote (undo offered)",
+      "viewport": "desktop",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "desktop/wrapped_export.png",
+      "route": "/wrapped",
+      "desc": "Privacy-conscious image export: choose what to include",
+      "viewport": "desktop",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "desktop/queue_weekend.png",
+      "route": "/queue",
+      "desc": "Planner: weekend plan with duration labels",
+      "viewport": "desktop",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "desktop/title_hub.png",
+      "route": "/watch/movies/28-the-salt-cartographer-film",
+      "desc": "Title page with the Ask button (tablet: poster beside the title)",
+      "viewport": "desktop",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "desktop/title_hub_ask.png",
+      "route": "title page",
+      "desc": "Ask about this title (opens the Assistant with the title as context)",
+      "viewport": "desktop",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "tablet/home.png",
+      "route": "/",
+      "desc": "Home command centre",
+      "viewport": "tablet",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "tablet/assistant.png",
+      "route": "/assistant",
+      "desc": "Assistant (empty state with suggested questions and privacy note)",
+      "viewport": "tablet",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "tablet/dna.png",
+      "route": "/dna",
+      "desc": "Entertainment DNA dashboard",
+      "viewport": "tablet",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "tablet/discover.png",
+      "route": "/recommended",
+      "desc": "Discover: For you, every pick with its reasons",
+      "viewport": "tablet",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "tablet/discover_finish.png",
+      "route": "/recommended?mode=finish-something",
+      "desc": "Recommendations: Finish Something",
+      "viewport": "tablet",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "tablet/queue.png",
+      "route": "/queue",
+      "desc": "Queue with the planner",
+      "viewport": "tablet",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "tablet/arena.png",
+      "route": "/arena",
+      "desc": "Ranking Arena: pair, leaderboard with uncertainty, history",
+      "viewport": "tablet",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "tablet/wrapped.png",
+      "route": "/wrapped?year=2026",
+      "desc": "Wrapped 2026",
+      "viewport": "tablet",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "tablet/wrapped_month.png",
+      "route": "/wrapped?year=2026&month=12",
+      "desc": "Wrapped for one month",
+      "viewport": "tablet",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "tablet/wrapped_lifetime.png",
+      "route": "/wrapped?lifetime=1",
+      "desc": "Wrapped, all time",
+      "viewport": "tablet",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "tablet/wrapped_empty.png",
+      "route": "/wrapped?year=1990",
+      "desc": "Wrapped with nothing recorded: no invented content",
+      "viewport": "tablet",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "tablet/services.png",
+      "route": "/services",
+      "desc": "Services intelligence (per-currency spend, rates, usage)",
+      "viewport": "tablet",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "tablet/together.png",
+      "route": "/together/1",
+      "desc": "Together space with availability slots",
+      "viewport": "tablet",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "tablet/calendar.png",
+      "route": "/calendar?view=week&d=2026-12-14",
+      "desc": "Calendar week with time slots",
+      "viewport": "tablet",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "tablet/calendar_month.png",
+      "route": "/calendar?view=month&d=2026-12-14",
+      "desc": "Calendar month",
+      "viewport": "tablet",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "tablet/calendar_timeline.png",
+      "route": "/calendar?view=timeline&d=2026-12-14",
+      "desc": "Timeline with full labels",
+      "viewport": "tablet",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "tablet/insights.png",
+      "route": "/stats",
+      "desc": "Insights with interactive charts",
+      "viewport": "tablet",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "tablet/settings.png",
+      "route": "/studio/settings",
+      "desc": "Settings: assistant, notifications, time zone",
+      "viewport": "tablet",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "tablet/notifications.png",
+      "route": "/notifications",
+      "desc": "Notifications inbox (opted in)",
+      "viewport": "tablet",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "tablet/assistant_answer.png",
+      "route": "/assistant",
+      "desc": "Answer: title cards, evidence, “From your records” vs “Interpretation”, follow-ups",
+      "viewport": "tablet",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "tablet/assistant_confirm.png",
+      "route": "/assistant",
+      "desc": "Proposed change with an exact preview, waiting for confirmation (nothing saved yet)",
+      "viewport": "tablet",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "tablet/assistant_closest.png",
+      "route": "/assistant",
+      "desc": "Closest to finishing, with spoiler-safe episode codes",
+      "viewport": "tablet",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "tablet/assistant_cant_answer.png",
+      "route": "/assistant",
+      "desc": "Declining to invent an answer it can't ground in your records",
+      "viewport": "tablet",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "tablet/palette_ask.png",
+      "route": "/ (Ctrl+K)",
+      "desc": "Command palette with “Ask the Assistant”",
+      "viewport": "tablet",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "tablet/arena_after_vote.png",
+      "route": "/arena",
+      "desc": "Arena after a vote (undo offered)",
+      "viewport": "tablet",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "tablet/wrapped_export.png",
+      "route": "/wrapped",
+      "desc": "Privacy-conscious image export: choose what to include",
+      "viewport": "tablet",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "tablet/queue_weekend.png",
+      "route": "/queue",
+      "desc": "Planner: weekend plan with duration labels",
+      "viewport": "tablet",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "tablet/title_hub.png",
+      "route": "/watch/movies/28-the-salt-cartographer-film",
+      "desc": "Title page with the Ask button (tablet: poster beside the title)",
+      "viewport": "tablet",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "tablet/title_hub_ask.png",
+      "route": "title page",
+      "desc": "Ask about this title (opens the Assistant with the title as context)",
+      "viewport": "tablet",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "mobile/home.png",
+      "route": "/",
+      "desc": "Home command centre",
+      "viewport": "mobile",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "mobile/assistant.png",
+      "route": "/assistant",
+      "desc": "Assistant (empty state with suggested questions and privacy note)",
+      "viewport": "mobile",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "mobile/dna.png",
+      "route": "/dna",
+      "desc": "Entertainment DNA dashboard",
+      "viewport": "mobile",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "mobile/discover.png",
+      "route": "/recommended",
+      "desc": "Discover: For you, every pick with its reasons",
+      "viewport": "mobile",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "mobile/discover_finish.png",
+      "route": "/recommended?mode=finish-something",
+      "desc": "Recommendations: Finish Something",
+      "viewport": "mobile",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "mobile/queue.png",
+      "route": "/queue",
+      "desc": "Queue with the planner",
+      "viewport": "mobile",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "mobile/arena.png",
+      "route": "/arena",
+      "desc": "Ranking Arena: pair, leaderboard with uncertainty, history",
+      "viewport": "mobile",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "mobile/wrapped.png",
+      "route": "/wrapped?year=2026",
+      "desc": "Wrapped 2026",
+      "viewport": "mobile",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "mobile/wrapped_month.png",
+      "route": "/wrapped?year=2026&month=12",
+      "desc": "Wrapped for one month",
+      "viewport": "mobile",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "mobile/wrapped_lifetime.png",
+      "route": "/wrapped?lifetime=1",
+      "desc": "Wrapped, all time",
+      "viewport": "mobile",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "mobile/wrapped_empty.png",
+      "route": "/wrapped?year=1990",
+      "desc": "Wrapped with nothing recorded: no invented content",
+      "viewport": "mobile",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "mobile/services.png",
+      "route": "/services",
+      "desc": "Services intelligence (per-currency spend, rates, usage)",
+      "viewport": "mobile",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "mobile/together.png",
+      "route": "/together/1",
+      "desc": "Together space with availability slots",
+      "viewport": "mobile",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "mobile/calendar.png",
+      "route": "/calendar?view=week&d=2026-12-14",
+      "desc": "Calendar week with time slots",
+      "viewport": "mobile",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "mobile/calendar_month.png",
+      "route": "/calendar?view=month&d=2026-12-14",
+      "desc": "Calendar month",
+      "viewport": "mobile",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "mobile/calendar_timeline.png",
+      "route": "/calendar?view=timeline&d=2026-12-14",
+      "desc": "Timeline with full labels",
+      "viewport": "mobile",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "mobile/insights.png",
+      "route": "/stats",
+      "desc": "Insights with interactive charts",
+      "viewport": "mobile",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "mobile/settings.png",
+      "route": "/studio/settings",
+      "desc": "Settings: assistant, notifications, time zone",
+      "viewport": "mobile",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "mobile/notifications.png",
+      "route": "/notifications",
+      "desc": "Notifications inbox (opted in)",
+      "viewport": "mobile",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "mobile/assistant_answer.png",
+      "route": "/assistant",
+      "desc": "Answer: title cards, evidence, “From your records” vs “Interpretation”, follow-ups",
+      "viewport": "mobile",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "mobile/assistant_confirm.png",
+      "route": "/assistant",
+      "desc": "Proposed change with an exact preview, waiting for confirmation (nothing saved yet)",
+      "viewport": "mobile",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "mobile/assistant_closest.png",
+      "route": "/assistant",
+      "desc": "Closest to finishing, with spoiler-safe episode codes",
+      "viewport": "mobile",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "mobile/assistant_cant_answer.png",
+      "route": "/assistant",
+      "desc": "Declining to invent an answer it can't ground in your records",
+      "viewport": "mobile",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "mobile/palette_ask.png",
+      "route": "/ (Ctrl+K)",
+      "desc": "Command palette with “Ask the Assistant”",
+      "viewport": "mobile",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "mobile/arena_after_vote.png",
+      "route": "/arena",
+      "desc": "Arena after a vote (undo offered)",
+      "viewport": "mobile",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "mobile/wrapped_export.png",
+      "route": "/wrapped",
+      "desc": "Privacy-conscious image export: choose what to include",
+      "viewport": "mobile",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "mobile/queue_weekend.png",
+      "route": "/queue",
+      "desc": "Planner: weekend plan with duration labels",
+      "viewport": "mobile",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "mobile/title_hub.png",
+      "route": "/watch/movies/28-the-salt-cartographer-film",
+      "desc": "Title page with the Ask button (tablet: poster beside the title)",
+      "viewport": "mobile",
+      "data": "fictional demo data"
+    },
+    {
+      "file": "mobile/title_hub_ask.png",
+      "route": "title page",
+      "desc": "Ask about this title (opens the Assistant with the title as context)",
+      "viewport": "mobile",
+      "data": "fictional demo data"
+    }
+  ],
+  "errors": []
+}

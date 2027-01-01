@@ -1,0 +1,64 @@
+== baseline checksum (must be unchanged)
+<scratch>/s01/baseline/watch.db: OK
+== commit
+793dea0295539b0a5d8e125bea6c8b73ce698ca8
+
+== A. direct v24 -> v29
+Inventory written to <scratch>/s03/final/logs/before-v24.json
+schema version after: { version: 29 }
+Compared with <scratch>/s03/final/logs/before-v24.json:
+  Personal records: IDENTICAL (every fingerprint matches)
+  + externalIds: 7 records (a kind of record the older schema couldn't hold; not a loss)
+  - table list: 2 -> 2 rows, content changed
+  - table list_item: 9 -> 9 rows, content changed
+  - table schema_version: 1 -> 1 rows, content changed
+  - table media_external_id: absent -> 7 rows, content changed
+pre-migration backups:
+watch-2027-01-01T08-45-49-368Z-auto-before-schema-25.db
+
+== B. stepwise v24 -> v25 (sprint01) -> v27 (sprint02) -> v29
+sprint01-complete -> { version: 25 }
+sprint02-complete -> { version: 27 }
+schema version after: { version: 29 }
+Compared with <scratch>/s03/final/logs/before-v24.json:
+  Personal records: IDENTICAL (every fingerprint matches)
+  + externalIds: 7 records (a kind of record the older schema couldn't hold; not a loss)
+  - table list: 2 -> 2 rows, content changed
+  - table list_item: 9 -> 9 rows, content changed
+  - table schema_version: 1 -> 1 rows, content changed
+  - table media_external_id: absent -> 7 rows, content changed
+watch-2027-01-01T08-45-49-549Z-auto-before-schema-25.db
+watch-2027-01-01T08-45-49-615Z-auto-before-schema-26.db
+watch-2027-01-01T08-45-49-704Z-auto-before-schema-28.db
+
+== C. Sprint 02 demo (v27, 28 titles, uploads) -> v29
+Inventory written to <scratch>/s03/final/logs/before-v27.json
+schema version after: { version: 29 }
+Compared with <scratch>/s03/final/logs/before-v27.json:
+  Personal records: IDENTICAL (every fingerprint matches)
+  - table schema_version: 1 -> 1 rows, content changed
+
+== D. full backup -> isolated restore -> verify (migrated demo)
+Created:   2027-01-01T08:45:50.201Z
+Size:      40.0 MB, 61 files
+SHA-256:   fb729bffcd30697cd1da79b52b13e56373728222311b64c617fa6706d1722cb5
+Integrity: ok, foreign-key violations: 0
+Titles:    {"anime":6,"book":3,"comic":2,"game":3,"manga":2,"movie":11,"tv":1}
+PASS  archive extracted (61 files)
+PASS  every file matches MANIFEST.sha256 (60 checked)
+PASS  PRAGMA integrity_check: ok
+PASS  PRAGMA foreign_key_check: 0 violations
+PASS  personal records identical to backup-time inventory (68 kinds, 28 titles)
+PASS  every table byte-identical (81 tables)
+PASS  personal records identical to <scratch>/s03/final/logs/after-v27.json
+PASS  uploaded images used by the library present and readable (56 referenced)
+Summary: {"anime":6,"book":3,"comic":2,"game":3,"manga":2,"movie":11,"tv":1}; 22 episodes watched, 4 rated; 1 rewatches; 9 list memberships
+ALL CHECKS PASSED
+
+== E. rollback: restore the pre-migration automatic backup and compare with the original
+Compared with <scratch>/s03/final/logs/before-v27.json:
+  Personal records: IDENTICAL (every fingerprint matches)
+rollback schema: { version: 27 }
+
+== baseline checksum after
+<scratch>/s01/baseline/watch.db: OK

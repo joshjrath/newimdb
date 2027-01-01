@@ -1,0 +1,202 @@
+{
+  "generatedAt": "2027-01-01T08:45:29.428Z",
+  "titles": 6000,
+  "node": "v22.23.5",
+  "rows": [
+    {
+      "name": "open + migrate (incl. verified snapshot if needed)",
+      "medianMs": 9,
+      "maxMs": 9,
+      "runs": 1
+    },
+    {
+      "name": "analytics ledger, rebuilt (after a write)",
+      "coldMs": 126.1,
+      "medianMs": 106.9,
+      "maxMs": 117.2,
+      "runs": 5
+    },
+    {
+      "name": "analytics ledger, cached (no writes since)",
+      "coldMs": 0.2,
+      "medianMs": 0,
+      "maxMs": 0.1,
+      "runs": 5
+    },
+    {
+      "name": "analytics summarize (lifetime)",
+      "coldMs": 16.9,
+      "medianMs": 7.3,
+      "maxMs": 10.8,
+      "runs": 5
+    },
+    {
+      "name": "Insights: period summary (90d)",
+      "coldMs": 20.1,
+      "medianMs": 4.5,
+      "maxMs": 6.8,
+      "runs": 5
+    },
+    {
+      "name": "Insights: lifetime stats",
+      "coldMs": 48.5,
+      "medianMs": 41.9,
+      "maxMs": 43.3,
+      "runs": 5
+    },
+    {
+      "name": "Insights: heatmap/streaks",
+      "coldMs": 79.2,
+      "medianMs": 70.5,
+      "maxMs": 79.2,
+      "runs": 5
+    },
+    {
+      "name": "Insights: per-format",
+      "coldMs": 19.4,
+      "medianMs": 13.2,
+      "maxMs": 13.8,
+      "runs": 5
+    },
+    {
+      "name": "Home",
+      "coldMs": 109.9,
+      "medianMs": 94.2,
+      "maxMs": 95.9,
+      "runs": 5
+    },
+    {
+      "name": "Library: all, first page",
+      "coldMs": 8.1,
+      "medianMs": 7.2,
+      "maxMs": 7.4,
+      "runs": 5
+    },
+    {
+      "name": "Library: filter anime watching",
+      "coldMs": 1.6,
+      "medianMs": 0.8,
+      "maxMs": 0.9,
+      "runs": 5
+    },
+    {
+      "name": "Library: search 'amber'",
+      "coldMs": 3.6,
+      "medianMs": 3.2,
+      "maxMs": 3.2,
+      "runs": 5
+    },
+    {
+      "name": "Diary: one year",
+      "coldMs": 16.1,
+      "medianMs": 13.6,
+      "maxMs": 15.1,
+      "runs": 5
+    },
+    {
+      "name": "Goals",
+      "coldMs": 0.9,
+      "medianMs": 0.4,
+      "maxMs": 0.5,
+      "runs": 5
+    },
+    {
+      "name": "Rankings: movies",
+      "coldMs": 3,
+      "medianMs": 2.2,
+      "maxMs": 2.5,
+      "runs": 5
+    },
+    {
+      "name": "Queue",
+      "coldMs": 0.4,
+      "medianMs": 0,
+      "maxMs": 0,
+      "runs": 5
+    },
+    {
+      "name": "Spoiler shield: progress for every title",
+      "coldMs": 80.2,
+      "medianMs": 48.9,
+      "maxMs": 52.2,
+      "runs": 3
+    },
+    {
+      "name": "Backup: JSON export",
+      "coldMs": 303.6,
+      "medianMs": 293.6,
+      "maxMs": 298,
+      "runs": 3
+    },
+    {
+      "name": "Inventory fingerprint",
+      "coldMs": 865.3,
+      "medianMs": 818.5,
+      "maxMs": 863.2,
+      "runs": 3
+    },
+    {
+      "name": "Recommendations: for-you",
+      "coldMs": 87.5,
+      "medianMs": 66.2,
+      "maxMs": 73.2,
+      "runs": 3
+    },
+    {
+      "name": "DNA profile",
+      "coldMs": 27,
+      "medianMs": 29,
+      "maxMs": 29.3,
+      "runs": 3
+    },
+    {
+      "name": "Arena leaderboard (movies)",
+      "coldMs": 36.2,
+      "medianMs": 23.4,
+      "maxMs": 26.8,
+      "runs": 3
+    },
+    {
+      "name": "Planner: tonight",
+      "coldMs": 5.5,
+      "medianMs": 2.7,
+      "maxMs": 3.1,
+      "runs": 3
+    },
+    {
+      "name": "Services insight",
+      "coldMs": 0.7,
+      "medianMs": 0,
+      "maxMs": 0,
+      "runs": 3
+    },
+    {
+      "name": "Wrapped: 2026",
+      "coldMs": 96.6,
+      "medianMs": 74.5,
+      "maxMs": 83.7,
+      "runs": 3
+    },
+    {
+      "name": "Assistant: \"what should I watch tonight?\"",
+      "coldMs": 20.5,
+      "medianMs": 15.8,
+      "maxMs": 17,
+      "runs": 3
+    },
+    {
+      "name": "Assistant: \"which anime am I closest to finishing?\"",
+      "coldMs": 15.9,
+      "medianMs": 13.8,
+      "maxMs": 14.6,
+      "runs": 3
+    },
+    {
+      "name": "Assistant: \"what did I watch but never rate?\"",
+      "coldMs": 11,
+      "medianMs": 11.5,
+      "maxMs": 11.8,
+      "runs": 3
+    }
+  ]
+}
