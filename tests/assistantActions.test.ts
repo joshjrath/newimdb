@@ -125,7 +125,7 @@ describe("forbidden actions", () => {
   });
   it("the assistant's action registry contains no delete/rate/progress/purchase action", () => {
     const mine = Object.keys(ACTIONS).filter((k) => k.startsWith("assistant."));
-    expect(mine.sort()).toEqual(["assistant.apply", "assistant.cancel", "assistant.propose", "assistant.settings", "assistant.undo"]);
+    expect(mine.sort()).toEqual(["assistant.apply", "assistant.decline", "assistant.propose", "assistant.settings", "assistant.undo"]);
   });
 });
 

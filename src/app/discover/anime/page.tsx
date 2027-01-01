@@ -28,7 +28,7 @@ export default async function BrowseAnime({ searchParams }: { searchParams: Prom
   const href = (n: number) => `/discover/anime?${new URLSearchParams({ ...Object.fromEntries(Object.entries(sp).filter((e): e is [string, string] => Boolean(e[1]))), page: String(n) })}`;
   return (
     <Shell active="recommended">
-      <Link className="crumb" href="/recommended">← Recommended</Link>
+      <Link className="crumb" href="/recommended?for=anime">← Anime recommendations</Link>
       <header className="page-head">
         <div>
           <h1>Browse anime</h1>

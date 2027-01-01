@@ -94,7 +94,7 @@ The flow for any of them:
    - It deletes the plan, but refuses if you've edited the plan since.
    - It removes only the list items the proposal added.
    - It is idempotent.
-4. **`assistant.cancel`** discards a pending proposal.
+4. **`assistant.decline`** discards a pending proposal.
 
 Anything else is refused:
 

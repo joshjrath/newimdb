@@ -26,7 +26,7 @@ export default async function DiscoverTitlePage({ params }: { params: Promise<{ 
   const follows = p.related.find((r) => r.type === "PREQUEL" && r.card?.mine);
   return (
     <Shell active="recommended">
-      <Link className="crumb" href="/recommended">← Recommended</Link>
+      <Link className="crumb" href="/recommended?for=anime">← Anime recommendations</Link>
       <article className="dt" style={e.color ? ({ "--dt": e.color } as React.CSSProperties) : undefined}>
         <div className="dt-hero">
           <Poster url={e.cover} title={e.title} priority />

@@ -99,7 +99,7 @@ export function Conversation({
     }
   };
   const cancelSheet = async () => {
-    if (sheet) await eco("assistant.cancel", { token: sheet.token }).catch(() => {});
+    if (sheet) await eco("assistant.decline", { token: sheet.token }).catch(() => {});
     setSheet(null);
   };
   const undo = async (token: string) => {
