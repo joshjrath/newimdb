@@ -3,8 +3,10 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { loadOwnerMedia, requireOwnerPage } from "@/lib/guard";
 import { Shell } from "@/components/Shell";
+import { ArtworkTheme } from "@/components/ui/ArtworkTheme";
+import { QuickEdit } from "@/components/hub/QuickEdit";
+import { posterSrc } from "@/lib/posterSrc";
 import { Poster } from "@/components/Poster";
-import { Stars } from "@/components/Stars";
 import { StatusPill } from "@/components/StatusPill";
 import { EpisodesSection } from "@/components/EpisodesSection";
 import { episodeViewOf, listArcs } from "@/lib/repo/arcs";
@@ -70,7 +72,14 @@ export default async function DetailPage({ params, searchParams }: { params: Par
   return (
     <Shell active={cat}>
       <Link className="crumb" href={`/watch/${cat}`}>← {CATEGORY_LABEL[cat]}</Link>
-      <article className="stack">
+      <article className="stack hub" data-art>
+        <ArtworkTheme url={m.backdropUrl ?? m.posterUrl} />
+        {(m.backdropUrl ?? m.posterUrl) && (
+          <div className="hub-backdrop" aria-hidden="true">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={posterSrc(m.backdropUrl ?? m.posterUrl)!} alt="" />
+          </div>
+        )}
         <div className="detail-hero">
           <Poster url={m.posterUrl} title={m.title} contain priority />
           <div className="detail-head">
@@ -83,16 +92,14 @@ export default async function DetailPage({ params, searchParams }: { params: Par
                 <StatusPill status={r.status} />
                 {r.featured && <span>Featured</span>}
               </div>
-              <div className="my-rating" aria-label="My rating">
-                {r.rating != null ? <Stars value={r.rating} size={28} /> : <span className="hint">Not rated yet</span>}
-                {r.ratingLabel && <span className="label-text">{r.ratingLabel}</span>}
-              </div>
+              {r.ratingLabel && <span className="label-text">{r.ratingLabel}</span>}
               {m.imdb && (
                 <a className="imdb-badge big" href={m.imdbId ? `https://www.imdb.com/title/${m.imdbId}/` : undefined} target="_blank" rel="noopener noreferrer" title={m.imdb.votes ? `${m.imdb.votes.toLocaleString("en-GB")} votes on IMDb` : "IMDb rating"}>
                   <b>IMDb</b> {m.imdb.rating.toFixed(1)}
                 </a>
               )}
             </div>
+            <QuickEdit id={m.id} type={m.type} version={m.version} initial={{ rating: r.rating, status: r.status, watchedOn: r.watchedOn, watchedIn: r.watchedIn }} />
             <div className="review-card">
               {r.spoiler && r.body.trim() ? <SpoilerReveal>{body}</SpoilerReveal> : body}
               {m.genreFilters.length > 0 && (

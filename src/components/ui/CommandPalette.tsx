@@ -1,0 +1,236 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { api, posterSrc } from "@/lib/client/api";
+import { mediaHref } from "@/lib/domain/links";
+import { TYPE_LABEL, type MediaType } from "@/lib/domain/types";
+import { Icon } from "./Icon";
+
+type DeptLite = { key: string; label: string; href: string; blurb: string; icon: string };
+type Hit = { id: number; type: MediaType; title: string; year: number | null; posterUrl: string | null; status?: string };
+type Row =
+  | { kind: "title"; id: string; hit: Hit }
+  | { kind: "go"; id: string; label: string; sub: string; href: string; icon: string };
+
+const OPEN_EVENT = "palette:open";
+const ACTIONS: { label: string; sub: string; href: string; icon: string; words: string }[] = [
+  { label: "Add a title", sub: "Movie, show or anime, from IMDb/TMDB or by hand", href: "/studio/new", icon: "M12 5v14 M5 12h14", words: "add new create log" },
+  { label: "Import & backup", sub: "Letterboxd, IMDb, JSON backup, full backup", href: "/studio/import", icon: "M12 4v12 M7 11l5 5 5-5 M5 20h14", words: "import export backup restore letterboxd imdb" },
+  { label: "Data health", sub: "Merges, duplicates and conflicts to review", href: "/studio/health", icon: "M3 12h4l3-7 4 14 3-7h4", words: "duplicates merge conflicts health" },
+  { label: "Settings", sub: "Background jobs, password, appearance", href: "/studio/settings", icon: "M12 8a4 4 0 100 8 4 4 0 000-8z", words: "settings jobs preferences" },
+  { label: "Movies", sub: "Library", href: "/watch/movies", icon: "M4 5h16v14H4z", words: "movies films library" },
+  { label: "TV Shows", sub: "Library", href: "/watch/tv", icon: "M3 7h18v12H3z", words: "tv shows series library" },
+  { label: "Anime", sub: "Library", href: "/watch/anime", icon: "M12 3l2.2 5.6L20 9.3l-4.4 3.9L17 19l-5-3-5 3 1.4-5.8L4 9.3l5.8-.7z", words: "anime library" },
+];
+
+/** Opens the palette from anywhere. */
+export function openPalette() {
+  window.dispatchEvent(new Event(OPEN_EVENT));
+}
+
+/** A button that opens global search: the wide box in the top bar, or a tab on phones. */
+export function SearchTrigger({ variant }: { variant: "bar" | "tab" }) {
+  const [mac, setMac] = useState(false);
+  useEffect(() => setMac(/Mac|iPhone|iPad/.test(navigator.platform)), []);
+  if (variant === "tab")
+    return (
+      <button type="button" className="tab-search" onClick={openPalette} aria-label="Search">
+        <Icon d="M11 4a7 7 0 100 14 7 7 0 000-14z M20 20l-4-4" size={22} />
+        Search
+      </button>
+    );
+  return (
+    <button type="button" className="search-trigger" onClick={openPalette} aria-keyshortcuts={mac ? "Meta+K" : "Control+K"}>
+      <Icon d="M11 4a7 7 0 100 14 7 7 0 000-14z M20 20l-4-4" size={16} />
+      <span>Search titles, places, actions…</span>
+      <kbd>{mac ? "⌘" : "Ctrl"} K</kbd>
+    </button>
+  );
+}
+
+/**
+ * Global search and quick navigation (⌘K / Ctrl+K, or "/" when not typing). Titles from your
+ * library, departments and common actions, all by keyboard. Opens instantly — no animation —
+ * because it's used many times a day.
+ */
+export function CommandPalette({ departments }: { departments: DeptLite[] }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const [q, setQ] = useState("");
+  const [hits, setHits] = useState<Hit[]>([]);
+  const [recent, setRecent] = useState<Hit[]>([]);
+  const [active, setActive] = useState(0);
+  const router = useRouter();
+  const listId = useId();
+
+  const open = useCallback(() => {
+    const d = ref.current;
+    if (!d || d.open) return;
+    d.showModal();
+    setQ("");
+    setActive(0);
+    requestAnimationFrame(() => input.current?.focus());
+    // Recently touched titles, so the palette is useful before typing.
+    api<{ items: Hit[] }>(`/api/media?pageSize=6&sort=recent`).then((r) => setRecent(r.items), () => {});
+  }, []);
+  const close = () => ref.current?.close();
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const typing = e.target instanceof HTMLElement && (e.target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName));
+      if ((e.key === "k" || e.key === "K") && (e.metaKey || e.ctrlKey)) {
+        e.preventDefault();
+        if (ref.current?.open) close();
+        else open();
+      } else if (e.key === "/" && !typing && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        e.preventDefault();
+        open();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    window.addEventListener(OPEN_EVENT, open);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener(OPEN_EVENT, open);
+    };
+  }, [open]);
+
+  useEffect(() => {
+    const term = q.trim();
+    if (term.length < 2) return setHits([]);
+    const ctl = new AbortController();
+    const t = setTimeout(() => {
+      api<{ items: Hit[] }>(`/api/media?q=${encodeURIComponent(term)}&pageSize=8&sort=recent`, { signal: ctl.signal }).then((r) => setHits(r.items), () => {});
+    }, 140);
+    return () => {
+      clearTimeout(t);
+      ctl.abort();
+    };
+  }, [q]);
+
+  const rows: Row[] = useMemo(() => {
+    const term = q.trim().toLowerCase();
+    const titles = (term.length >= 2 ? hits : recent).map((hit) => ({ kind: "title" as const, id: `t${hit.id}`, hit }));
+    const places = [
+      ...departments.map((d) => ({ label: d.label, sub: d.blurb, href: d.href, icon: d.icon, words: `${d.label} ${d.blurb}`.toLowerCase() })),
+      ...ACTIONS,
+    ]
+      .filter((a) => !term || a.label.toLowerCase().includes(term) || a.words.includes(term))
+      .slice(0, term ? 6 : 8)
+      .map((a) => ({ kind: "go" as const, id: `g${a.href}`, label: a.label, sub: a.sub, href: a.href, icon: a.icon }));
+    const all: Row[] = [...titles, ...places];
+    if (term.length >= 2) all.push({ kind: "go", id: "gsearch", label: `Search reviews and notes for “${q.trim()}”`, sub: "Full search in Studio", href: `/studio?q=${encodeURIComponent(q.trim())}`, icon: "M11 4a7 7 0 100 14 7 7 0 000-14z M20 20l-4-4" });
+    return all;
+  }, [q, hits, recent, departments]);
+
+  useEffect(() => setActive((a) => Math.min(a, Math.max(0, rows.length - 1))), [rows.length]);
+
+  const go = (r: Row | undefined) => {
+    if (!r) return;
+    close();
+    router.push(r.kind === "title" ? mediaHref(r.hit) : r.href);
+  };
+
+  const term = q.trim();
+  const titleCount = rows.filter((r) => r.kind === "title").length;
+  return (
+    <dialog
+      ref={ref}
+      className="palette"
+      aria-label="Search and go"
+      onClick={(e) => e.target === ref.current && close()}
+      onKeyDown={(e) => {
+        if (e.key === "ArrowDown") {
+          e.preventDefault();
+          setActive((a) => (a + 1) % Math.max(1, rows.length));
+        } else if (e.key === "ArrowUp") {
+          e.preventDefault();
+          setActive((a) => (a - 1 + rows.length) % Math.max(1, rows.length));
+        } else if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+          e.preventDefault();
+          go(rows[active]);
+        }
+      }}
+    >
+      <div className="palette-box">
+        <div className="palette-input">
+          <Icon d="M11 4a7 7 0 100 14 7 7 0 000-14z M20 20l-4-4" />
+          <input
+            ref={input}
+            value={q}
+            onChange={(e) => {
+              setQ(e.target.value);
+              setActive(0);
+            }}
+            placeholder="Search your library, or type a place…"
+            role="combobox"
+            aria-expanded="true"
+            aria-controls={listId}
+            aria-activedescendant={rows[active] ? `${listId}-${rows[active].id}` : undefined}
+            aria-autocomplete="list"
+            autoComplete="off"
+            spellCheck={false}
+          />
+          <button type="button" className="palette-esc" onClick={close} aria-label="Close search">
+            Esc
+          </button>
+        </div>
+        <ul className="palette-list" id={listId} role="listbox" aria-label="Results">
+          {rows.map((r, i) => {
+            const header =
+              i === 0 && titleCount ? (term.length >= 2 ? "Titles" : "Recently active") : i === titleCount ? (term ? "Places & actions" : "Go to") : null;
+            return (
+              <li key={r.id} role="presentation">
+                {header && <div className="palette-h" aria-hidden="true">{header}</div>}
+                <div
+                  id={`${listId}-${r.id}`}
+                  role="option"
+                  aria-selected={i === active}
+                  className="palette-row"
+                  onMouseMove={() => setActive(i)}
+                  onClick={() => go(r)}
+                >
+                  {r.kind === "title" ? (
+                    <>
+                      <span className="palette-thumb">
+                        {r.hit.posterUrl ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={posterSrc(r.hit.posterUrl)!} alt="" loading="lazy" />
+                        ) : null}
+                      </span>
+                      <span className="palette-text">
+                        <b>{r.hit.title}</b>
+                        <small>
+                          {TYPE_LABEL[r.hit.type]}
+                          {r.hit.year ? ` · ${r.hit.year}` : ""}
+                        </small>
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <span className="palette-icon">
+                        <Icon d={r.icon} />
+                      </span>
+                      <span className="palette-text">
+                        <b>{r.label}</b>
+                        <small>{r.sub}</small>
+                      </span>
+                    </>
+                  )}
+                  <span className="palette-enter" aria-hidden="true">↵</span>
+                </div>
+              </li>
+            );
+          })}
+          {term.length >= 2 && !titleCount && <li className="palette-empty">No titles match “{term}”.</li>}
+        </ul>
+        <div className="palette-foot" aria-hidden="true">
+          <span><kbd>↑</kbd><kbd>↓</kbd> move</span>
+          <span><kbd>↵</kbd> open</span>
+          <span><kbd>/</kbd> or <kbd>⌘K</kbd> anywhere</span>
+        </div>
+      </div>
+    </dialog>
+  );
+}

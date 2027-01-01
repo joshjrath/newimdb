@@ -42,7 +42,4 @@ export async function api<T = unknown>(url: string, init: { method?: string; bod
   return body as T;
 }
 
-export function posterSrc(url: string | null | undefined): string | null {
-  if (!url) return null;
-  return url.startsWith("/api/uploads/") ? url : `/api/poster?src=${encodeURIComponent(url)}`;
-}
+export { posterSrc } from "../posterSrc";

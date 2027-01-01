@@ -4,7 +4,9 @@ import "@fontsource/archivo/400.css";
 import "@fontsource/archivo/500.css";
 import "@fontsource/archivo/600.css";
 import "@fontsource/archivo/700.css";
+import "@fontsource-variable/fraunces/full.css";
 import "./globals.css";
+import "./system.css";
 import { ToastProvider } from "@/components/Toasts";
 
 // Everything is private and per-request; nothing is ever statically generated.
@@ -16,7 +18,7 @@ export const metadata: Metadata = {
   referrer: "no-referrer",
 };
 
-export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: "#0b0b0d", colorScheme: "dark" };
+export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: "#09090b", colorScheme: "dark" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
