@@ -5,6 +5,7 @@ import { REVIEW_SOURCES } from "../domain/types";
 import { ECO_STANDALONE, ECO_TABLES, LEGACY_STANDALONE, exportEco, importEco, onlyTables, repointEco, POLYMORPHIC_TABLES, type EcoImportResult } from "./ecoBackup";
 import { backupSegmentSchema, metadataSchema, mediaTypeSchema, reviewSchema } from "../schemas";
 import { audit } from "./audit";
+import { withoutHistory } from "../s5/history/record";
 import { RESTORE_EPOCH_KEY, RESTORED_UNDO_KEY } from "./eco/exactDelete";
 import { getMediaDetail, insertMedia, metadataOf, restoreAssessments } from "./media";
 import { personIdForName } from "./people";
@@ -352,7 +353,7 @@ export async function restoreBackup(b: Backup, mode: "merge" | "replace", db = g
   const counts = { created: 0, replaced: 0, skippedNewer: 0 };
   let eco = null as EcoImportResult | null;
   const startedAt = nowIso();
-  db.transaction(() => {
+  withoutHistory(() => db.transaction(() => {
     // Everything the library has now, so records a restored title's rebuild removes can come back.
     const libraryEco = mode === "merge" ? exportEco(db) : null;
     const keepNewer = mode === "merge" && !opts.overwriteNewer ? newerInLibrary(b, db) : new Set<string>();
@@ -513,6 +514,6 @@ export async function restoreBackup(b: Backup, mode: "merge" | "replace", db = g
       }
     }
     audit(db, "restore_backup", "library", null, { mode, ...counts, snapshot: path.basename(snapshot) });
-  })();
+  })()); // a restore never records (fabricates) Time Machine history
   return { ...counts, ecosystem: eco, snapshot: path.basename(snapshot) };
 }

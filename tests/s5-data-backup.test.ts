@@ -43,7 +43,9 @@ describe("Sprint 05 records: coverage", () => {
     sprint05Library(getDb());
     const inv = buildInventory(getDb());
     for (const d of S5_DOMAINS) expect(inv.personal[d]?.count, d).toBeGreaterThan(0);
-    expect(inv.personal.historyEvents.count).toBe(10);
+    // every history row is fingerprinted (the fixture's 10, plus any the app recorded while building it)
+    expect(inv.personal.historyEvents.count).toBe((getDb().prepare(`SELECT COUNT(*) n FROM history_event`).get() as { n: number }).n);
+    expect(inv.personal.historyEvents.count).toBeGreaterThanOrEqual(10);
   });
 
   it("the referenced-uploads list covers journal attachments and the profile avatar and banner", () => {
