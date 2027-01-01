@@ -124,14 +124,19 @@ export function applyOp(op: SyncOp, run: Runner, db: DB = getDb()): SyncOutcome 
   const argsHash = hashArgs(op.action, op.args);
   const prior = db.prepare(`SELECT op_id, status, result, args_hash FROM sync_receipt WHERE op_id = ?`).get(op.opId) as { op_id: string; status: string; result: string | null; args_hash: string } | undefined;
   if (prior) {
-    // The same op may have been recorded first by the online attempt (the capture action's own
-    // receipt, hashed differently): same action + same random op id = the same change, already applied.
-    const priorAction = (db.prepare(`SELECT action FROM sync_receipt WHERE op_id = ?`).get(op.opId) as { action: string }).action;
-    if (prior.args_hash !== argsHash && priorAction !== op.action) return { opId: op.opId, status: "rejected", message: "This operation id was already used for a different change." };
-    return receiptOutcome(prior);
+    if (prior.args_hash === argsHash) return receiptOutcome(prior);
+    // A receipt written by the capture action itself (Quick Capture's online attempt carried this op
+    // id) uses that action's own hash. Let the action compare: it answers "duplicate" for the same
+    // change and "rejected" for different details, and never applies twice.
+    const bySync = (() => { try { return (JSON.parse(prior.result ?? "{}") as { src?: string }).src === "sync"; } catch { return true; } })();
+    if (!bySync && (OFFLINE_ACTIONS as readonly string[]).includes(op.action)) {
+      const out = run(op.action, { ...op.args, opId: op.opId, deviceId: op.deviceId }) as { status?: string; message?: string } | null;
+      if (out?.status === "duplicate") return { opId: op.opId, status: "duplicate", message: "Already saved.", result: out };
+    }
+    return { opId: op.opId, status: "rejected", message: "This operation id was already used for a different change." };
   }
   const record = (status: "applied" | "conflict" | "rejected", payload: { message?: string; result?: unknown; server?: unknown }) =>
-    db.prepare(`INSERT INTO sync_receipt (op_id, device_id, action, args_hash, status, result, received_at) VALUES (?,?,?,?,?,?,?)`).run(op.opId, op.deviceId, op.action, argsHash, status, JSON.stringify(payload).slice(0, 20_000), nowIso());
+    db.prepare(`INSERT INTO sync_receipt (op_id, device_id, action, args_hash, status, result, received_at) VALUES (?,?,?,?,?,?,?)`).run(op.opId, op.deviceId, op.action, argsHash, status, JSON.stringify({ ...payload, src: "sync" }).slice(0, 20_000), nowIso());
 
   if (!(OFFLINE_ACTIONS as readonly string[]).includes(op.action)) {
     const message = `This action can't be queued offline (${op.action}).`;

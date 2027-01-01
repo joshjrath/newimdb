@@ -48,6 +48,16 @@ describe("Sprint 04 cross-area integration", () => {
     expect(logs.n).toBe(0); // the first watch lives on the review, not as a rewatch
   });
 
+  it("an op id first used online cannot be replayed offline with different details", () => {
+    const m = createMedia({ type: "movie", metadata: { title: "Mismatch Film (fictional)" } });
+    const opId = "cap-3333-test-dddd";
+    runAction("capture.logMovie", { mediaId: m.id, watchedOn: "2026-12-03", opId, deviceId: "web-test" });
+    const [o] = applyBatch([{ opId, deviceId: "web-test", action: "capture.logMovie", args: { mediaId: m.id, watchedOn: "2020-01-01" }, createdAt: "2026-12-03T20:00:00.000Z" }], runAction);
+    expect(o.status).toBe("rejected");
+    expect(getDb().prepare(`SELECT watched_on FROM review WHERE media_id = ?`).get(m.id)).toEqual({ watched_on: "2026-12-03" });
+    expect(getDb().prepare(`SELECT COUNT(*) n FROM watch_log WHERE media_id = ?`).get(m.id)).toEqual({ n: 0 });
+  });
+
   it("offline Quick Capture replayed twice through /api/sync applies once; a destructive action is refused", () => {
     const m = createMedia({ type: "movie", metadata: { title: "Queued Film (fictional)" } });
     const op = { opId: "cap-1111-test-bbbb", deviceId: "web-test", action: "capture.logMovie", args: { mediaId: m.id, watchedOn: "2026-12-02" }, createdAt: "2026-12-02T20:00:00.000Z" };
