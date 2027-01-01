@@ -6,6 +6,7 @@ import { runsFor } from "@/lib/repo/eco/runs";
 import { sessionsFor } from "@/lib/repo/eco/sessions";
 import { milestonesFor } from "@/lib/repo/eco/milestones";
 import { nextUnit, unitProgress, unitsFor } from "@/lib/repo/eco/units";
+import { progressFor } from "@/lib/spoiler/shield";
 import { criteriaSummary, isSpoilerFor, listCharacters, listCriteria, scoresFor } from "@/lib/repo/eco/ratings";
 import { franchisesOf, listFranchises, RELATION_LABEL, relationsFor } from "@/lib/repo/eco/franchises";
 import { releasesFor } from "@/lib/repo/eco/plans";
@@ -34,13 +35,11 @@ export function EcoSections({ m }: { m: MediaDetail }) {
   const settings = getSettings(db);
   const units = READING.includes(t) ? unitsFor(m.id, db) : [];
 
-  // How far you've got, in the same numbers characters' first appearances use.
-  const readSorts = units.filter((u) => u.state === "read" && (u.kind === "chapter" || u.kind === "issue")).map((u) => u.sortKey);
-  const watched = m.segments?.flatMap((s) => s.episodes).filter((e) => e.state === "watched").length ?? 0;
-  const progressSort = readSorts.length ? Math.max(...readSorts) : watched > 0 ? watched : null;
+  // How far you've got: the contiguous frontier (out-of-order progress doesn't unlock gaps).
+  const progress = progressFor([m.id], db).get(m.id);
   const characters: HubCharacter[] = listCharacters({ mediaId: m.id }, db).map((c) => {
     const a = c.appearances.find((x) => x.mediaId === m.id);
-    return { ...c, spoiler: isSpoilerFor(c, m.id, progressSort), role: a?.role ?? null, firstAppearance: a?.firstAppearance ?? null };
+    return { ...c, spoiler: isSpoilerFor(c, m.id, progress, settings.spoilerShield), role: a?.role ?? null, firstAppearance: a?.firstAppearance ?? null };
   });
 
   const relations = relationsFor(m.id, { includeHidden: true }, db);

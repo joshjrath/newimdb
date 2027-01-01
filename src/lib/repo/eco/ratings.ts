@@ -1,4 +1,5 @@
 import { getDb } from "../../db";
+import { shouldHide, type Progress } from "../../spoiler/shield";
 import { RepoError } from "../../errors";
 import { audit } from "../audit";
 import { all, camel, halfStar, mediaRef, newUid, now, one, touchMedia, type Row } from "./util";
@@ -185,10 +186,12 @@ export function deleteCharacter(id: number, db = getDb()) {
   return r;
 }
 /**
- * Spoiler safety: a character whose first appearance is after where you've got to is hidden
- * unless you ask to see spoilers. Without a recorded first appearance they show (nothing to hide).
+ * Spoiler safety (see src/lib/spoiler/shield.ts): a character whose first appearance is after
+ * your contiguous progress is hidden. When the first appearance isn't known, only a protagonist
+ * is shown on a title you haven't finished (conservative when uncertain).
  */
-export function isSpoilerFor(c: Character, mediaId: number, progressSort: number | null) {
+export function isSpoilerFor(c: Character, mediaId: number, progress: Progress | undefined, shield = true) {
   const a = c.appearances.find((x) => x.mediaId === mediaId);
-  return Boolean(a && a.firstSort != null && (progressSort == null || a.firstSort > progressSort));
+  if (!a) return false;
+  return shouldHide(progress, a.firstSort, { shield, harmless: a.role === "protagonist" }).hidden;
 }
