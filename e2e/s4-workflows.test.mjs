@@ -139,6 +139,8 @@ test("1. anime: arc, episodes, episode review, arc rating, character rank, momen
   // A character with a role, rated and ranked.
   const rhee = await eco("character.add", { name: "Fictional Captain Rhee", mediaId: ids.anime, role: "protagonist" });
   ids.rhee = rhee.id;
+  // Protagonists aren't automatically spoiler-safe: record where they first appear (episode 1).
+  await eco("character.first", { id: ids.rhee, mediaId: ids.anime, first: { episodeId: ids.animeEps[0], certainty: "exact" } });
   await eco("character.rate", { id: ids.rhee, rating: 5 });
   const board = await eco("character.leaderboard", { board: "protagonists" });
   assert.equal(board[0].id, ids.rhee);
