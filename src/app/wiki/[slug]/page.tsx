@@ -38,7 +38,7 @@ export default async function WikiNotePage({ params, searchParams }: { params: P
                 <span className={`wk-badge v-${n.verification}`}>{VERIFICATION_LABEL[n.verification]}</span>
                 {n.subject && <> · about {n.subject.href ? <Link href={n.subject.href}>{n.subject.title}</Link> : n.subject.title}</>}
                 {n.reveal.label && <> · spoiler point: {n.reveal.label}</>}
-                {" "}· edited {n.updatedAt.slice(0, 10)}
+                {" "}· <span className="wk-nowrap">edited {n.updatedAt.slice(0, 10)}</span>
               </p>
             </div>
             <Link className="btn" href={`/wiki/${encodeURIComponent(n.slug)}?edit=1`}>Edit</Link>

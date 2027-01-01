@@ -31,7 +31,8 @@ export const BUILTIN_CRITERIA: Omit<Criterion, "position" | "hidden" | "builtin"
   { key: "enjoyment", label: "Enjoyment", kinds: [], weight: 1 },
   { key: "rewatch", label: "Replay value", kinds: [], weight: 1 },
 ];
-function ensureBuiltins(db: ReturnType<typeof getDb>) {
+/** Creates the built-in criteria if missing (idempotent; existing rows are never changed). */
+export function ensureBuiltins(db: ReturnType<typeof getDb>) {
   const ins = db.prepare(`INSERT OR IGNORE INTO rating_criterion (key, label, kinds, weight, position, builtin, created_at) VALUES (?,?,?,?,?,1,?)`);
   BUILTIN_CRITERIA.forEach((c, i) => ins.run(c.key, c.label, JSON.stringify(c.kinds), c.weight, i, now()));
 }

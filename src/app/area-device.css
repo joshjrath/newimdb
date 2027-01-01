@@ -77,6 +77,10 @@
 .dv-chip.off .dv-dot { background: var(--warn); }
 .dv-chip.auth .dv-dot { background: var(--late); }
 @media (max-width: 860px) { .dv-chip { bottom: calc(84px + env(safe-area-inset-bottom, 0px)); } }
+/* When the Capture button is on the page (same corner), the chip sits just above it instead of under it.
+   The offsets follow .cap-fab (area-home.css): bottom 24px (84px at ≤900px), 56px tall. */
+body:has(.cap-fab) .dv-chip { bottom: calc(24px + 56px + 12px + env(safe-area-inset-bottom, 0px)); }
+@media (max-width: 900px) { body:has(.cap-fab) .dv-chip { bottom: calc(84px + 56px + 12px + env(safe-area-inset-bottom, 0px)); } }
 @media (prefers-reduced-motion: reduce) { .dv-update { transition: opacity 200ms ease; } }
 
 /* ---------- panels ---------- */

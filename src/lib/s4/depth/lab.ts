@@ -2,7 +2,7 @@ import { getDb, type DB } from "../../db";
 import { MEDIA_TYPES, type MediaType } from "../../domain/types";
 import { RepoError } from "../../errors";
 import { audit } from "../../repo/audit";
-import { listCriteria, scoresFor, setScores } from "../../repo/eco/ratings";
+import { ensureBuiltins, listCriteria, scoresFor, setScores } from "../../repo/eco/ratings";
 import { all, halfStar, mediaRef, newUid, now, one } from "../../repo/eco/util";
 import { deleteUndoable } from "../../repo/eco/exactDelete";
 
@@ -97,6 +97,9 @@ export function criteriaFor(subject: LabSubject | MediaType, db: DB = getDb()): 
 
 /** Make sure a criterion key exists before scoring it (never changes an existing one). */
 function ensureCriterion(db: DB, key: string, kinds: string[]) {
+  if (one(db, `SELECT 1 FROM rating_criterion WHERE key = ?`, key)) return;
+  // The built-ins (story, acting…) are created lazily by listCriteria; a score can come first.
+  ensureBuiltins(db);
   if (one(db, `SELECT 1 FROM rating_criterion WHERE key = ?`, key)) return;
   const cc = CHARACTER_CRITERIA.find((c) => c.key === key);
   if (cc) return ensureCharacterCriteria(db);

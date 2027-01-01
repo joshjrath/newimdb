@@ -87,6 +87,17 @@ export default async function HomePage() {
   const layout = safe(() => getHomeLayout(), { order: [...DEFAULT_ORDER], hidden: [] as HomeSection[], customised: false });
   const hiddenSet = new Set(layout.hidden);
   const order = layout.order.filter((k) => !hiddenSet.has(k));
+  // Split the order at full-width sections: [main/side run] [full] [main/side run] …
+  const segments: { full?: HomeSection; main: HomeSection[]; side: HomeSection[] }[] = [];
+  for (const k of order) {
+    const col = HOME_SECTIONS[k].column;
+    if (col === "full") segments.push({ full: k, main: [], side: [] });
+    else {
+      const last = segments[segments.length - 1];
+      const run = last && !last.full ? last : (segments.push({ main: [], side: [] }), segments[segments.length - 1]);
+      (col === "side" ? run.side : run.main).push(k);
+    }
+  }
   const capture = hiddenSet.has("capture") ? { targets: [] } : safe(() => captureContext(), { today: cmd.today, targets: [], timers: [] });
   const challenges = safe(() => listChallenges().active.filter((c) => c.kind !== "metric").slice(0, 4), []);
   const sections: Record<HomeSection, React.ReactNode> = {
@@ -390,17 +401,20 @@ export default async function HomePage() {
 
         {h.timers.length > 0 && <TimerStrip timers={h.timers} />}
 
-        {order.filter((k) => HOME_SECTIONS[k].column === "full").map((k) => <Fragment key={k}>{sections[k]}</Fragment>)}
-
-        <div className="cmd-grid">
-          <div className="cmd-main">
-            {order.filter((k) => HOME_SECTIONS[k].column === "main").map((k) => <Fragment key={k}>{sections[k]}</Fragment>)}
-          </div>
-
-          <aside className="cmd-side" aria-label="Briefing and progress">
-            {order.filter((k) => HOME_SECTIONS[k].column === "side").map((k) => <Fragment key={k}>{sections[k]}</Fragment>)}
-          </aside>
-        </div>
+        {/* Full-width sections (Continue) break the two-column grid where they sit in your order, so
+            whatever you put above them renders above them, on phones and desktops alike. */}
+        {segments.map((seg, i) =>
+          seg.full ? (
+            <Fragment key={seg.full}>{sections[seg.full]}</Fragment>
+          ) : seg.side.length === 0 ? (
+            <div key={`g${i}`} className="cmd-main">{seg.main.map((k) => <Fragment key={k}>{sections[k]}</Fragment>)}</div>
+          ) : (
+            <div key={`g${i}`} className="cmd-grid">
+              <div className="cmd-main">{seg.main.map((k) => <Fragment key={k}>{sections[k]}</Fragment>)}</div>
+              <aside className="cmd-side" aria-label="Briefing and progress">{seg.side.map((k) => <Fragment key={k}>{sections[k]}</Fragment>)}</aside>
+            </div>
+          ),
+        )}
       </div>
     </Shell>
   );
