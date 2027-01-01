@@ -59,7 +59,9 @@ function decide(p: Progress | undefined, at: ResolvedPosition | null, continuity
   if (p?.revealAll) return true;
   if (!at) return false;
   if (at.offMain) return at.offMain.watched;
-  const cont = continuity && continuity !== "main" ? continuity : at.continuity;
+  // NULL / '' / 'main' all mean the title's main continuity (existing data has NULL).
+  const c = continuity?.trim();
+  const cont = c && c !== "main" ? c : at.continuity;
   return !shouldHide(p, at.pos, { shield: true, continuity: cont, certainty }).hidden;
 }
 
@@ -72,14 +74,14 @@ export function resolver(db: DB = getDb()) {
   );
   const watched = db.prepare(`SELECT 1 FROM episode_assessment WHERE episode_id = ? AND state <> 'unwatched'`);
   const firstEp = db.prepare(`SELECT id FROM episode WHERE segment_id = ? ORDER BY number, id LIMIT 1`);
-  const unit = db.prepare(`SELECT id, media_id AS mid, sort_key AS sk, COALESCE(continuity, '') AS cont FROM reading_unit WHERE id = ?`);
-  const contCounts = db.prepare(`SELECT COALESCE(continuity, '') AS cont, COUNT(*) AS n FROM reading_unit WHERE media_id = ? AND kind IN ('chapter','issue','part') GROUP BY 1`);
+  const unit = db.prepare(`SELECT id, media_id AS mid, sort_key AS sk, COALESCE(NULLIF(TRIM(continuity), ''), 'main') AS cont FROM reading_unit WHERE id = ?`);
+  const contCounts = db.prepare(`SELECT COALESCE(NULLIF(TRIM(continuity), ''), 'main') AS cont, COUNT(*) AS n FROM reading_unit WHERE media_id = ? AND kind IN ('chapter','issue','part') GROUP BY 1`);
   const partStart = db.prepare(`SELECT from_episode_id AS ep, from_unit_id AS un FROM story_part_range WHERE part_id = ? ORDER BY position, id LIMIT 1`);
   const mainCont = new Map<number, string>();
   const mainOf = (mid: number) => {
     if (!mainCont.has(mid)) {
       const rows = contCounts.all(mid) as { cont: string; n: number }[];
-      mainCont.set(mid, rows.some((r) => r.cont === "") ? "" : (rows.sort((a, b) => b.n - a.n)[0]?.cont ?? ""));
+      mainCont.set(mid, rows.some((r) => r.cont === "main") ? "main" : (rows.sort((a, b) => b.n - a.n)[0]?.cont ?? "main"));
     }
     return mainCont.get(mid)!;
   };

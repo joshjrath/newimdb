@@ -84,7 +84,7 @@ export function progressFor(mediaIds: number[], db: DB = getDb(), today = new Da
   // Reading: units by continuity. The main continuity is the unnamed one, or the one with most units.
   const units = db
     .prepare(
-      `SELECT u.media_id AS mediaId, u.sort_key AS sortKey, COALESCE(u.continuity, '') AS cont, u.order_certain AS certain, COALESCE(k.state, 'unread') AS state, u.released_on AS rel
+      `SELECT u.media_id AS mediaId, u.sort_key AS sortKey, COALESCE(NULLIF(TRIM(u.continuity), ''), 'main') AS cont, u.order_certain AS certain, COALESCE(k.state, 'unread') AS state, u.released_on AS rel
          FROM reading_unit u LEFT JOIN reading_mark k ON k.unit_id = u.id
         WHERE u.media_id IN (${ph}) AND u.kind IN ('chapter','issue','part') ORDER BY u.media_id, u.sort_key, u.id`,
     )
@@ -139,7 +139,8 @@ export function progressFor(mediaIds: number[], db: DB = getDb(), today = new Da
 function mainContinuityOf(list: { cont: string }[]) {
   const counts = new Map<string, number>();
   for (const u of list) counts.set(u.cont, (counts.get(u.cont) ?? 0) + 1);
-  return counts.has("") ? "" : [...counts].sort((a, b) => b[1] - a[1])[0][0];
+  // NULL, '' and 'main' are all normalised to "main" by the query; otherwise the largest one.
+  return counts.has("main") ? "main" : [...counts].sort((a, b) => b[1] - a[1])[0][0];
 }
 
 function walk(out: Map<number, Progress>, items: { mediaId: number; pos: number; done: boolean; touched: boolean; first: boolean }[], byIndex: boolean) {
@@ -185,7 +186,8 @@ export function shouldHide(p: Progress | undefined, pos: number | null | undefin
   if (pos == null || !Number.isFinite(pos)) return { hidden: true, reason: "position-unknown" };
   let limit: number | null = p?.limit ?? p?.frontier ?? null;
   let uncertain = p?.orderUncertain ?? false;
-  const cont = opts.continuity && opts.continuity !== "main" && opts.continuity !== "" ? opts.continuity : null;
+  const oc = opts.continuity?.trim();
+  const cont = oc && oc !== "main" ? oc : null;
   if (cont) {
     const c = p?.continuities[cont];
     if (!c) return { hidden: true, reason: "other-continuity" };

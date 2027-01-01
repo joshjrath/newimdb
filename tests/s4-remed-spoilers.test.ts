@@ -173,4 +173,21 @@ describe("Sprint 04 spoiler remediation", () => {
     const c = addCharacter({ name: "X", mediaId: a.id });
     expect(() => setFirstAppearance(c.id, a.id, { episodeId: b.eps[0] })).toThrow(/another title/);
   });
+
+  it("NULL continuity (existing data) is the main continuity, same as 'main'", () => {
+    const m = manga(4); // continuity NULL, like every existing reading_unit
+    // Newer rows may say 'main' explicitly (chapters 5–6).
+    const insMain = db.prepare(`INSERT INTO reading_unit (media_id, kind, number, sort_key, continuity, order_certain, created_at) VALUES (?, 'chapter', ?, ?, 'main', 1, ?) RETURNING id`);
+    const more = { ids: [5, 6].map((n) => (insMain.get(m.id, String(n), n, NOW) as { id: number }).id) };
+    read(m.ids[0]);
+    read(m.ids[1]);
+    const p = progressFor([m.id], db).get(m.id)!;
+    expect(Object.keys(p.continuities)).toEqual(["main"]);
+    expect(p.frontier).toBe(2);
+    expect(isRevealed({ mediaId: m.id, unitId: m.ids[1] })).toBe(true);
+    expect(isRevealed({ mediaId: m.id, unitId: m.ids[2] })).toBe(false);
+    // A PositionRef that says continuity null / '' / 'main' resolves the same way.
+    for (const c of [null, "", "main"]) expect(isRevealed({ mediaId: m.id, unitId: m.ids[1], continuity: c } as never)).toBe(true);
+    expect(isRevealed({ mediaId: m.id, unitId: more.ids[1] })).toBe(false);
+  });
 });
