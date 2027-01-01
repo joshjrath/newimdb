@@ -2,6 +2,7 @@ import { getDb, type DB } from "../../db";
 import { mediaHref } from "../../domain/links";
 import type { MediaType } from "../../domain/types";
 import { visibleMask, type SpoilerLevel } from "../../s4/memory/visibility";
+import { leisureHint } from "../bridge/leisure";
 
 /**
  * Home: "Memories & milestones" (Sprint 05). Your own recent moments, memories, journal entries and
@@ -67,7 +68,18 @@ export function homeMemories(db: DB = getDb(), limit = 6): { items: HomeMemoryIt
  * (it decides what is authorised). Never writes anything.
  */
 export interface ConnectedSuggestion { key: string; title: string; line: string; href: string | null; origin: string }
-let connectedProvider: ((db: DB) => ConnectedSuggestion[]) | null = null;
+/**
+ * Default provider: an authorised, non-stale Ash HQ leisure window becomes one optional idea.
+ * Specular HQ work items never appear on Home (work and leisure stay apart). Mock data is labelled.
+ */
+function leisureSuggestions(db: DB): ConnectedSuggestion[] {
+  const h = leisureHint(new Date(), db);
+  if (!h) return [];
+  const label = h.window.provenance === "mock" ? "Ash HQ (mock data)" : "Ash HQ";
+  const when = `${h.window.start}–${h.window.end} ${h.window.tz}`;
+  return [{ key: `leisure:${h.window.id}`, title: h.suggestion ? `${h.suggestion.what}: ${h.suggestion.title}` : "Free time shared from Ash HQ", line: `${when} · ${h.note} · just an idea, nothing is scheduled`, href: h.suggestion?.href ?? "/queue", origin: label }];
+}
+let connectedProvider: ((db: DB) => ConnectedSuggestion[]) | null = leisureSuggestions;
 export function registerConnectedSuggestions(fn: ((db: DB) => ConnectedSuggestion[]) | null) {
   connectedProvider = fn;
 }

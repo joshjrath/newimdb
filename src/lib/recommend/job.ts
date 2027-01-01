@@ -1,4 +1,5 @@
 import { getDb, nowIso, type DB } from "../db";
+import { backgroundJobsOff } from "../jobs";
 import { normalizeTitle } from "../domain/text";
 import type { MediaType } from "../domain/types";
 import { addSeedResults, becauseOf, featuresOf, finalScore, learnTaste, matchPercent, pickSeeds, predictTaste, supporters, tasteProfile, type Candidate, type LibraryTitle, type Seed } from "../domain/recommend";
@@ -453,7 +454,8 @@ export async function runRecommendations(): Promise<RecommendState> {
 
 /** For the scheduler: refresh once a day (or straight away if there are none yet). */
 export function startRecommendationsIfStale(db = getDb()) {
-  if (state().running) return;
+  // An automatic refresh is background work: BACKGROUND_JOBS=off stops it (the Refresh button still works).
+  if (state().running || backgroundJobsOff()) return;
   const last = (db.prepare(`SELECT MAX(computed_at) t FROM recommendation`).get() as { t: string | null }).t ?? state().finishedAt;
   if (last && Date.now() - Date.parse(last) < 24 * 3600_000) return;
   const rated = (db.prepare(`SELECT COUNT(*) n FROM review WHERE rating IS NOT NULL`).get() as { n: number }).n;

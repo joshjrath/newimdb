@@ -637,8 +637,8 @@ details.notice summary { cursor: pointer; font-weight: 600; }
 .storage-warning { background: var(--late); color: var(--black); border-radius: var(--r-m); padding: 14px 18px; margin-bottom: 18px; font-size: 13.5px; font-weight: 600; }
 .storage-warning b { font-family: var(--display); font-size: 15px; margin-right: 4px; }
 @media (max-width: 860px) {
-  /* below the phone top bar, so the menu and bell stay reachable */
-  .update-card { top: calc(64px + env(safe-area-inset-top, 0px)); right: max(12px, env(safe-area-inset-right, 0px)); }
+  /* just above the phone tab bar, so it never covers the page heading or the top bar */
+  .update-card { top: auto; bottom: calc(84px + env(safe-area-inset-bottom, 0px)); right: max(12px, env(safe-area-inset-right, 0px)); }
 }
 
 /* ── people you watch with ─────────────────────────────────────────────── */
