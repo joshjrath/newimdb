@@ -331,7 +331,7 @@ function insertAliasOnce(db: DB, mediaId: number, segmentId: number | null, a: {
 export async function restoreBackup(b: Backup, mode: "merge" | "replace", db = getDb(), opts: { overwriteNewer?: boolean } = {}) {
   const snapshot = await snapshotDatabase("pre-restore", db);
   const counts = { created: 0, replaced: 0, skippedNewer: 0 };
-  let eco: EcoImportResult | null = null;
+  let eco = null as EcoImportResult | null;
   db.transaction(() => {
     // Everything the library has now, so records a restored title's rebuild removes can come back.
     const libraryEco = mode === "merge" ? exportEco(db) : null;

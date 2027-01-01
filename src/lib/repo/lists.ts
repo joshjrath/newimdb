@@ -31,7 +31,77 @@ const ORDER: Record<ListSort, (a: ListItemView, b: ListItemView) => number> = {
   added: (a, b) => b.position - a.position,
 };
 
+/**
+ * Smart collections: their items come from rules over your library, evaluated when shown
+ * (nothing is copied, so they never go stale). Rules only read; they never change a title.
+ */
+export interface SmartRules {
+  types?: MediaType[];
+  statuses?: string[];
+  minRating?: number;
+  maxRating?: number;
+  genres?: string[];
+  tags?: string[];
+  yearFrom?: number;
+  yearTo?: number;
+  franchiseId?: number;
+  unrated?: boolean;
+  limit?: number;
+}
+export function smartIds(rules: SmartRules, db: DB = getDb()): number[] {
+  const w: string[] = [];
+  const a: unknown[] = [];
+  const inList = (col: string, vals: unknown[]) => (w.push(`${col} IN (${vals.map(() => "?").join(",")})`), a.push(...vals));
+  if (rules.types?.length) inList("m.type", rules.types);
+  if (rules.statuses?.length) inList("COALESCE(r.status, 'none')", rules.statuses);
+  if (rules.minRating != null) w.push("r.rating >= ?"), a.push(rules.minRating);
+  if (rules.maxRating != null) w.push("r.rating <= ?"), a.push(rules.maxRating);
+  if (rules.unrated) w.push("r.rating IS NULL");
+  if (rules.yearFrom != null) w.push("m.year >= ?"), a.push(rules.yearFrom);
+  if (rules.yearTo != null) w.push("m.year <= ?"), a.push(rules.yearTo);
+  if (rules.genres?.length) w.push(`EXISTS (SELECT 1 FROM json_each(m.genres) j WHERE lower(j.value) IN (${rules.genres.map(() => "?").join(",")}))`), a.push(...rules.genres.map((g) => g.toLowerCase()));
+  if (rules.tags?.length) w.push(`EXISTS (SELECT 1 FROM media_tag mt JOIN tag t ON t.id = mt.tag_id WHERE mt.media_id = m.id AND lower(t.name) IN (${rules.tags.map(() => "?").join(",")}))`), a.push(...rules.tags.map((g) => g.toLowerCase()));
+  if (rules.franchiseId != null) w.push(`m.id IN (SELECT media_id FROM franchise_member WHERE franchise_id = ?)`), a.push(rules.franchiseId);
+  const limit = Math.min(Math.max(rules.limit ?? 500, 1), 2000);
+  return (db.prepare(`SELECT m.id FROM media m LEFT JOIN review r ON r.media_id = m.id ${w.length ? `WHERE ${w.join(" AND ")}` : ""} ORDER BY r.rating DESC, m.title LIMIT ${limit}`).all(...a) as { id: number }[]).map((r) => r.id);
+}
+function listMeta(db: DB, id: number): { kind: string; rules: SmartRules | null; coverUrl: string | null; favorite: boolean; note: string } {
+  const hasKind = db.prepare(`SELECT 1 FROM pragma_table_info('list') WHERE name = 'kind'`).get();
+  if (!hasKind) return { kind: "manual", rules: null, coverUrl: null, favorite: false, note: "" };
+  const r = db.prepare(`SELECT kind, rules, cover_url, favorite, note FROM list WHERE id = ?`).get(id) as { kind: string; rules: string | null; cover_url: string | null; favorite: number; note: string } | undefined;
+  let rules: SmartRules | null = null;
+  try {
+    rules = r?.rules ? (JSON.parse(r.rules) as SmartRules) : null;
+  } catch {}
+  return { kind: r?.kind ?? "manual", rules, coverUrl: r?.cover_url ?? null, favorite: Boolean(r?.favorite), note: r?.note ?? "" };
+}
+export function createSmartList(input: { name: string; description?: string; rules: SmartRules; sort?: ListSort }, db = getDb()): number {
+  const id = createList({ name: input.name, description: input.description, sort: input.sort ?? "rating" }, db);
+  db.prepare(`UPDATE list SET kind = 'smart', rules = ? WHERE id = ?`).run(JSON.stringify(input.rules), id);
+  return id;
+}
+export function setListMeta(id: number, patch: { rules?: SmartRules; coverUrl?: string | null; favorite?: boolean; note?: string }, db = getDb()) {
+  requireList(db, id);
+  if (patch.rules) db.prepare(`UPDATE list SET rules = ? WHERE id = ? AND kind = 'smart'`).run(JSON.stringify(patch.rules), id);
+  if (patch.coverUrl !== undefined) db.prepare(`UPDATE list SET cover_url = ? WHERE id = ?`).run(patch.coverUrl, id);
+  if (patch.favorite !== undefined) db.prepare(`UPDATE list SET favorite = ? WHERE id = ?`).run(patch.favorite ? 1 : 0, id);
+  if (patch.note !== undefined) db.prepare(`UPDATE list SET note = ? WHERE id = ?`).run(patch.note.slice(0, 4000), id);
+  touch(db, id);
+}
+export const setListItemNote = (id: number, mediaId: number, note: string, db = getDb()) => void db.prepare(`UPDATE list_item SET note = ? WHERE list_id = ? AND media_id = ?`).run(note.slice(0, 2000), id, mediaId);
+
 function items(db: DB, listId: number): ListItemView[] {
+  const meta = listMeta(db, listId);
+  if (meta.kind === "smart" && meta.rules) {
+    const ids = smartIds(meta.rules, db);
+    // Same shape as a manual list, positions from the rule order.
+    const tmp = `(SELECT value AS media_id, key AS position, '' AS added_at FROM json_each('${JSON.stringify(ids)}'))`;
+    return itemsFrom(db, tmp, null);
+  }
+  return itemsFrom(db, "list_item", listId);
+}
+
+function itemsFrom(db: DB, source: string, listId: number | null): ListItemView[] {
   const rows = db
     .prepare(
       `SELECT li.media_id AS mediaId, li.position, m.type, m.title, m.year, m.poster_url AS posterUrl, r.rating, r.status,
@@ -41,17 +111,17 @@ function items(db: DB, listId: number): ListItemView[] {
               COALESCE(r.watched_on, r.last_watched_at) AS watchedOn, r.watched_on AS watchedDate,
               (SELECT SUM(a.state = 'watched') FROM segment s JOIN episode e ON e.segment_id = s.id LEFT JOIN episode_assessment a ON a.episode_id = e.id WHERE s.media_id = m.id) AS watched,
               (SELECT COUNT(e.id) - SUM(COALESCE(a.state, '') = 'skipped') - SUM(${UNAIRED}) - SUM(m.type = 'anime' AND COALESCE(a.filler, 0) = 1 AND COALESCE(a.state, 'unwatched') = 'unwatched' AND a.rating IS NULL AND NOT COALESCE(${UNAIRED}, 0)) FROM segment s JOIN episode e ON e.segment_id = s.id LEFT JOIN episode_assessment a ON a.episode_id = e.id WHERE s.media_id = m.id) AS total
-       FROM list_item li JOIN media m ON m.id = li.media_id LEFT JOIN review r ON r.media_id = m.id WHERE li.list_id = ?`,
+       FROM ${source} li JOIN media m ON m.id = li.media_id LEFT JOIN review r ON r.media_id = m.id ${listId == null ? "" : "WHERE li.list_id = ?"}`,
     )
-    .all(listId) as (Omit<ListItemView, "done"> & { watched: number | null; total: number | null; watchedDate: string | null })[];
+    .all(...(listId == null ? [] : [listId])) as (Omit<ListItemView, "done"> & { watched: number | null; total: number | null; watchedDate: string | null })[];
   return rows.map(({ watchedDate, ...r }) => {
     const movieDone = r.rating != null || r.status === "completed" || Boolean(watchedDate);
-    const done = r.type === "movie" || !r.total ? (movieDone ? 1 : 0) : Math.min(1, (r.watched ?? 0) / r.total);
+    const done = r.type === "movie" || !r.total ? (r.type === "movie" ? (movieDone ? 1 : 0) : r.status === "completed" ? 1 : 0) : Math.min(1, (r.watched ?? 0) / r.total);
     return { ...r, watched: r.watched ?? 0, total: r.total ?? 0, done };
   });
 }
 
-const summaryOf = (l: { id: number; name: string; description: string; sort: ListSort; updated_at: string }, its: ListItemView[]): ListSummary => ({
+const summaryOf = (l: { id: number; name: string; description: string; sort: ListSort; updated_at: string }, its: ListItemView[], db?: DB): ListSummary => ({
   id: l.id,
   name: l.name,
   description: l.description,
@@ -61,18 +131,19 @@ const summaryOf = (l: { id: number; name: string; description: string; sort: Lis
   finished: its.filter((i) => i.done >= 1).length,
   posters: [...its].sort(ORDER[l.sort]).slice(0, 4).map((i) => i.posterUrl),
   updatedAt: l.updated_at,
+  ...(db ? (({ kind, coverUrl, favorite, note, rules }) => ({ kind, coverUrl, favorite, note, rules }))(listMeta(db, l.id)) : {}),
 });
 
 export function listLists(db = getDb()): ListSummary[] {
   const ls = db.prepare(`SELECT id, name, description, COALESCE(sort_key, sort) AS sort, updated_at FROM list ORDER BY position IS NOT NULL, position, updated_at DESC`).all() as { id: number; name: string; description: string; sort: ListSort; updated_at: string }[];
-  return ls.map((l) => summaryOf(l, items(db, l.id)));
+  return ls.map((l) => summaryOf(l, items(db, l.id), db));
 }
 
 export function getList(id: number, db = getDb()): (ListSummary & { items: ListItemView[] }) | null {
   const l = db.prepare(`SELECT id, name, description, COALESCE(sort_key, sort) AS sort, updated_at FROM list WHERE id = ?`).get(id) as { id: number; name: string; description: string; sort: ListSort; updated_at: string } | undefined;
   if (!l) return null;
   const its = items(db, id).sort(ORDER[l.sort]);
-  return { ...summaryOf(l, its), items: its };
+  return { ...summaryOf(l, its, db), items: its };
 }
 
 const requireList = (db: DB, id: number) => {

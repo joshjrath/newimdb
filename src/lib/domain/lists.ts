@@ -47,5 +47,11 @@ export interface ListSummary {
   finished: number;
   posters: (string | null)[];
   updatedAt: string;
+  /** "manual" (you choose the titles) or "smart" (rules choose them). */
+  kind?: string;
+  coverUrl?: string | null;
+  favorite?: boolean;
+  note?: string;
+  rules?: object | null;
 }
 

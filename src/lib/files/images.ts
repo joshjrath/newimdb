@@ -12,6 +12,9 @@ const POSTER_HOSTS = new Set([
   "s4.anilist.co",
   "m.media-amazon.com",
   "i.ytimg.com", // recap video thumbnails
+  "covers.openlibrary.org", // books
+  "images.igdb.com", // games
+  "comicvine.gamespot.com", // comics
 ]);
 
 const MAX_BYTES = 10 * 1024 * 1024;
