@@ -218,10 +218,13 @@ function FirstAppearances({ c, onDone }: { c: CharacterProfile; onDone: () => vo
                 )}
                 <label className="field"><span>Label (arc, saga, issue, “Prologue”… free text)</span><input className="input" value={label} onChange={(e) => setLabel(e.target.value)} maxLength={100} /></label>
                 <div className="dp-row">
-                  <label className="field"><span>Certainty</span><select className="select" value={certainty} onChange={(e) => setCertainty(e.target.value as typeof certainty)}><option value="exact">Exact</option><option value="approximate">Approximate</option><option value="unknown">Unknown</option></select></label>
-                  <label className="field"><span>Continuity</span><input className="input" value={continuity} onChange={(e) => setContinuity(e.target.value)} maxLength={60} /></label>
+                  <label className="field"><span>Certainty</span><select className="select" value={certainty} onChange={(e) => setCertainty(e.target.value as typeof certainty)}><option value="exact">Exact: I know the episode/chapter</option><option value="approximate">Approximate: around here</option><option value="unknown">Unknown: not sure</option></select></label>
+                  <label className="field"><span>Continuity</span><input className="input" value={continuity} onChange={(e) => setContinuity(e.target.value)} maxLength={60} list="dp-continuity" placeholder="main" /><datalist id="dp-continuity"><option value="main" /><option value="anime original" /><option value="alternate" /><option value="remake" /></datalist></label>
                 </div>
-                <p className="muted dp-small">Without an episode or chapter, this character stays hidden on titles you haven&apos;t finished — even a protagonist.</p>
+                <p className="muted dp-small" id={`dp-first-help-${a.mediaId}`}>
+                  How the Spoiler Shield uses this: with an <b>exact</b> episode or chapter, the character appears once you&apos;ve reached it. <b>Approximate</b> keeps one extra step of margin (you need to be one past it). <b>Unknown</b> is treated as the worst case: hidden until you finish the title. Without any episode or chapter, the character stays hidden on titles you haven&apos;t finished, even a protagonist. {""}
+                  Characters you&apos;ve rated or favourited are shown anyway unless you change that in Settings → Spoiler rules.
+                </p>
                 <div className="toolbar"><button type="button" className="btn primary small" disabled={busy} onClick={() => save(a.mediaId)}>Save</button><button type="button" className="btn ghost small" onClick={() => setEdit(null)}>Cancel</button></div>
               </div>
             )}
