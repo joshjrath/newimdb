@@ -9,6 +9,10 @@ import { posterSrc } from "@/lib/posterSrc";
 import { airLabel } from "@/components/AiringStrips";
 import { Stars } from "@/components/Stars";
 import { TYPE_LABEL } from "@/lib/domain/types";
+import { ProgressTile, TimerStrip } from "@/components/home/OtherRows";
+
+const VERB_WORD = { watch: "Continue", play: "Keep playing", read: "Keep reading" } as const;
+const LAST_WORD = { watch: "Watching", play: "Playing", read: "Reading" } as const;
 
 export const metadata = { title: "Home" };
 
@@ -72,11 +76,22 @@ export default async function HomePage() {
                   <Link href={hero.href}>{hero.title}</Link>
                 </h1>
                 <p className="hero-line">
-                  {h.continueWatching[0]?.id === hero.id ? <>Up next · {hero.line}</> : <>Last watched · {TYPE_LABEL[hero.type]}</>}
+                  {hero.verb ? (
+                    <>
+                      {LAST_WORD[hero.verb]} · {TYPE_LABEL[hero.type]} · {hero.line}
+                    </>
+                  ) : (
+                    <>Last watched · {TYPE_LABEL[hero.type]}</>
+                  )}
                 </p>
+                {hero.progress && hero.progress.total > 0 && (
+                  <span className="hero-progress" role="progressbar" aria-label="Progress" aria-valuemin={0} aria-valuemax={hero.progress.total} aria-valuenow={hero.progress.watched}>
+                    <span style={{ width: `${Math.min(100, Math.round((hero.progress.watched / hero.progress.total) * 100))}%` }} />
+                  </span>
+                )}
                 <div className="hero-actions">
                   <Link className="btn primary" href={hero.href}>
-                    {h.continueWatching[0]?.id === hero.id ? "Continue" : "Open"}
+                    {hero.verb ? VERB_WORD[hero.verb] : "Open"}
                   </Link>
                   <Link className="btn glass" href="/watch/all">
                     Your library
@@ -85,8 +100,8 @@ export default async function HomePage() {
               </>
             ) : (
               <>
-                <h1 className="hero-title">Your screen life, in one place.</h1>
-                <p className="hero-line">Add a title or import your Letterboxd or IMDb history to begin.</p>
+                <h1 className="hero-title">Everything you watch, play and read, in one place.</h1>
+                <p className="hero-line">Add a film, show, game, book or comic, or import your Letterboxd or IMDb history to begin.</p>
                 <div className="hero-actions">
                   <Link className="btn primary" href="/studio/new">Add a title</Link>
                   <Link className="btn glass" href="/studio/import">Import history</Link>
@@ -98,18 +113,39 @@ export default async function HomePage() {
             <dl className="year-strip" aria-label={`${h.year.year} so far`}>
               <div><dt>Films in {h.year.year}</dt><dd>{h.year.movies}</dd></div>
               <div><dt>Episodes</dt><dd>{h.year.episodes.toLocaleString()}</dd></div>
-              <div><dt>Hours</dt><dd>{h.year.hours.toLocaleString()}</dd></div>
+              <div><dt>Screen hours (est.)</dt><dd>{h.year.hours.toLocaleString()}</dd></div>
               {h.year.theater > 0 && <div><dt>In cinemas</dt><dd>{h.year.theater}</dd></div>}
               {h.year.rewatches > 0 && <div><dt>Rewatches</dt><dd>{h.year.rewatches}</dd></div>}
+              {h.year.games > 0 && <div><dt>Games finished</dt><dd>{h.year.games}</dd></div>}
+              {h.year.books > 0 && <div><dt>Books finished</dt><dd>{h.year.books}</dd></div>}
+              {h.year.chapters > 0 && <div><dt>Chapters &amp; issues</dt><dd>{h.year.chapters.toLocaleString()}</dd></div>}
               <div className="year-link"><Link href="/stats">Insights →</Link></div>
             </dl>
           )}
         </section>
 
+        {h.timers.length > 0 && <TimerStrip timers={h.timers} />}
+
         {h.continueWatching.length > 0 && (
           <Row title="Continue watching" count={h.continueWatching.length} href="/watch/all?status=watching" link="All in progress">
             {h.continueWatching.map((c) => (
               <ContinueCard key={c.id} card={c} />
+            ))}
+          </Row>
+        )}
+
+        {h.continuePlaying.length > 0 && (
+          <Row title="Continue playing" count={h.continuePlaying.length} href="/watch/games?status=watching" link="All games in progress">
+            {h.continuePlaying.map((c) => (
+              <ProgressTile key={c.id} c={c} />
+            ))}
+          </Row>
+        )}
+
+        {h.continueReading.length > 0 && (
+          <Row title="Continue reading" count={h.continueReading.length} href="/watch/all?status=watching" link="Everything in progress">
+            {h.continueReading.map((c) => (
+              <ProgressTile key={c.id} c={c} />
             ))}
           </Row>
         )}
@@ -159,7 +195,7 @@ export default async function HomePage() {
         )}
 
         {h.recent.length > 0 && (
-          <Row title="Recently watched" href="/watch/all?sort=recent" link="Library">
+          <Row title="Recently watched" href="/diary" link="Diary">
             {h.recent.map((c) => (
               <Tile key={c.id} c={c} badge={c.rating != null ? <Stars value={c.rating} /> : null} />
             ))}

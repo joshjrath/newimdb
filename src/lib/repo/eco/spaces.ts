@@ -145,6 +145,38 @@ export function markSharedEpisodes(spaceId: number, episodeIds: number[], watche
   })();
   return before;
 }
+/** Exact undo of markSharedEpisodes: puts shared marks and personal episode states back as they were. */
+export function restoreSharedEpisodes(spaceId: number, before: ReturnType<typeof markSharedEpisodes>, db = getDb()) {
+  load(db, spaceId);
+  db.transaction(() => {
+    for (const s of before.shared) {
+      if (s.had) db.prepare(`INSERT INTO shared_episode (space_id, episode_id, marked_at) VALUES (?,?,?) ON CONFLICT(space_id, episode_id) DO UPDATE SET marked_at = excluded.marked_at`).run(spaceId, s.id, s.at);
+      else db.prepare(`DELETE FROM shared_episode WHERE space_id = ? AND episode_id = ?`).run(spaceId, s.id);
+    }
+    for (const p of before.personal) {
+      if (p.state === "watched") continue; // it was already watched; nothing was changed
+      if (p.state == null) db.prepare(`DELETE FROM episode_assessment WHERE episode_id = ?`).run(p.id);
+      else db.prepare(`UPDATE episode_assessment SET state = ?, watched_at = ?, updated_at = ? WHERE episode_id = ?`).run(p.state, p.at, now(), p.id);
+    }
+    audit(db, "restore_shared_episodes", "space", spaceId, { count: before.shared.length });
+  })();
+}
+/** The next thing to do together for a title: the first episode (or chapter/issue) not yet marked in this space. */
+export function nextShared(spaceId: number, mediaId: number, db = getDb()): { kind: "episode" | "unit"; id: number; label: string } | null {
+  const e = one<{ id: number; number: number; title: string | null; label: string }>(
+    db,
+    `SELECT e.id, e.number, e.title, s.label FROM segment s JOIN episode e ON e.segment_id = s.id WHERE s.media_id = ? AND e.id NOT IN (SELECT episode_id FROM shared_episode WHERE space_id = ?) ORDER BY s.position, e.number LIMIT 1`,
+    mediaId, spaceId,
+  );
+  if (e) return { kind: "episode", id: e.id, label: `${e.label} · E${e.number}${e.title ? ` · ${e.title}` : ""}` };
+  const u = one<{ id: number; kind: string; label: string | null; number: string | null }>(
+    db,
+    `SELECT id, kind, title label, number FROM reading_unit WHERE media_id = ? AND kind IN ('chapter','issue','part','volume') AND id NOT IN (SELECT unit_id FROM shared_unit WHERE space_id = ?) ORDER BY CASE WHEN kind IN ('chapter','issue') THEN 0 ELSE 1 END, sort_key LIMIT 1`,
+    mediaId, spaceId,
+  );
+  if (u) return { kind: "unit", id: u.id, label: u.label || `${u.kind[0].toUpperCase()}${u.kind.slice(1)} ${u.number ?? ""}`.trim() };
+  return null;
+}
 export function markSharedUnits(spaceId: number, unitIds: number[], read: boolean, db = getDb()) {
   load(db, spaceId);
   db.transaction(() => {

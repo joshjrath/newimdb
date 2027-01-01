@@ -10,12 +10,41 @@ import { MEDIA_TYPES, type MediaType } from "@/lib/domain/types";
 import Link from "next/link";
 import { ReleaseRanking } from "@/components/rankings/ReleaseRanking";
 import { getReleaseRanking, releaseYears } from "@/lib/repo/releaseRanking";
+import { getSubjectBoard, listSubjectBoards } from "@/lib/repo/eco/subjectBoards";
+import { SubjectBoards } from "@/components/eco/social/SubjectBoards";
+
+function RankNav({ at }: { at: "titles" | "boards" }) {
+  return (
+    <nav className="seg rank-top-nav" aria-label="What to rank">
+      <Link href="/rankings" aria-current={at === "titles" ? "page" : undefined}>Titles</Link>
+      <Link href="/rankings?view=boards" aria-current={at === "boards" ? "page" : undefined}>Characters, seasons &amp; more</Link>
+      <Link href="/characters">Characters</Link>
+    </nav>
+  );
+}
 
 export const metadata = { title: "Rankings" };
 
 export default async function RankingsPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   await requireOwnerPage("/rankings");
   const sp = await searchParams;
+  if (sp.view === "boards") {
+    const boards = listSubjectBoards();
+    const id = Number(sp.board);
+    const open = boards.some((b) => b.id === id) ? getSubjectBoard(id) : boards[0] ? getSubjectBoard(boards[0].id) : null;
+    return (
+      <Shell active="rankings">
+        <header className="page-head">
+          <div>
+            <h1>Rankings</h1>
+            <p className="sub">Rank what isn't a title: characters, seasons, episodes, arcs, franchises, chapters and playthroughs.</p>
+          </div>
+        </header>
+        <RankNav at="boards" />
+        <SubjectBoards boards={boards} open={open} />
+      </Shell>
+    );
+  }
   if (sp.view === "releases") {
     // default: this year if you've seen anything from it, else your latest year
     const now = new Date().getUTCFullYear();
@@ -56,9 +85,10 @@ export default async function RankingsPage({ searchParams }: { searchParams: Pro
       <header className="page-head">
         <div>
           <h1>Rankings</h1>
-          <p className="sub">Your all-time order, your tier lists, and rankings of your own: from a list, a genre, or anything you pick.</p>
+          <p className="sub">Your all-time order and tier lists for every format, and rankings of your own: from a list, a genre, or anything you pick.</p>
         </div>
       </header>
+      <RankNav at="titles" />
       <Suspense fallback={null}>
         <RankingsBoard
           key={boardView ? `b${boardView.board.id}` : kind}

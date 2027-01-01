@@ -39,7 +39,7 @@ const summary = (db: DB, b: Row): BoardSummary => ({
 });
 
 export function listBoards(db = getDb()): BoardSummary[] {
-  return (db.prepare(`SELECT id, name, source, source_ref, mode FROM ranking_board ORDER BY updated_at DESC`).all() as Row[]).map((b) => summary(db, b));
+  return (db.prepare(`SELECT id, name, source, source_ref, mode FROM ranking_board WHERE subject = 'media' ORDER BY updated_at DESC`).all() as Row[]).map((b) => summary(db, b));
 }
 
 function requireBoard(db: DB, id: number): Row {

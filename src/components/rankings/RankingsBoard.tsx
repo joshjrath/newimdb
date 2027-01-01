@@ -14,6 +14,10 @@ const KINDS: { key: MediaType; label: string; cat: string }[] = [
   { key: "movie", label: "Movies", cat: "movies" },
   { key: "tv", label: "TV Shows", cat: "tv" },
   { key: "anime", label: "Anime", cat: "anime" },
+  { key: "game", label: "Games", cat: "games" },
+  { key: "book", label: "Books", cat: "books" },
+  { key: "manga", label: "Manga", cat: "manga" },
+  { key: "comic", label: "Comics", cat: "comics" },
 ];
 type Mode = "top" | "tiers";
 type View = Pick<RankingsView, "top" | "tiers" | "pool">;
@@ -25,7 +29,8 @@ const saveUrl = (t: Target) => (t.board ? `/api/rankings/boards/${t.board.id}` :
 const saveBody = (t: Target, b: object) => (t.board ? b : { kind: t.kind, ...b });
 /** Search scope: the board's kind if it has one, else everything in your library. */
 const searchType = (t: Target) => t.kind ?? (t.board.source === "kind" ? t.board.sourceRef : null);
-const nounOf = (t: Target) => (t.kind === "movie" ? "movie" : t.kind === "tv" ? "show" : t.kind === "anime" ? "anime" : "title");
+const NOUN: Partial<Record<MediaType, string>> = { movie: "movie", tv: "show", anime: "anime", game: "game", book: "book", manga: "manga", comic: "comic" };
+const nounOf = (t: Target) => (t.kind ? (NOUN[t.kind] ?? "title") : "title");
 
 /** Rankings: your numbered top list (with a podium) and a drag-and-drop tier list — built-in or your own. */
 export function RankingsBoard({ initial, target, mode: mode0, boards, lists, genres }: { initial: View; target: Target; mode: Mode; boards: BoardSummary[]; lists: Choice[]; genres: Choice[] }) {

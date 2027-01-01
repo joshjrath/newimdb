@@ -53,7 +53,9 @@ export function kindInsights(from: string, to: string, db = getDb()): KindInsigh
         units.push({ label: "pages read (logged)", value: n(`SELECT COALESCE(SUM(MAX(0, x.to_pos - COALESCE(x.from_pos, 0))), 0) n FROM activity_session x JOIN media m ON m.id = x.media_id WHERE m.type = 'book' AND x.unit = 'page' AND x.to_pos IS NOT NULL AND COALESCE(x.started_at, x.created_at) BETWEEN ? AND ?`, from, t) });
       }
       const label = type === "comic" ? "issues read" : "chapters read";
-      units.push({ label, value: n(`SELECT COUNT(*) n FROM reading_mark k JOIN reading_unit u ON u.id = k.unit_id JOIN media m ON m.id = u.media_id WHERE m.type = ? AND u.kind IN ('chapter', 'issue') AND k.state = 'read' AND k.read_at BETWEEN ? AND ?`, type, from, t) });
+      const read = n(`SELECT COUNT(*) n FROM reading_mark k JOIN reading_unit u ON u.id = k.unit_id JOIN media m ON m.id = u.media_id WHERE m.type = ? AND u.kind IN ('chapter', 'issue') AND k.state = 'read' AND k.read_at BETWEEN ? AND ?`, type, from, t);
+      // Books are usually tracked by page; show chapters only when you track them.
+      if (type !== "book" || read > 0) units.push({ label, value: read });
       if (type !== "book") units.push({ label: "volumes read", value: n(`SELECT COUNT(*) n FROM reading_mark k JOIN reading_unit u ON u.id = k.unit_id JOIN media m ON m.id = u.media_id WHERE m.type = ? AND u.kind IN ('volume', 'collected') AND k.state = 'read' AND k.read_at BETWEEN ? AND ?`, type, from, t) });
     }
     const recorded = n(`SELECT COALESCE(SUM(x.duration_min), 0) n FROM activity_session x JOIN media m ON m.id = x.media_id WHERE m.type = ? AND COALESCE(x.started_at, x.created_at) BETWEEN ? AND ?`, type, from, t);

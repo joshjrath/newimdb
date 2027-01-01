@@ -13,6 +13,11 @@ import { TYPE_LABEL, type MediaType } from "@/lib/domain/types";
 import { countRewatches } from "@/lib/repo/rewatches";
 import { anticipationStats, listAnticipated } from "@/lib/repo/calendar";
 import { isoDay } from "@/lib/domain/releases";
+import { periodRange } from "@/lib/repo/periods";
+import { kindInsights, ratingDistribution } from "@/lib/repo/eco/insights";
+import { listGoals } from "@/lib/repo/eco/prefs";
+import { KindInsights } from "@/components/eco/social/KindInsights";
+import { GoalsPanel } from "@/components/eco/social/GoalsPanel";
 
 export const metadata = { title: "Insights" };
 
@@ -76,8 +81,12 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
   const nextTrip = planned.find((p) => p.state === "upcoming");
   const split = TYPES.map((x) => ({ ...x, min: s.minutesWatched[x.t] })).filter((x) => x.min > 0);
   const lastYear = s.months.slice(-12).reduce((a, m) => a + m.minutes, 0);
+  const range = periodRange(periodKey, today);
+  const formats = kindInsights(range.from, range.to);
   const sections = [
-    ["overview", "Overview"],
+    ...(formats.length ? [["formats", "Formats"]] : []),
+    ["goals", "Goals"],
+    ["overview", "Screen time"],
     ["cinema", "Cinema"],
     ["rhythm", "Rhythm"],
     ["taste", "Taste"],
@@ -90,7 +99,7 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
       <header className="page-head">
         <div>
           <h1>Insights</h1>
-          <p className="sub">Your viewing, in numbers and pictures. Only from your own records.</p>
+          <p className="sub">Everything you watch, play and read, in numbers and pictures. Only from your own records.</p>
         </div>
       </header>
 
@@ -152,6 +161,9 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
             <a key={id} href={`#${id}`}>{label}</a>
           ))}
         </nav>
+
+        <KindInsights data={formats} rangeLabel={range.label} ratings={ratingDistribution()} />
+        <GoalsPanel initial={listGoals()} year={today.slice(0, 4)} month={today.slice(0, 7)} />
 
         {/* ── overview ─────────────────────────────────────────── */}
         <section id="overview" className="st-hero" aria-label="Totals">

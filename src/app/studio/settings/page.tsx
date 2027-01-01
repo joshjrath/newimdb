@@ -6,6 +6,9 @@ import { AnimeCheckSettings } from "@/components/studio/AnimeCheckSettings";
 import { listPeople } from "@/lib/repo/people";
 import { GenreSettings } from "@/components/studio/GenreSettings";
 import { genreState } from "@/lib/genres/state";
+import { getSettings, listSavedFilters } from "@/lib/repo/eco/prefs";
+import { catalogStatus } from "@/lib/providers/catalog";
+import { DisplaySettings } from "@/components/eco/social/DisplaySettings";
 
 export const metadata = { title: "Settings" };
 
@@ -20,6 +23,7 @@ export default async function SettingsPage() {
         </div>
       </header>
       <div className="stack">
+        <DisplaySettings initial={getSettings()} filters={listSavedFilters()} catalog={catalogStatus()} fixtures={process.env.CATALOG_FIXTURES === "1"} />
         <PeopleSettings initial={listPeople()} />
         <GenreSettings initial={genreState()} />
         <EpisodeSyncSettings />

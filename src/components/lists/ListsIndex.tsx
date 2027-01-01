@@ -8,6 +8,8 @@ import { useToast } from "../Toasts";
 import { ListProgress } from "./ListProgress";
 import { plural } from "@/lib/domain/text";
 import type { ListSummary } from "@/lib/domain/lists";
+import { eco } from "@/lib/client/eco";
+import { SmartRulesEditor, describeRules, type Rules } from "./SmartRules";
 
 const LAYOUT_KEY = "lists-layout";
 /** Ways to see your lists, like the library's layouts. */
@@ -26,6 +28,9 @@ export function ListsIndex({ initial }: { initial: ListSummary[] }) {
   const [layout, setLayout] = useState<Layout>("cards");
   const [arranging, setArranging] = useState(false);
   const [drag, setDrag] = useState<number | null>(null);
+  const [smartOpen, setSmartOpen] = useState(false);
+  const [smartName, setSmartName] = useState("");
+  const [rules, setRules] = useState<Rules>({ statuses: ["completed"], minRating: 4 });
   const { busy, run } = useAction();
   const toast = useToast();
   const router = useRouter();
@@ -48,6 +53,11 @@ export function ListsIndex({ initial }: { initial: ListSummary[] }) {
     const r = await run(() => api<{ id: number }>("/api/lists", { body: { name } }));
     if (r) router.push(`/lists/${r.id}`);
   };
+  const createSmart = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const r = await run(() => eco<{ id: number }>("collection.smart", { name: smartName, rules }));
+    if (r) router.push(`/lists/${r.id}`);
+  };
   const reorder = (next: ListSummary[]) => {
     setLists(next);
     api("/api/lists", { method: "PUT", body: { order: next.map((l) => l.id) } }).catch((e) => toast.push("error", `Order not saved: ${(e as Error).message}`));
@@ -62,15 +72,35 @@ export function ListsIndex({ initial }: { initial: ListSummary[] }) {
 
   return (
     <div className="stack">
+      <nav className="seg" aria-label="Collections">
+        <Link href="/lists" aria-current="page">Lists</Link>
+        <Link href="/franchises">Franchises</Link>
+      </nav>
       <form className="toolbar panel" onSubmit={create}>
         <label className="grow" htmlFor="new-list">
           <span className="visually-hidden">New list name</span>
           <input id="new-list" className="input" value={name} maxLength={80} placeholder="New list, e.g. MCU in story order" onChange={(e) => setName(e.target.value)} />
         </label>
         <button className="btn primary" disabled={busy || !name.trim()}>Create list</button>
+        <button type="button" className="btn" aria-expanded={smartOpen} onClick={() => setSmartOpen((o) => !o)}>✦ Smart collection</button>
       </form>
+      {smartOpen && (
+        <form className="panel stack" onSubmit={createSmart} aria-labelledby="smart-h">
+          <h2 id="smart-h" className="panel-title">New smart collection</h2>
+          <p className="hint">Rules choose the titles, and the collection keeps itself up to date as your library changes.</p>
+          <label className="field">
+            <span>Name</span>
+            <input className="input" value={smartName} maxLength={80} required placeholder="e.g. Five-star books" onChange={(e) => setSmartName(e.target.value)} />
+          </label>
+          <SmartRulesEditor value={rules} onChange={setRules} />
+          <div className="toolbar">
+            <button className="btn primary" disabled={busy || !smartName.trim()}>Create smart collection</button>
+            <button type="button" className="btn ghost" onClick={() => setSmartOpen(false)}>Cancel</button>
+          </div>
+        </form>
+      )}
       {lists.length === 0 ? (
-        <p className="hint">No lists yet. Make one for a franchise (MCU, Star Wars), a mood, or a watchlist with friends. Lists can mix movies, shows and anime.</p>
+        <p className="hint">No collections yet. Make one for a mood, a challenge or a watchlist with friends, or a smart collection that fills itself from rules. Collections can mix every format.</p>
       ) : (
         <>
           <div className="select-toggle">
@@ -112,7 +142,11 @@ export function ListsIndex({ initial }: { initial: ListSummary[] }) {
                     ))}
                   </div>
                   <div className="list-card-body">
-                    <h2>{l.name}</h2>
+                    <h2>
+                      {l.favorite && <span aria-label="Favourite">♥ </span>}
+                      {l.name}
+                      {l.kind === "smart" && <span className="tag smart-tag" title={describeRules(l.rules as Rules)}>✦ Smart</span>}
+                    </h2>
                     <p className="hint">{plural(l.count, "title", "titles")} · {l.finished} finished</p>
                     <ListProgress percent={l.percent} label={`${l.percent}%`} />
                   </div>

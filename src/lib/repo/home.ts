@@ -5,6 +5,9 @@ import type { MediaType } from "../domain/types";
 import { listShowSections, listWatching } from "./media";
 import { listAnticipated } from "./calendar";
 import { listRecommendations } from "../recommend/job";
+import { currentRun } from "./eco/runs";
+import { nextUnit, unitProgress } from "./eco/units";
+import { runningTimers } from "./eco/sessions";
 
 /** A card on the homepage: always a real title from your library (or a real pick). */
 export interface HomeCard {
@@ -21,18 +24,28 @@ export interface HomeCard {
   next?: { episodeId: number; code: string; title: string | null } | null;
   progress?: { watched: number; total: number } | null;
   rating?: number | null;
+  /** What you do with it ("watch", "play", "read"), for the hero and buttons. */
+  verb?: "watch" | "play" | "read";
+  /** Last time you did anything with it (for picking the hero). */
+  lastAt?: string | null;
 }
 
 export interface HomeData {
   hero: HomeCard | null;
   continueWatching: HomeCard[];
+  /** Games in progress, with completion you set and recorded play time (never estimated). */
+  continuePlaying: HomeCard[];
+  /** Books, manga and comics in progress, with the next chapter/issue or page. */
+  continueReading: HomeCard[];
+  /** Session timers running now. */
+  timers: { id: number; mediaId: number; title: string; type: MediaType; href: string; startedAt: string; kind: string }[];
   onAir: HomeCard[];
   comingUp: HomeCard[];
   watchlist: HomeCard[];
   recent: HomeCard[];
   onThisDay: (HomeCard & { yearsAgo: number })[];
   picks: { key: string; type: MediaType; title: string; year: number | null; posterUrl: string | null; match: number; because: string[] }[];
-  year: { year: number; movies: number; episodes: number; rewatches: number; hours: number; theater: number };
+  year: { year: number; movies: number; episodes: number; rewatches: number; hours: number; theater: number; books: number; games: number; chapters: number };
   empty: boolean;
 }
 
@@ -50,7 +63,10 @@ function yearSnapshot(db: DB, year: number): HomeData["year"] {
     `SELECT SUM(COALESCE(m.runtime_min, CASE m.type WHEN 'anime' THEN 24 ELSE 45 END)) n FROM episode_assessment a JOIN episode e ON e.id = a.episode_id JOIN segment s ON s.id = e.segment_id JOIN media m ON m.id = s.media_id WHERE a.state = 'watched' AND substr(a.watched_at, 1, 4) = ?`,
     y,
   );
-  return { year, movies, episodes, rewatches, theater, hours: Math.round((movieMin + epMin) / 60) };
+  const books = one(`SELECT COUNT(*) n FROM run r JOIN media m ON m.id = r.media_id WHERE m.type = 'book' AND r.outcome = 'finished' AND substr(r.finished_on, 1, 4) = ?`, y);
+  const games = one(`SELECT COUNT(*) n FROM run r JOIN media m ON m.id = r.media_id WHERE m.type = 'game' AND r.outcome IN ('finished','main_story','full') AND substr(r.finished_on, 1, 4) = ?`, y);
+  const chapters = one(`SELECT COUNT(*) n FROM reading_mark k JOIN reading_unit u ON u.id = k.unit_id WHERE k.state = 'read' AND u.kind IN ('chapter','issue') AND substr(k.read_at, 1, 4) = ?`, y);
+  return { year, movies, episodes, rewatches, theater, hours: Math.round((movieMin + epMin) / 60), books, games, chapters };
 }
 
 /** Everything the homepage shows, from your own library. Sections with nothing in them are empty. */
@@ -131,14 +147,78 @@ export function homeData(db = getDb()): HomeData {
     picks = [];
   }
 
-  // The hero: what you're in the middle of, else what you watched last (preferring one with artwork).
-  const pool = [...continueWatching, ...recent];
+  const { playing: continuePlaying, reading: continueReading } = otherInProgress(db);
+  const timers = runningTimers(db).map((x) => ({ id: x.id, mediaId: x.mediaId, title: x.title, type: x.type as MediaType, href: mediaHref({ id: x.mediaId, type: x.type as MediaType, title: x.title }), startedAt: x.startedAt ?? "", kind: x.kind }));
+
+  // The hero: whatever you touched most recently among the things you're in the middle of
+  // (any format), else what you watched last, preferring one with artwork.
+  const touched = lastActivity(db, [...continueWatching, ...continuePlaying, ...continueReading].map((c) => c.id));
+  for (const c of continueWatching) c.lastAt = touched.get(c.id) ?? null;
+  const inProgress = [...continueWatching.map((c) => ({ ...c, verb: "watch" as const })), ...continuePlaying, ...continueReading].sort((a, b) => (b.lastAt ?? "").localeCompare(a.lastAt ?? ""));
+  const pool = [...inProgress, ...recent];
   const hero = pool.find((c) => c.backdropUrl || c.posterUrl) ?? pool[0] ?? null;
-  return { hero, continueWatching, onAir, comingUp, watchlist, recent, onThisDay, picks, year: (() => {
+  return { hero, continueWatching, continuePlaying, continueReading, timers, onAir, comingUp, watchlist, recent, onThisDay, picks, year: (() => {
     // Early in a new year there's nothing yet: show last year until this one has something.
     const now = yearSnapshot(db, Number(t.slice(0, 4)));
-    if (now.movies + now.episodes + now.rewatches > 0) return now;
+    const any = (y: HomeData["year"]) => y.movies + y.episodes + y.rewatches + y.books + y.games + y.chapters > 0;
+    if (any(now)) return now;
     const last = yearSnapshot(db, Number(t.slice(0, 4)) - 1);
-    return last.movies + last.episodes + last.rewatches > 0 ? last : now;
+    return any(last) ? last : now;
   })(), empty: total === 0 };
+}
+
+/** The last time you did anything with each title: episode, session, chapter or edit. */
+function lastActivity(db: DB, ids: number[]): Map<number, string> {
+  if (!ids.length) return new Map();
+  const rows = db
+    .prepare(
+      `SELECT m.id, MAX(COALESCE(x, '')) at FROM media m JOIN (
+         SELECT media_id mid, COALESCE(last_watched_at, updated_at) x FROM review
+         UNION ALL SELECT media_id, COALESCE(ended_at, started_at, created_at) FROM activity_session
+         UNION ALL SELECT u.media_id, k.read_at FROM reading_mark k JOIN reading_unit u ON u.id = k.unit_id
+       ) a ON a.mid = m.id WHERE m.id IN (SELECT value FROM json_each(?)) GROUP BY m.id`,
+    )
+    .all(JSON.stringify(ids)) as { id: number; at: string }[];
+  return new Map(rows.filter((r) => r.at).map((r) => [r.id, r.at]));
+}
+
+const hours = (min: number) => (min < 60 ? `${min} min` : `${Math.round((min / 60) * 10) / 10} h`);
+
+/** Games, books, manga and comics marked in progress, each described in its own units. */
+function otherInProgress(db: DB): { playing: HomeCard[]; reading: HomeCard[] } {
+  const rows = db
+    .prepare(
+      `SELECT m.id, m.type, m.title, m.poster_url, m.backdrop_url FROM media m JOIN review r ON r.media_id = m.id
+        WHERE r.status = 'watching' AND m.type IN ('game','book','manga','comic') ORDER BY r.updated_at DESC LIMIT 24`,
+    )
+    .all() as { id: number; type: MediaType; title: string; poster_url: string | null; backdrop_url: string | null }[];
+  const touched = lastActivity(db, rows.map((r) => r.id));
+  const playing: HomeCard[] = [];
+  const reading: HomeCard[] = [];
+  for (const r of rows) {
+    const base = { id: r.id, type: r.type, href: mediaHref(r), title: r.title, posterUrl: r.poster_url, backdropUrl: r.backdrop_url, lastAt: touched.get(r.id) ?? null };
+    const run = currentRun(r.id, db);
+    if (r.type === "game") {
+      const bits = [run?.percent != null ? `${run.percent}% complete` : null, run && run.minutes > 0 ? `${hours(run.minutes)} played (recorded)` : null, run && run.number > 1 ? `playthrough ${run.number}` : null].filter(Boolean);
+      playing.push({ ...base, verb: "play", line: bits.length ? bits.join(" · ") : "In progress", progress: run?.percent != null ? { watched: run.percent, total: 100 } : null });
+      continue;
+    }
+    const next = nextUnit(r.id, db);
+    const prog = unitProgress(r.id, db).find((p) => p.kind === (next?.kind ?? "chapter")) ?? unitProgress(r.id, db)[0];
+    let line = "In progress";
+    let progress: HomeCard["progress"] = null;
+    if (run?.position != null && run.positionUnit === "page") {
+      line = `Page ${run.position}${run.editionPages ? ` of ${run.editionPages}` : ""}`;
+      if (run.editionPages) progress = { watched: run.position, total: run.editionPages };
+    } else if (run?.position != null && run.positionUnit === "minute") {
+      line = `${hours(run.position)} in${run.editionMinutes ? ` of ${hours(run.editionMinutes)}` : ""}`;
+      if (run.editionMinutes) progress = { watched: run.position, total: run.editionMinutes };
+    } else if (next) {
+      const word = next.kind === "issue" ? "Issue" : next.kind === "volume" ? "Volume" : next.kind === "part" ? "Part" : "Chapter";
+      line = `Next: ${word} ${next.number}${next.title ? ` · ${next.title}` : ""}`;
+    }
+    if (!progress && prog && prog.total) progress = { watched: prog.read, total: prog.total - prog.skipped };
+    reading.push({ ...base, verb: "read", line, progress });
+  }
+  return { playing: playing.slice(0, 12), reading: reading.slice(0, 12) };
 }

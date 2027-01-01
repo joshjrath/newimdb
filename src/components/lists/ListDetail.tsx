@@ -13,6 +13,17 @@ import { mediaHref } from "@/lib/domain/links";
 import { formatDate } from "@/lib/format";
 import { TYPE_LABEL, type MediaType } from "@/lib/domain/types";
 import { LIST_SORTS, type ListItemView, type ListSort, type ListSummary } from "@/lib/domain/lists";
+import { eco } from "@/lib/client/eco";
+import { useToast } from "../Toasts";
+import { SmartRulesEditor, describeRules, type Rules } from "./SmartRules";
+
+/** Progress words per kind: episodes for shows, finished or not for everything else. */
+function progressLabel(i: ListItemView) {
+  if (i.type === "tv" || i.type === "anime") return i.total ? `${i.watched}/${i.total} episodes` : i.done ? "Finished" : "No episodes listed";
+  if (i.type === "movie") return i.done ? "Watched" : "Not watched";
+  const word = i.type === "game" ? "Played" : "Read";
+  return i.done ? `${word}` : i.status === "watching" ? "In progress" : `Not ${word.toLowerCase()} yet`;
+}
 
 type List = ListSummary & { items: ListItemView[] };
 type Hit = { id: number; title: string; year: number | null; type: MediaType; posterUrl: string | null };
@@ -28,6 +39,10 @@ export function ListDetail({ initial }: { initial: List }) {
   const [name, setName] = useState(initial.name);
   const [description, setDescription] = useState(initial.description);
   const [dragging, setDragging] = useState<number | null>(null);
+  const [rulesOpen, setRulesOpen] = useState(false);
+  const [rules, setRules] = useState<Rules>((initial.rules as Rules) ?? {});
+  const smart = initial.kind === "smart";
+  const toast = useToast();
   const { busy, run } = useAction();
   const router = useRouter();
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -56,7 +71,7 @@ export function ListDetail({ initial }: { initial: List }) {
   const shown = onlyLeft ? ordered.filter((i) => i.done < 1) : ordered;
   const left = list.items.filter((i) => i.done < 1).length;
   // Drag and arrows only make sense on your own order, shown in full and not reversed.
-  const canReorder = list.sort === "manual" && !reversed && !onlyLeft;
+  const canReorder = !smart && list.sort === "manual" && !reversed && !onlyLeft;
 
   useEffect(() => {
     if (timer.current) clearTimeout(timer.current);
@@ -121,6 +136,26 @@ export function ListDetail({ initial }: { initial: List }) {
       setEditing(false);
     }
   };
+  const reload = async () => {
+    const r = await api<{ list: List }>(`/api/lists/${list.id}`).catch(() => null);
+    if (r) setList(r.list);
+    router.refresh();
+  };
+  const saveRules = async () => {
+    const prev = (list.rules as Rules) ?? {};
+    const r = await run(() => eco("collection.meta", { id: list.id, patch: { rules } }));
+    if (r === undefined) return;
+    setRulesOpen(false);
+    await reload();
+    toast.push("ok", "Rules saved. The collection has updated.", { label: "Undo", run: async () => { await eco("collection.meta", { id: list.id, patch: { rules: prev } }); setRules(prev); await reload(); } });
+  };
+  const toggleFavorite = async () => {
+    const was = Boolean(list.favorite);
+    const r = await run(() => eco("collection.meta", { id: list.id, patch: { favorite: !was } }));
+    if (r === undefined) return;
+    setList({ ...list, favorite: !was });
+    toast.push("ok", was ? "Removed from favourite collections." : "Marked as a favourite collection.", { label: "Undo", run: async () => { await eco("collection.meta", { id: list.id, patch: { favorite: was } }); setList((l) => ({ ...l, favorite: was })); } });
+  };
   const del = async () => {
     if (!window.confirm(`Delete the list "${list.name}"? The titles stay in your library.`)) return;
     const r = await run(() => api(`/api/lists/${list.id}`, { method: "DELETE" }));
@@ -142,21 +177,47 @@ export function ListDetail({ initial }: { initial: List }) {
         ) : (
           <>
             <div className="toolbar">
-              <h1 className="grow">{list.name}</h1>
+              <h1 className="grow">
+                {list.name}
+                {smart && <span className="tag smart-tag">✦ Smart</span>}
+              </h1>
+              <button className={`btn small ghost fav-btn${list.favorite ? " on" : ""}`} aria-pressed={Boolean(list.favorite)} onClick={toggleFavorite} disabled={busy} aria-label={list.favorite ? "Unfavourite collection" : "Favourite collection"}>
+                {list.favorite ? "♥" : "♡"}
+              </button>
               <SharePanel listId={list.id} />
               <button className="btn small ghost" onClick={() => setEditing(true)}>Edit</button>
               <button className="btn small ghost" onClick={del}>Delete</button>
             </div>
             {list.description && <p className="muted">{list.description}</p>}
+            {smart && (
+              <p className="hint smart-summary">
+                Rules: {describeRules(list.rules as Rules)}{" "}
+                <button className="btn small ghost" onClick={() => setRulesOpen((o) => !o)} aria-expanded={rulesOpen}>
+                  {rulesOpen ? "Close" : "Edit rules"}
+                </button>
+              </p>
+            )}
           </>
+        )}
+        {smart && rulesOpen && (
+          <div className="stack tight">
+            <SmartRulesEditor value={rules} onChange={setRules} />
+            <div className="toolbar">
+              <button className="btn small primary" disabled={busy} onClick={saveRules}>Save rules</button>
+              <button className="btn small ghost" onClick={() => { setRules((list.rules as Rules) ?? {}); setRulesOpen(false); }}>Cancel</button>
+            </div>
+          </div>
         )}
         <ListProgress percent={list.percent} label={`${list.finished} of ${plural(list.count, "title", "titles")} finished · ${list.percent}%`} />
       </section>
 
       <div className="toolbar">
+        {smart ? (
+          <p className="hint grow">Titles come from the rules above, so they can&apos;t be added or removed by hand.</p>
+        ) : (
         <label className="search-add grow">
           <span className="visually-hidden">Add a title from your library</span>
-          <input className="input" type="search" value={q} placeholder="Add any movie, show or anime…" onChange={(e) => setQ(e.target.value)} />
+          <input className="input" type="search" value={q} placeholder="Add a title from your library, or a movie, show or anime…" onChange={(e) => setQ(e.target.value)} />
           {(hits.length > 0 || ext.length > 0) && (
             <ul className="search-hits">
               {hits.length > 0 && <li className="search-hits-h">In your library</li>}
@@ -186,6 +247,7 @@ export function ListDetail({ initial }: { initial: List }) {
             </ul>
           )}
         </label>
+        )}
         <label>
           <span className="visually-hidden">Sort</span>
           <SortPicker
@@ -201,7 +263,7 @@ export function ListDetail({ initial }: { initial: List }) {
       </div>
       <div className="chips" role="group" aria-label="Show">
         <button type="button" className="chip" aria-pressed={!onlyLeft} onClick={() => savePrefs({ reversed, onlyLeft: false })}>All · {list.items.length}</button>
-        <button type="button" className="chip" aria-pressed={onlyLeft} onClick={() => savePrefs({ reversed, onlyLeft: true })}>Unwatched · {left}</button>
+        <button type="button" className="chip" aria-pressed={onlyLeft} onClick={() => savePrefs({ reversed, onlyLeft: true })}>Not finished · {left}</button>
       </div>
       {canReorder && list.items.length > 1 && <p className="hint">Drag titles (or use the arrows) to put them in your order, e.g. story order for the MCU.</p>}
       {onlyLeft && left === 0 && list.items.length > 0 && <p className="notice">You&apos;ve finished everything on this list. 🎉</p>}
@@ -230,7 +292,7 @@ export function ListDetail({ initial }: { initial: List }) {
               <span className="hint">
                 <span className={`type-dot t-${i.type}`} /> {TYPE_LABEL[i.type]}{i.releaseDate ? ` · ${formatDate(i.releaseDate)}` : i.year ? ` · ${i.year}` : ""}{i.rating != null ? ` · ★ ${i.rating}` : ""}
               </span>
-              <ListProgress thin percent={i.done * 100} label={i.type === "movie" ? (i.done ? "Watched" : "Not watched") : `${i.watched}/${i.total} episodes`} />
+              <ListProgress thin percent={i.done * 100} label={progressLabel(i)} />
             </div>
             <div className="list-item-actions">
               {canReorder && (
@@ -239,12 +301,13 @@ export function ListDetail({ initial }: { initial: List }) {
                   <button className="btn small ghost" disabled={busy || idx === list.items.length - 1} onClick={() => move(idx, 1)} aria-label={`Move ${i.title} down`}>↓</button>
                 </>
               )}
-              <button className="btn small ghost" disabled={busy} onClick={() => remove(i)} aria-label={`Remove ${i.title}`}>✕</button>
+              {!smart && <button className="btn small ghost" disabled={busy} onClick={() => remove(i)} aria-label={`Remove ${i.title}`}>✕</button>}
             </div>
           </li>
         ))}
       </ol>
-      {list.items.length === 0 && <p className="hint">Empty for now. Search above, or pick titles on a library page and choose &quot;Add to list&quot;.</p>}
+      {list.items.length === 0 && smart && <p className="hint">Nothing matches these rules yet.</p>}
+      {list.items.length === 0 && !smart && <p className="hint">Empty for now. Search above, or pick titles on a library page and choose &quot;Add to list&quot;.</p>}
     </div>
   );
 }

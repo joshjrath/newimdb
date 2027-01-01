@@ -24,7 +24,7 @@ export interface QueueItem {
   status: string | null;
   rating: number | null;
   /** How much is left, in the title's own unit (never converted between kinds). */
-  remaining: { amount: number; unit: "episodes" | "chapters" | "pages" | "minutes" | "percent" } | null;
+  remaining: { amount: number; unit: "episodes" | "chapters" | "issues" | "pages" | "minutes" | "percent" } | null;
 }
 const SQL = `SELECT q.id, q.media_id AS mediaId, q.space_id AS spaceId, q.lane, q.position, q.note, q.added_at AS addedAt, m.title, m.type, m.year, m.poster_url AS posterUrl, m.runtime_min AS runtimeMin, r.status, r.rating,
   CASE WHEN m.type IN ('tv','anime') THEN (SELECT COUNT(*) FROM segment s JOIN episode e ON e.segment_id = s.id LEFT JOIN episode_assessment a ON a.episode_id = e.id WHERE s.media_id = m.id AND COALESCE(a.state,'unwatched') = 'unwatched' AND (e.air_date IS NULL OR e.air_date <= date('now'))) END AS eps,
@@ -37,7 +37,7 @@ type Raw = Omit<QueueItem, "remaining"> & { eps: number | null; units: number | 
 function remaining(r: Raw): QueueItem["remaining"] {
   if (r.type === "movie") return r.runtimeMin ? { amount: r.runtimeMin, unit: "minutes" } : null;
   if (r.eps != null) return { amount: r.eps, unit: "episodes" };
-  if (r.units) return { amount: r.units, unit: "chapters" };
+  if (r.units) return { amount: r.units, unit: r.type === "comic" ? "issues" : "chapters" };
   if (r.type === "book" && r.pages) return { amount: Math.max(0, r.pages - (r.atPage ?? 0)), unit: "pages" };
   if (r.type === "game" && r.pct != null) return { amount: 100 - r.pct, unit: "percent" };
   return null;
