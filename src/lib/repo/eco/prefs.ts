@@ -46,7 +46,7 @@ export interface Goal {
  * date, a finished run, or the last episode/chapter of a completed title. Titles marked completed
  * without any dated record are not placed in a period (their date isn't known).
  */
-function measure(metric: GoalMetric, from: string, to: string, entries: LedgerEntry[], completed: Set<number>): number {
+export function measure(metric: GoalMetric, from: string, to: string, entries: LedgerEntry[], completed: Set<number>): number {
   const r = { from, to };
   const inR = entries.filter((e) => e.day != null && inRange(e.day, r));
   const f = summarize(entries, r);
@@ -70,10 +70,11 @@ function measure(metric: GoalMetric, from: string, to: string, entries: LedgerEn
 }
 const lastDay = (ym: string) => `${ym}-${String(new Date(Date.UTC(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)), 0)).getUTCDate()).padStart(2, "0")}`;
 const span = (period: "year" | "month", key: string): [string, string] => (period === "year" ? [`${key}-01-01`, `${key}-12-31`] : [`${key}-01`, lastDay(key)]);
+/** Period goals (the original kind). Challenges (Sprint 04) live in the same table with another `kind`. */
 export function listGoals(db = getDb()): Goal[] {
   const entries = ledger(db);
   const completed = new Set(all<{ id: number }>(db, `SELECT media_id AS id FROM review WHERE status = 'completed'`).map((x) => x.id));
-  return all<{ id: number; metric: GoalMetric; period: "year" | "month"; period_key: string; target: number }>(db, `SELECT * FROM goal ORDER BY period_key DESC, metric`).map((g) => ({ id: g.id, metric: g.metric, period: g.period, periodKey: g.period_key, target: g.target, current: measure(g.metric, ...span(g.period, g.period_key), entries, completed) }));
+  return all<{ id: number; metric: GoalMetric; period: "year" | "month"; period_key: string; target: number }>(db, `SELECT * FROM goal WHERE kind = 'metric' ORDER BY period_key DESC, metric`).map((g) => ({ id: g.id, metric: g.metric, period: g.period, periodKey: g.period_key, target: g.target, current: measure(g.metric, ...span(g.period, g.period_key), entries, completed) }));
 }
 export function setGoal(g: { metric: GoalMetric; period: "year" | "month"; periodKey: string; target: number | null }, db = getDb()): Goal[] {
   if (!GOAL_METRICS.includes(g.metric)) throw new RepoError("invalid", "Unknown goal.");
