@@ -218,7 +218,7 @@ function resolve(db: DB, items: Candidate[], shield: boolean): (SearchHit & { vi
         const r = db.prepare(`SELECT id, title, media_id, episode_id, unit_id, spoiler FROM moment WHERE id = ?`).get(n) as { id: number; title: string; media_id: number; episode_id: number | null; unit_id: number | null; spoiler: SpoilerLevel } | undefined;
         const m = r && (mediaOf.get(r.media_id) as M | undefined);
         if (r && m) {
-          hit = { ...card(c, r.title, `Moment · ${m.title}`, `/moments?m=${r.id}`, m.poster_url, m.type), subject: "moment", id: r.id };
+          hit = { ...card(c, r.title, m.title, `/moments?m=${r.id}`, m.poster_url, m.type), subject: "moment", id: r.id };
           pos = { mediaId: r.media_id, episodeId: r.episode_id, unitId: r.unit_id, spoiler: r.spoiler };
         }
         break;
@@ -226,14 +226,14 @@ function resolve(db: DB, items: Candidate[], shield: boolean): (SearchHit & { vi
       case "wiki": {
         const r = db.prepare(`SELECT id, slug, title, kind, reveal_media_id, reveal_episode_id, reveal_unit_id FROM wiki_note WHERE id = ?`).get(n) as { id: number; slug: string; title: string; kind: string; reveal_media_id: number | null; reveal_episode_id: number | null; reveal_unit_id: number | null } | undefined;
         if (r) {
-          hit = { ...card(c, r.title, `Wiki · ${r.kind}`, `/wiki/${encodeURIComponent(r.slug)}`), subject: "wiki", id: r.id };
+          hit = { ...card(c, r.title, r.kind, `/wiki/${encodeURIComponent(r.slug)}`), subject: "wiki", id: r.id };
           if (r.reveal_media_id) pos = { mediaId: r.reveal_media_id, episodeId: r.reveal_episode_id, unitId: r.reveal_unit_id };
         }
         break;
       }
       case "memory": {
         const r = db.prepare(`SELECT id, title, on_day, date_precision FROM memory WHERE id = ?`).get(n) as { id: number; title: string; on_day: string | null; date_precision: string } | undefined;
-        if (r) hit = { ...card(c, r.title, r.on_day ? `Memory · ${r.date_precision === "year" ? r.on_day.slice(0, 4) : r.date_precision === "month" ? r.on_day.slice(0, 7) : r.on_day}` : "Memory · undated", `/memories?m=${r.id}`), subject: "memory", id: r.id };
+        if (r) hit = { ...card(c, r.title, r.on_day ? `${r.date_precision === "year" ? r.on_day.slice(0, 4) : r.date_precision === "month" ? r.on_day.slice(0, 7) : r.on_day}` : "Undated", `/memories?m=${r.id}`), subject: "memory", id: r.id };
         break;
       }
       case "collection": {

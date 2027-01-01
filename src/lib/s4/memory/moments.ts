@@ -5,7 +5,8 @@ import type { MediaType } from "../../domain/types";
 import { newUid, halfStar } from "../../repo/eco/util";
 import { deleteUndoable, type Undoable } from "../../repo/eco/exactDelete";
 import { visibleMask, type SpoilerLevel } from "./visibility";
-import { indexSubject, removeFromIndex } from "../search";
+import { characterVisibility, indexSubject, removeFromIndex } from "../search";
+import { shieldOn } from "./visibility";
 
 /**
  * Moment Library. Your own favourite scenes, fights, quotes, bosses and endings — words, ratings,
@@ -331,6 +332,12 @@ export function momentTargets(mediaId: number, opts: { q?: string; limit?: numbe
   const units = db
     .prepare(`SELECT id, kind, number, title FROM reading_unit WHERE media_id = ? AND (? = '%%' OR title LIKE ? OR CAST(number AS TEXT) LIKE ?) ORDER BY sort_key LIMIT ?`)
     .all(mediaId, like, like, like, limit) as { id: number; kind: string; number: number; title: string | null }[];
-  const characters = db.prepare(`SELECT c.id, c.name FROM character c JOIN character_role r ON r.character_id = c.id WHERE r.media_id = ? ORDER BY c.name LIMIT 200`).all(mediaId) as { id: number; name: string }[];
-  return { episodes, units, characters };
+  const all = db.prepare(`SELECT DISTINCT c.id, c.name FROM character c JOIN character_role r ON r.character_id = c.id WHERE r.media_id = ? ORDER BY c.name LIMIT 200`).all(mediaId) as { id: number; name: string }[];
+  // Characters you haven't met yet aren't offered (their names would be spoilers).
+  const vis = characterVisibility(db, all.map((c) => c.id), shieldOn(db));
+  const characters = all.filter((c) => vis.get(c.id));
+  // Episodes/chapters beyond your progress are offered by number only (no titles).
+  const epMask = visibleMask(episodes.map((e) => ({ mediaId, episodeId: e.id })), db);
+  const unitMask = visibleMask(units.map((u) => ({ mediaId, unitId: u.id })), db);
+  return { episodes: episodes.map((e, k) => (epMask[k] ? e : { ...e, title: null })), units: units.map((u, k) => (unitMask[k] ? u : { ...u, title: null })), characters };
 }

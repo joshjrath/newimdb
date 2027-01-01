@@ -69,6 +69,7 @@ export const ACTIONS_S4_MEMORY: Record<string, Def<z.ZodTypeAny>> = {
     (a) => mo.listMoments(a),
   ),
   "moment.targets": def(z.object({ mediaId: id, q: txt(100).optional() }).strict(), (a) => mo.momentTargets(a.mediaId, { q: a.q })),
+  "moment.collections": def(z.object({}).strict(), () => mo.listMomentLists()),
   "moment.collection.create": def(z.object({ name: txt(120), note: txt(1000).optional() }).strict(), (a) => mo.createMomentList(a.name, a.note)),
   "moment.collection.rename": def(z.object({ id, name: txt(120), note: txt(1000).optional() }).strict(), (a) => mo.renameMomentList(a.id, a.name, a.note)),
   "moment.collection.delete": def(z.object({ id }).strict(), (a) => mo.deleteMomentList(a.id)),

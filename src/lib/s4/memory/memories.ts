@@ -250,7 +250,7 @@ export function generatedYearSummary(year: number, db: DB = getDb()): { label: "
 
 /**
  * The ONLY way memories leave this app (used by the Ecosystem Bridge). Returns approved memories
- * only, with minimal fields: no body text of unapproved memories, no place unless you typed one,
+ * only, with minimal fields: only approved memories, never the place,
  * no links to people (People stay private), titles of linked entertainment only.
  */
 export interface BridgeMemory {
