@@ -85,6 +85,32 @@ const mediaCard = (r: R) => ({ href: mediaHref({ id: Number(r.mid), type: r.type
  * deleted subjects are dropped. Order is preserved.
  */
 export function resolveSubjects(refs: SubjectRef[], db: DB = getDb(), opts: { reveal?: boolean } = {}): SubjectCard[] {
+  const cards = resolveSubjectMap(refs, db, opts);
+  return refs.map((r) => cards.get(`${r.subject}:${r.id}`)).filter((c): c is SubjectCard => !!c);
+}
+
+/**
+ * A withheld card as it may leave the server: an opaque placeholder. No id, name, image, link,
+ * rating or role — only the kind ("Hidden character") and, for things placed in a title (episode,
+ * arc, moment…), that title's name, which isn't a spoiler.
+ */
+export function publicCard(c: SubjectCard): SubjectCard {
+  if (!c.withheld) return c;
+  const keepSub = c.subject !== "character" && c.subject !== "lore";
+  return { subject: c.subject, id: 0, title: c.title, subtitle: keepSub ? (c.subtitle ?? null) : null, imageUrl: null, href: null, mediaType: keepSub ? (c.mediaType ?? null) : null, withheld: true };
+}
+
+/**
+ * Cards keyed by the REQUESTED `subject:id` (so callers can pair them with their own rows on the
+ * server); the values are already public (withheld ones are opaque placeholders with id 0).
+ */
+export function resolveSubjectMap(refs: SubjectRef[], db: DB = getDb(), opts: { reveal?: boolean } = {}): Map<string, SubjectCard> {
+  const out = new Map<string, SubjectCard>();
+  for (const [k, c] of resolveInternal(refs, db, opts)) out.set(k, publicCard(c));
+  return out;
+}
+
+function resolveInternal(refs: SubjectRef[], db: DB, opts: { reveal?: boolean }): Map<string, SubjectCard> {
   const shield = opts.reveal ? false : shieldOn(db);
   const by = new Map<SubjectKind, number[]>();
   for (const r of refs) by.set(r.subject, [...(by.get(r.subject) ?? []), r.id]);
@@ -180,7 +206,7 @@ export function resolveSubjects(refs: SubjectRef[], db: DB = getDb(), opts: { re
         break;
     }
   }
-  return refs.map((r) => cards.get(`${r.subject}:${r.id}`)).filter((c): c is SubjectCard => !!c);
+  return cards;
 }
 
 /** Lore entity visible? No reveal point → visible (you wrote it, or it carries no plot). */

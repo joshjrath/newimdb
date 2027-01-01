@@ -4,7 +4,7 @@ import { audit } from "../../repo/audit";
 import { deleteUndoable } from "../../repo/eco/exactDelete";
 import { all, mediaRef, newUid, now, one } from "../../repo/eco/util";
 import type { SubjectCard } from "../contracts";
-import { loreVisible, resolveSubjects, shieldOn } from "./reveal";
+import { loreVisible, resolveSubjectMap, shieldOn } from "./reveal";
 
 /**
  * Factions, organizations, teams, locations, powers, items and events — structured, linked to
@@ -68,17 +68,17 @@ export interface LoreView {
   backlinks: { id: number; relation: string; card: SubjectCard }[];
   withheld: number;
 }
-export function getLore(id: number, opts: { reveal?: boolean } = {}, db: DB = getDb()): LoreView | { id: number; hidden: true } {
+export function getLore(id: number, opts: { reveal?: boolean } = {}, db: DB = getDb()): LoreView | { hidden: true } {
   const r = one<Record<string, unknown>>(db, `SELECT e.*, f.name AS fname FROM lore_entity e LEFT JOIN franchise f ON f.id = e.franchise_id WHERE e.id = ?`, id);
   if (!r) throw new RepoError("not_found", "That entry no longer exists.");
   const shield = opts.reveal ? false : shieldOn(db);
-  if (!loreVisible([r], db, shield)[0]) return { id, hidden: true };
+  // Withheld: nothing about the entry (not even its id) — the page already knows which URL it is.
+  if (!loreVisible([r], db, shield)[0]) return { hidden: true };
   const linkRows = all<Record<string, unknown>>(db, `SELECT id, subject, subject_id, relation, note, reveal_episode_id, reveal_unit_id FROM lore_link WHERE entity_id = ? ORDER BY subject, relation, id`, id);
   const linkVis = loreVisible(linkRows, db, shield);
   let withheld = 0;
   const ok = linkRows.filter((_, i) => (linkVis[i] ? true : (withheld++, false)));
-  const cards = resolveSubjects(ok.map((l) => ({ subject: l.subject as "character" | "media" | "lore", id: Number(l.subject_id) })), db, { reveal: !shield });
-  const cardOf = new Map(cards.map((c) => [`${c.subject}:${c.id}`, c]));
+  const cardOf = resolveSubjectMap(ok.map((l) => ({ subject: l.subject as "character" | "media" | "lore", id: Number(l.subject_id) })), db, { reveal: !shield });
   const links = ok.flatMap((l) => {
     const card = cardOf.get(`${l.subject}:${l.subject_id}`);
     if (!card || card.withheld) return card?.withheld ? (withheld++, []) : [];
@@ -86,9 +86,9 @@ export function getLore(id: number, opts: { reveal?: boolean } = {}, db: DB = ge
   });
   const backRows = all<Record<string, unknown>>(db, `SELECT l.id, l.entity_id, l.relation, l.reveal_episode_id, l.reveal_unit_id FROM lore_link l WHERE l.subject = 'lore' AND l.subject_id = ?`, id);
   const backVis = loreVisible(backRows, db, shield);
-  const backCards = resolveSubjects(backRows.map((b) => ({ subject: "lore" as const, id: Number(b.entity_id) })), db, { reveal: !shield });
+  const backCards = resolveSubjectMap(backRows.map((b) => ({ subject: "lore" as const, id: Number(b.entity_id) })), db, { reveal: !shield });
   const backlinks = backRows.flatMap((b, i) => {
-    const card = backCards.find((c) => c.id === Number(b.entity_id));
+    const card = backCards.get(`lore:${b.entity_id}`);
     if (!backVis[i] || !card || card.withheld) return (withheld++, []);
     return [{ id: Number(b.id), relation: String(b.relation), card }];
   });

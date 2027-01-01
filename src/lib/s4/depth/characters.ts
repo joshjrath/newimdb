@@ -6,7 +6,7 @@ import { audit } from "../../repo/audit";
 import { deleteUndoable } from "../../repo/eco/exactDelete";
 import { all, halfStar, mediaRef, now, one } from "../../repo/eco/util";
 import { leaderboard } from "../../intel/arena";
-import { characterVisibility, loreVisible, revealPositions, shieldOn } from "./reveal";
+import { characterVisibility, loreVisible, revealPositions, shieldOn, type CharacterReveal } from "./reveal";
 import { criteriaFor, scoresOf } from "./lab";
 
 /**
@@ -26,6 +26,12 @@ const parseList = (s: unknown): string[] => {
     return [];
   }
 };
+
+/** Is this character's appearance on `mediaId` revealed (their role/first appearance there may be shown)? */
+function revealedOn(v: CharacterReveal | undefined, mediaId: number): boolean {
+  if (!v) return false;
+  return v.appearances.find((a) => a.mediaId === mediaId)?.revealed ?? false;
+}
 
 export interface CharacterListItem {
   id: number;
@@ -50,25 +56,29 @@ export function listCharacterItems(
   const where: string[] = [];
   const args: unknown[] = [];
   if (opts.favorites) where.push(`c.favorite = 1`);
-  if (opts.role) where.push(`EXISTS (SELECT 1 FROM character_role r WHERE r.character_id = c.id AND r.role = ?)`), args.push(opts.role);
-  if (opts.kind) where.push(`EXISTS (SELECT 1 FROM character_role r JOIN media m ON m.id = r.media_id WHERE r.character_id = c.id AND m.type = ?)`), args.push(opts.kind);
+  // Role and format filters are applied AFTER the spoiler check, on revealed appearances only: a
+  // role on a title you haven't reached ("antagonist" in the sequel) must not be probeable.
   if (opts.franchiseId)
     where.push(`(c.franchise_id = ? OR EXISTS (SELECT 1 FROM character_role r JOIN franchise_member fm ON fm.media_id = r.media_id WHERE r.character_id = c.id AND fm.franchise_id = ?))`), args.push(opts.franchiseId, opts.franchiseId);
   const rows = all<Record<string, unknown>>(db, `SELECT c.id, c.name, c.aliases, c.version_label, c.image_url, c.rating, c.favorite FROM character c ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY c.favorite DESC, c.rating IS NULL, c.rating DESC, c.name COLLATE NOCASE`, ...args);
   const vis = characterVisibility(rows.map((r) => Number(r.id)), db, opts.reveal ? false : shieldOn(db));
   const term = opts.q?.trim().toLowerCase() ?? "";
   // Search only ever matches what you're allowed to see (a hidden name can't be probed by searching).
-  const visible = rows.filter((r) => vis.get(Number(r.id))?.visible !== false);
-  const matched = term ? visible.filter((r) => String(r.name).toLowerCase().includes(term) || parseList(r.aliases).some((a) => a.toLowerCase().includes(term))) : visible;
-  const hidden = rows.length - visible.length;
-  const slice = matched.slice((page - 1) * pageSize, page * pageSize);
-  const ids = slice.map((r) => Number(r.id));
-  const apps = ids.length
-    ? all<{ character_id: number; media_id: number; title: string; type: MediaType; role: Role }>(db, `SELECT r.character_id, r.media_id, m.title, m.type, r.role FROM character_role r JOIN media m ON m.id = r.media_id WHERE r.character_id IN (SELECT value FROM json_each(?)) ORDER BY m.year, m.title`, JSON.stringify(ids))
+  const visibleAll = rows.filter((r) => vis.get(Number(r.id))?.visible !== false);
+  const hiddenRows = rows.length - visibleAll.length;
+  const allApps = visibleAll.length
+    ? all<{ character_id: number; media_id: number; title: string; type: MediaType; role: Role }>(db, `SELECT r.character_id, r.media_id, m.title, m.type, r.role FROM character_role r JOIN media m ON m.id = r.media_id WHERE r.character_id IN (SELECT value FROM json_each(?)) ORDER BY m.year, m.title`, JSON.stringify(visibleAll.map((r) => Number(r.id))))
     : [];
+  const apps = allApps.filter((x) => revealedOn(vis.get(x.character_id), x.media_id));
+  const appsOf = (id: number) => apps.filter((x) => x.character_id === id);
+  const visible = visibleAll.filter((r) => (!opts.role || appsOf(Number(r.id)).some((x) => x.role === opts.role)) && (!opts.kind || appsOf(Number(r.id)).some((x) => x.type === opts.kind)));
+  const matched = term ? visible.filter((r) => String(r.name).toLowerCase().includes(term) || parseList(r.aliases).some((a) => a.toLowerCase().includes(term))) : visible;
+  // With a role/format filter, hidden characters are counted without checking the filter (a count never names anyone).
+  const hidden = hiddenRows;
+  const slice = matched.slice((page - 1) * pageSize, page * pageSize);
   return {
     items: slice.map((r) => {
-      const a = apps.filter((x) => x.character_id === r.id);
+      const a = appsOf(Number(r.id));
       return {
         id: Number(r.id), name: String(r.name), aliases: parseList(r.aliases), versionLabel: (r.version_label as string) ?? null, imageUrl: (r.image_url as string) ?? null,
         rating: (r.rating as number) ?? null, favorite: Number(r.favorite) === 1, roles: [...new Set(a.map((x) => x.role))], titles: a.map((x) => ({ mediaId: x.media_id, title: x.title, type: x.type })), hidden: false,
@@ -98,7 +108,8 @@ export interface Appearance {
   type: MediaType;
   posterUrl: string | null;
   href: string;
-  role: Role;
+  /** Omitted (null) on a title where the character isn't revealed yet (a later role is a spoiler). */
+  role: Role | null;
   /** Omitted (null) when it would reveal something beyond your progress. */
   first: FirstAppearance | null;
   revealed: boolean;
@@ -126,7 +137,8 @@ export interface CharacterProfile {
   /** How many relations / affiliations were withheld by the Spoiler Shield. */
   withheld: number;
 }
-export type CharacterView = CharacterProfile | { id: number; hidden: true; titles: { mediaId: number; title: string }[] };
+/** A withheld character: nothing about them — only which of your titles they're in (the page knows its own URL). */
+export type CharacterView = CharacterProfile | { hidden: true; titles: { mediaId: number; title: string }[] };
 
 export function characterProfile(id: number, opts: { reveal?: boolean } = {}, db: DB = getDb()): CharacterView {
   const c = one<Record<string, unknown>>(db, `SELECT * FROM character WHERE id = ?`, id);
@@ -143,14 +155,14 @@ export function characterProfile(id: number, opts: { reveal?: boolean } = {}, db
       WHERE r.character_id = ? ORDER BY m.year, m.title`,
     id,
   );
-  if (!vis.visible) return { id, hidden: true, titles: roleRows.map((r) => ({ mediaId: Number(r.media_id), title: String(r.title) })) };
+  if (!vis.visible) return { hidden: true, titles: roleRows.map((r) => ({ mediaId: Number(r.media_id), title: String(r.title) })) };
   const revByMedia = new Map(vis.appearances.map((a) => [a.mediaId, a.revealed]));
   const appearances: Appearance[] = roleRows.map((r) => {
     const revealed = revByMedia.get(Number(r.media_id)) ?? false;
     const hasFirst = r.first_appearance || r.first_segment_id || r.first_episode_id || r.first_unit_id;
     return {
       mediaId: Number(r.media_id), title: String(r.title), type: r.type as MediaType, posterUrl: (r.poster_url as string) ?? null,
-      href: mediaHref({ id: Number(r.media_id), type: r.type as MediaType, title: String(r.title) }), role: r.role as Role, revealed,
+      href: mediaHref({ id: Number(r.media_id), type: r.type as MediaType, title: String(r.title) }), role: revealed ? (r.role as Role) : null, revealed,
       first: revealed && hasFirst
         ? {
             label: (r.first_appearance as string) ?? null, segmentId: (r.first_segment_id as number) ?? null, segmentLabel: (r.seg_label as string) ?? null,
@@ -205,7 +217,10 @@ export function characterProfile(id: number, opts: { reveal?: boolean } = {}, db
   const versions = versionRows.filter((v) => versionVis.get(v.id)?.visible !== false).map((v) => ({ id: v.id, name: v.name, versionLabel: v.version_label }));
   const versionOf = versionOfId ? versions.find((v) => v.id === versionOfId) ?? null : null;
   const fr = c.franchise_id ? one<{ id: number; name: string }>(db, `SELECT id, name FROM franchise WHERE id = ?`, c.franchise_id) ?? null : null;
-  const voices = all<{ person: string; language: string | null; mtitle: string }>(db, `SELECT cr.person, cr.language, m.title AS mtitle FROM credit cr JOIN media m ON m.id = cr.media_id WHERE cr.character_id = ? AND cr.role = 'voice' ORDER BY cr.position, cr.id`, id).map((v) => ({ person: v.person, language: v.language, mediaTitle: v.mtitle }));
+  // Voices only for titles where the character is revealed (a credit on a later title is a spoiler).
+  const voices = all<{ person: string; language: string | null; mtitle: string; mid: number }>(db, `SELECT cr.person, cr.language, m.title AS mtitle, m.id AS mid FROM credit cr JOIN media m ON m.id = cr.media_id WHERE cr.character_id = ? AND cr.role = 'voice' ORDER BY cr.position, cr.id`, id)
+    .filter((v) => !shield || revByMedia.get(v.mid) === true)
+    .map((v) => ({ person: v.person, language: v.language, mediaTitle: v.mtitle }));
   const crit = criteriaFor("character", db);
   const sc = new Map(scoresOf("character", id, db).map((s) => [s.criterion, s.score]));
   const board = safeBoard(db);
@@ -364,21 +379,26 @@ export function characterLeaderboard(key: BoardKey, opts: { franchiseId?: number
   const role: Partial<Record<BoardKey, Role>> = { protagonists: "protagonist", antagonists: "antagonist", supporting: "supporting", villains: "antagonist" };
   const where: string[] = [];
   const args: unknown[] = [];
-  if (role[key]) where.push(`EXISTS (SELECT 1 FROM character_role r WHERE r.character_id = c.id AND r.role = ?)`), args.push(role[key]);
   if (opts.franchiseId)
     where.push(`(c.franchise_id = ? OR EXISTS (SELECT 1 FROM character_role r JOIN franchise_member fm ON fm.media_id = r.media_id WHERE r.character_id = c.id AND fm.franchise_id = ?))`), args.push(opts.franchiseId, opts.franchiseId);
   const value = crit[key] ? `(SELECT score FROM subject_score WHERE subject = 'character' AND subject_id = c.id AND criterion = '${crit[key]}')` : `c.rating`;
   if (crit[key]) where.push(`${value} IS NOT NULL`);
   const rows = all<Record<string, unknown>>(
     db,
-    `SELECT c.id, c.name, c.image_url, ${value} AS v, (SELECT m.title FROM character_role r JOIN media m ON m.id = r.media_id WHERE r.character_id = c.id ORDER BY m.year LIMIT 1) AS sub FROM character c ${where.length ? `WHERE ${where.join(" AND ")}` : ""}`,
+    `SELECT c.id, c.name, c.image_url, ${value} AS v FROM character c ${where.length ? `WHERE ${where.join(" AND ")}` : ""}`,
     ...args,
   );
   const arena = new Map(safeBoard(db).map((b) => [b.id, b.rating]));
   const vis = characterVisibility(rows.map((r) => Number(r.id)), db);
+  // Roles and the subtitle title come from revealed appearances only (a role board never lists
+  // someone for a role they only have on a title you haven't reached).
+  const apps = rows.length
+    ? all<{ character_id: number; media_id: number; title: string; role: Role }>(db, `SELECT r.character_id, r.media_id, m.title, r.role FROM character_role r JOIN media m ON m.id = r.media_id WHERE r.character_id IN (SELECT value FROM json_each(?)) ORDER BY m.year, m.title`, JSON.stringify(rows.map((r) => Number(r.id)))).filter((x) => revealedOn(vis.get(x.character_id), x.media_id))
+    : [];
   return rows
     .filter((r) => vis.get(Number(r.id))?.visible !== false && (r.v != null || arena.has(Number(r.id))))
-    .map((r) => ({ id: Number(r.id), name: String(r.name), imageUrl: (r.image_url as string) ?? null, sub: (r.sub as string) ?? null, value: (r.v as number) ?? null, arena: arena.get(Number(r.id)) ?? null }))
+    .filter((r) => !role[key] || apps.some((x) => x.character_id === Number(r.id) && x.role === role[key]))
+    .map((r) => ({ id: Number(r.id), name: String(r.name), imageUrl: (r.image_url as string) ?? null, sub: apps.find((x) => x.character_id === Number(r.id))?.title ?? null, value: (r.v as number) ?? null, arena: arena.get(Number(r.id)) ?? null }))
     .sort((a, b) => (b.value ?? -1) - (a.value ?? -1) || (b.arena ?? -1) - (a.arena ?? -1) || a.name.localeCompare(b.name))
     .slice(0, limit)
     .map((r, i) => ({ rank: i + 1, ...r }));

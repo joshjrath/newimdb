@@ -4,7 +4,7 @@ import { audit } from "../../repo/audit";
 import { mediaHref } from "../../domain/links";
 import type { MediaType } from "../../domain/types";
 import { getFranchise, type Franchise } from "../../repo/eco/franchises";
-import { all, mediaRef, now, one } from "../../repo/eco/util";
+import { all, mediaRef, now } from "../../repo/eco/util";
 import { roleRowsFor, rolesRevealed } from "../../spoiler/guard";
 import { loreVisible } from "../depth/reveal";
 import { visibleMask, type SpoilerLevel } from "../memory/visibility";

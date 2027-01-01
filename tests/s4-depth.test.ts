@@ -147,7 +147,7 @@ describe("lore: factions and places", () => {
     const list = listLore();
     expect(list.items.map((i) => i.name)).toEqual(["Silver Guild"]); // city waits until the title is finished
     expect(list.hidden).toBe(2);
-    expect(getLore(cabal.id)).toEqual({ id: cabal.id, hidden: true });
+    expect(getLore(cabal.id)).toEqual({ hidden: true }); // not even the id
     const g = getLore(guild.id);
     if (g.hidden) throw new Error("visible");
     expect(g.links.map((l) => l.card.title)).toEqual(["Kai"]);
