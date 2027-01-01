@@ -3,6 +3,8 @@ import { def, id, txt, type Def } from "../../eco/actionKit";
 import { titleCharacters, titleMilestones } from "../../spoiler/titlePanels";
 import { setFirstAppearance } from "../../repo/eco/ratings";
 import { listRecentlyDeleted, previewRestore, restoreRecentlyDeleted } from "../../repo/eco/recovery";
+import { listComparisons, removeComparison, saveComparison } from "../assistant/entities";
+import { getDb } from "../../db";
 
 /** Sprint 04 actions for the remediation area: spoiler reveal on demand, recovery, planner, notifications. */
 const token = z.string().min(10).max(64).regex(/^[A-Za-z0-9_-]+$/);
@@ -30,6 +32,10 @@ export const ACTIONS_S4_RECOVERY: Record<string, Def<z.ZodTypeAny>> = {
       .strict(),
     (a) => setFirstAppearance(a.id, a.mediaId, a),
   ),
+  /** Assistant: save / list / remove a comparison of 2–6 of your titles (stored as a setting). */
+  "savedCompare.save": def(z.object({ mediaIds: z.array(id).min(2).max(6) }).strict(), (a) => saveComparison(getDb(), a.mediaIds)),
+  "savedCompare.list": def(z.object({}).strict(), () => listComparisons(getDb())),
+  "savedCompare.remove": def(z.object({ mediaIds: z.array(id).min(2).max(6) }).strict(), (a) => removeComparison(getDb(), a.mediaIds)),
   /** Recently deleted: a page of recoverable deletes (newest first). */
   "recovery.list": def(z.object({ offset: z.number().int().min(0).max(100000).optional(), includeRestored: z.boolean().optional() }).strict(), (a) => listRecentlyDeleted(a)),
   /** What restoring would do, or the conflict that would stop it. Writes nothing. */

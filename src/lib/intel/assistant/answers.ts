@@ -688,6 +688,11 @@ export const HELP_EXAMPLES = [
   "Decide between <title>, <title> or <title>",
   "What have I watched but never rated?",
   "How many films did I watch this year?",
+  "What are my top moments?",
+  "Show my memories",
+  "Who won my awards last year?",
+  "What's in my Hall of Fame?",
+  "Compare <title> and <title>",
 ];
 
 export function help(): Partial {
@@ -705,10 +710,12 @@ export const HANDLERS: Record<Intent["kind"], (c: Ctx) => Partial> = {
   tonight, together, "closest-to-finish": closest, abandoned, "finish-within": finishWithin, trip, favorites, "top-characters": topCharacters, "genres-enjoyed": genresEnjoyed,
   "franchises-revisit": franchisesRevisit, "before-release": beforeRelease, "subscription-value": subscriptionValue, "taste-change": tasteChange, priorities, decide, "never-rated": neverRated,
   stats, "title-lookup": titleLookup, similar, help, unknown,
+  moments: ent.moments, memories: ent.memories, awards: ent.awards, "hall-of-fame": ent.hallOfFame, wiki: ent.wiki, "saved-comparisons": ent.savedComparisons,
 };
 
 export function buildCtx(db: DB, intent: Intent, ask: AskContext, question: string): Ctx {
   return { db, intent, ask, question, today: todayIn(timeZoneOf(db)), entries: ledgerEntries(db), titles: allTitles(db), shield: getSettings(db).spoilerShield };
 }
 import { ledger } from "../../analytics/ledger";
+import * as ent from "./entities";
 const ledgerEntries = (db: DB) => ledger(db);

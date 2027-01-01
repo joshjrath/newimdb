@@ -30,6 +30,12 @@ const UNDERSTOOD: Record<IntentKind, string> = {
   stats: "Statistics",
   "title-lookup": "About a title",
   similar: "Similar titles in your library",
+  moments: "Your moments",
+  memories: "Your memories",
+  awards: "Your Specular Awards",
+  "hall-of-fame": "Your Hall of Fame",
+  wiki: "Your wiki notes",
+  "saved-comparisons": "Your saved comparisons",
   help: "What I can answer",
   unknown: "Not something I can answer from your records",
 };
@@ -65,10 +71,14 @@ export function ask(question: string, ctx: AskContext = {}, opts: { route?: Inte
   if (intent.range) bits.push(intent.range.label);
   if (intent.people.length) bits.push(`with ${intent.people.map((p) => p.name).join(", ")}`);
   if (intent.mediaIds.length) bits.push(`${intent.mediaIds.length} title${intent.mediaIds.length === 1 ? "" : "s"} named`);
+  if (intent.fuzzy?.length) bits.push(`read “${intent.fuzzy.map((f) => f.heard).join("”, “")}” as ${intent.fuzzy.map((f) => f.title).join(", ")}`);
+  if (intent.followUp) bits.unshift("Follow-up");
   return {
     ...base,
     cards: [], stats: [], evidence: [], links: [], followUps: [], offers: [],
     ...part,
+    resolved: { kind: intent.kind, mediaIds: intent.mediaIds.slice(0, 10), types: intent.types, range: intent.range, budgetMin: intent.budgetMin },
+    followUp: intent.followUp,
     // Evidence always includes each card's grounded reasons, so every claim points at a record.
     understood: bits.join(" · "),
   };

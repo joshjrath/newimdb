@@ -30,6 +30,8 @@ export function Conversation({
   keepConversation: boolean;
 }) {
   const [turns, setTurns] = useState<Turn[]>([]);
+  const turnsRef = useRef<Turn[]>([]);
+  turnsRef.current = turns;
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState(false);
   const [sheet, setSheet] = useState<Proposal | null>(null);
@@ -48,7 +50,10 @@ export function Conversation({
       setQ("");
       setBusy(true);
       try {
-        const { answer } = await api<{ answer: Answer }>("/api/assistant/ask", { method: "POST", body: { question: text, context } });
+        // The previous answered turn lets follow-ups ("what about anime?", "the second one") continue it.
+        const last = [...turnsRef.current].reverse().find((t) => t.answer && t.answer.resolved && t.answer.intent !== "unknown" && t.answer.intent !== "help");
+        const previous = last?.answer?.resolved;
+        const { answer } = await api<{ answer: Answer }>("/api/assistant/ask", { method: "POST", body: { question: text, context: previous ? { ...context, previous } : context } });
         setTurns((t) => t.map((x) => (x.id === id ? { ...x, answer } : x)));
       } catch (e) {
         setTurns((t) => t.map((x) => (x.id === id ? { ...x, error: (e as Error).message || "Something went wrong." } : x)));
@@ -201,7 +206,25 @@ export function Conversation({
   );
 }
 
+function SaveComparison({ ids }: { ids: number[] }) {
+  const [state, setState] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  return (
+    <button
+      type="button"
+      className="btn small ghost"
+      disabled={state === "saving" || state === "saved"}
+      onClick={() => {
+        setState("saving");
+        eco("savedCompare.save", { mediaIds: ids }).then(() => setState("saved"), () => setState("error"));
+      }}
+    >
+      {state === "saved" ? "Comparison saved" : state === "error" ? "Couldn't save — retry" : "Save comparison"}
+    </button>
+  );
+}
+
 function AnswerView({ a, onFollow, onOffer }: { a: Answer; onFollow: (q: string) => void; onOffer: (o: ProposalOffer) => void }) {
+  const compare = a.intent === "decide" && a.state === "ok" && (a.resolved?.mediaIds.length ?? 0) >= 2 ? a.resolved!.mediaIds.slice(0, 6) : null;
   return (
     <article className={`as-answer state-${a.state}`}>
       <p className="as-understood">
@@ -249,8 +272,9 @@ function AnswerView({ a, onFollow, onOffer }: { a: Answer; onFollow: (q: string)
           </ul>
         </details>
       )}
-      {(!!a.offers.length || !!a.links.length) && (
+      {(!!a.offers.length || !!a.links.length || compare) && (
         <div className="toolbar as-actions">
+          {compare && <SaveComparison ids={compare} />}
           {a.offers.map((o) => (
             <button key={o.label} type="button" className="btn small" onClick={() => onOffer(o)}>
               {o.label}…
