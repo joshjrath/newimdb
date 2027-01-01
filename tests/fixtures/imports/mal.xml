@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<myanimelist>
+  <myinfo><user_export_type>1</user_export_type></myinfo>
+  <anime>
+    <series_animedb_id>880001</series_animedb_id>
+    <series_title><![CDATA[Starlit Vanguard]]></series_title>
+    <series_type>TV</series_type>
+    <series_episodes>24</series_episodes>
+    <my_watched_episodes>24</my_watched_episodes>
+    <my_finish_date>2026-03-09</my_finish_date>
+    <my_score>9</my_score>
+    <my_status>Completed</my_status>
+    <my_comments><![CDATA[]]></my_comments>
+  </anime>
+  <anime>
+    <series_animedb_id>880009</series_animedb_id>
+    <series_title><![CDATA[Thousand Lantern Road]]></series_title>
+    <my_watched_episodes>3</my_watched_episodes>
+    <my_finish_date>0000-00-00</my_finish_date>
+    <my_score>0</my_score>
+    <my_status>Watching</my_status>
+  </anime>
+  <manga>
+    <manga_mangadb_id>770001</manga_mangadb_id>
+    <manga_title><![CDATA[Kagerou Forge]]></manga_title>
+    <my_read_chapters>112</my_read_chapters>
+    <my_score>7</my_score>
+    <my_status>Reading</my_status>
+  </manga>
+</myanimelist>

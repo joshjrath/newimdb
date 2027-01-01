@@ -1,0 +1,12 @@
+{
+  "_comment": "FICTIONAL contract fixtures for the PROVISIONAL Ecosystem Bridge v0.1 (synthetic Ash HQ).",
+  "events": [
+    { "protocol": "0.1", "event_id": "ash-evt-00000001", "type": "upsert", "resource": "leisure_window", "resource_id": "ash-lw-100", "origin_app": "ash_hq", "lineage": ["ash_hq"], "occurred_at": "2027-01-01T10:00:00Z", "tz": "Europe/London", "schema_version": "1", "version": "2027-01-01T10:00:00Z", "data": { "weekday": 5, "start": "19:00", "end": "22:00", "tz": "Europe/London" } },
+    { "protocol": "0.1", "event_id": "ash-evt-00000002", "type": "upsert", "resource": "vacation", "resource_id": "ash-vac-100", "origin_app": "ash_hq", "lineage": ["ash_hq"], "occurred_at": "2027-01-01T10:00:00Z", "schema_version": "1", "version": "2027-01-01T10:00:00Z", "data": { "from": "2027-08-01", "to": "2027-08-10", "label": "Fictional trip" } },
+    { "protocol": "0.1", "event_id": "ash-evt-00000003", "type": "upsert", "resource": "entertainment_goal", "resource_id": "ash-goal-100", "origin_app": "ash_hq", "lineage": ["ash_hq"], "occurred_at": "2027-01-01T10:00:00Z", "schema_version": "1", "version": "2027-01-01T10:00:00Z", "data": { "title": "Read 12 books", "target": 12, "period": "year", "kind": "books" } }
+  ],
+  "forbidden": [
+    { "why": "People/relationship data is never accepted", "event": { "protocol": "0.1", "event_id": "ash-evt-bad00001", "type": "upsert", "resource": "person", "resource_id": "p1", "origin_app": "ash_hq", "lineage": ["ash_hq"], "occurred_at": "2027-01-01T10:00:00Z", "schema_version": "1", "version": "1", "data": { "name": "Someone" } } },
+    { "why": "Extra fields are refused", "event": { "protocol": "0.1", "event_id": "ash-evt-bad00002", "type": "upsert", "resource": "interest", "resource_id": "i1", "origin_app": "ash_hq", "lineage": ["ash_hq"], "occurred_at": "2027-01-01T10:00:00Z", "schema_version": "1", "version": "1", "data": { "name": "Jazz", "health_note": "x" } } }
+  ]
+}
