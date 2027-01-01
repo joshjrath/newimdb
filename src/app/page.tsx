@@ -195,7 +195,7 @@ export default async function HomePage() {
         )}
 
         {h.recent.length > 0 && (
-          <Row title="Recently watched" href="/diary" link="Diary">
+          <Row title="Recent activity" href="/diary" link="Diary">
             {h.recent.map((c) => (
               <Tile key={c.id} c={c} badge={c.rating != null ? <Stars value={c.rating} /> : null} />
             ))}

@@ -116,12 +116,23 @@ export function homeData(db = getDb()): HomeData {
               COALESCE(r.last_watched_at, r.watched_on) AS at
          FROM media m JOIN review r ON r.media_id = m.id
         WHERE COALESCE(r.last_watched_at, r.watched_on) IS NOT NULL
+          -- real activity only: a new entry gets last_watched_at when it is created, so a title you
+          -- only plan to watch/play/read must not look like history
+          AND COALESCE(r.status, 'plan') <> 'plan'
+          AND (r.watched_on IS NOT NULL OR r.rating IS NOT NULL OR r.status IN ('completed', 'dropped')
+               OR EXISTS (SELECT 1 FROM segment s JOIN episode e ON e.segment_id = s.id JOIN episode_assessment a ON a.episode_id = e.id WHERE s.media_id = m.id AND a.state = 'watched')
+               OR EXISTS (SELECT 1 FROM activity_session x WHERE x.media_id = m.id)
+               OR EXISTS (SELECT 1 FROM reading_unit u JOIN reading_mark k ON k.unit_id = u.id WHERE u.media_id = m.id AND k.state = 'read'))
         ORDER BY at DESC LIMIT 14`,
     )
     .all() as { id: number; type: MediaType; title: string; poster_url: string | null; backdrop_url: string | null; rating: number | null; watched_on: string | null; at: string }[];
   const recent: HomeCard[] = recentRows.map((r) => ({
     id: r.id, type: r.type, href: mediaHref(r), title: r.title, posterUrl: r.poster_url, backdropUrl: r.backdrop_url, rating: r.rating,
-    line: r.type === "movie" ? (r.watched_on ? `Watched ${r.watched_on}` : "Watched") : `Last episode ${r.at.slice(0, 10)}`, date: r.at.slice(0, 10),
+    line:
+      r.type === "movie" ? (r.watched_on ? `Watched ${r.watched_on}` : "Watched")
+      : r.type === "tv" || r.type === "anime" ? `Last episode ${r.at.slice(0, 10)}`
+      : `${r.type === "game" ? "Played" : "Read"} ${r.at.slice(0, 10)}`,
+    date: r.at.slice(0, 10),
   }));
 
   const md = t.slice(5);

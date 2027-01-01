@@ -143,3 +143,39 @@ describe("catalogue adapters", () => {
     expect(unitsFor(a.id).every((u) => u.state === "unread")).toBe(true);
   });
 });
+
+describe("next unit stays in the continuity you're reading", () => {
+  it("picks issue 4 of the original run, not issue 1 of a relaunch", async () => {
+    const { openDatabase, setDbForTests } = await import("@/lib/db");
+    const { createMedia } = await import("@/lib/repo/media");
+    const units = await import("@/lib/repo/eco/units");
+    setDbForTests(openDatabase(":memory:"));
+    const c = createMedia({ type: "comic", metadata: { title: "Relaunch Test" } });
+    units.addUnits(c.id, [1, 2, 3, 4].map((i) => ({ kind: "issue" as const, number: String(i) })));
+    units.addUnits(c.id, [1, 2].map((i) => ({ kind: "issue" as const, number: String(i), continuity: "2019 relaunch" })));
+    expect(units.nextUnit(c.id)?.continuity).toBeNull();
+    const main = units.unitsFor(c.id).filter((u) => !u.continuity);
+    units.markUnits(main.slice(0, 3).map((u) => u.id), { state: "read" });
+    const n = units.nextUnit(c.id)!;
+    expect([n.number, n.continuity]).toEqual(["4", null]);
+    const re = units.unitsFor(c.id).filter((u) => u.continuity);
+    units.markUnits([re[0].id], { state: "read", readAt: "2099-01-01T00:00:00Z" } as never);
+    expect(units.nextUnit(c.id)!.continuity).toBe("2019 relaunch");
+  });
+});
+
+describe("home: recent activity is real activity only", () => {
+  it("never lists a title you only plan to watch, play or read", async () => {
+    const { openDatabase, setDbForTests } = await import("@/lib/db");
+    const { createMedia } = await import("@/lib/repo/media");
+    const { homeData } = await import("@/lib/repo/home");
+    const { logSession } = await import("@/lib/repo/eco/sessions");
+    setDbForTests(openDatabase(":memory:"));
+    createMedia({ type: "book", metadata: { title: "Only Planned Book" }, review: { status: "plan" } });
+    createMedia({ type: "movie", metadata: { title: "Only Planned Film" }, review: { status: "plan" } });
+    const g = createMedia({ type: "game", metadata: { title: "Played Game" }, review: { status: "watching" } });
+    logSession(g.id, { durationMin: 30 });
+    const recent = homeData().recent.map((c) => [c.title, c.line.split(" ")[0]]);
+    expect(recent).toEqual([["Played Game", "Played"]]);
+  });
+});

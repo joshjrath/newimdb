@@ -207,7 +207,15 @@ export function nextUnit(mediaId: number, db = getDb()): Unit | null {
   const units = unitsFor(mediaId, db);
   for (const kinds of [["chapter", "issue"], ["volume", "part"]]) {
     const pool = units.filter((u) => kinds.includes(u.kind));
-    if (pool.length) return pool.find((u) => u.state === "unread") ?? null;
+    if (!pool.length) continue;
+    // Stay in the continuity you're reading (a relaunch's issue #1 isn't "next" after #3 of the
+    // original run). With nothing read yet, the main numbering (no continuity) comes first.
+    const read = pool.filter((u) => u.state === "read");
+    const latest = read.reduce<Unit | null>((a, u) => (!a || (u.readAt ?? "") > (a.readAt ?? "") || ((u.readAt ?? "") === (a.readAt ?? "") && u.sortKey > a.sortKey) ? u : a), null);
+    const line = latest ? latest.continuity : (pool.find((u) => u.continuity == null) ?? pool[0]).continuity;
+    const same = pool.filter((u) => u.continuity === line);
+    const after = latest ? same.find((u) => u.state === "unread" && u.sortKey > latest.sortKey) : null;
+    return after ?? same.find((u) => u.state === "unread") ?? pool.find((u) => u.state === "unread") ?? null;
   }
   return null;
 }
