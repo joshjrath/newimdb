@@ -55,3 +55,18 @@ export function rangeReached(ctx: RevealCtx, startPos: number | null): boolean {
   if (startPos == null) return false;
   return startPos <= (ctx.progress?.frontier ?? 0) + 1;
 }
+
+/** Resolve a main-order position (1-based, as shown on the episode list) to an episode id of the title. */
+export function episodeAtPosition(mediaId: number, pos: number, db: DB = getDb()): number | null {
+  const r = db
+    .prepare(`SELECT id FROM (SELECT e.id, ROW_NUMBER() OVER (ORDER BY s.position, s.id, e.number, e.id) AS p FROM episode e JOIN segment s ON s.id = e.segment_id WHERE s.media_id = ? AND s.kind IN ('season','cour')) WHERE p = ?`)
+    .get(mediaId, pos) as { id: number } | undefined;
+  return r?.id ?? null;
+}
+/** Resolve a chapter/volume/issue by its number in the title's main continuity. */
+export function unitByNumber(mediaId: number, number: string, kind: string | null = null, db: DB = getDb()): number | null {
+  const r = db
+    .prepare(`SELECT id FROM reading_unit WHERE media_id = ? AND number = ? AND (? IS NULL OR kind = ?) ORDER BY continuity IS NOT NULL, CASE kind WHEN 'chapter' THEN 0 WHEN 'issue' THEN 1 WHEN 'part' THEN 2 ELSE 3 END LIMIT 1`)
+    .get(mediaId, number.trim(), kind, kind) as { id: number } | undefined;
+  return r?.id ?? null;
+}

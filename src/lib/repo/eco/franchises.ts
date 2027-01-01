@@ -9,14 +9,16 @@ import { deleteUndoable } from "./exactDelete";
  * adaptation), never duplicates: nothing here merges titles. Provider-suggested relations are
  * stored apart from yours (source = 'provider'); hiding one is a correction you can undo.
  */
-export type Relation = "sequel" | "prequel" | "spin_off" | "adaptation" | "source" | "remake" | "reboot" | "shared_universe" | "alternate" | "side_story" | "related";
-export const RELATIONS: Relation[] = ["sequel", "prequel", "spin_off", "adaptation", "source", "remake", "reboot", "shared_universe", "alternate", "side_story", "related"];
+export type Relation = "sequel" | "prequel" | "spin_off" | "adaptation" | "source" | "remake" | "reboot" | "shared_universe" | "alternate" | "side_story" | "related" | "companion" | "alternate_timeline" | "user_defined";
+export const RELATIONS: Relation[] = ["sequel", "prequel", "spin_off", "adaptation", "source", "remake", "reboot", "shared_universe", "alternate", "side_story", "related", "companion", "alternate_timeline", "user_defined"];
 export const RELATION_LABEL: Record<Relation, string> = {
   sequel: "Sequel", prequel: "Prequel", spin_off: "Spin-off", adaptation: "Adaptation", source: "Source material", remake: "Remake",
   reboot: "Reboot", shared_universe: "Same universe", alternate: "Alternate version", side_story: "Side story", related: "Related",
+  // Sprint 04 (migration 30)
+  companion: "Companion", alternate_timeline: "Alternate timeline", user_defined: "Your link",
 };
 /** The reverse, shown from the other title's point of view. */
-export const INVERSE: Record<Relation, Relation> = { sequel: "prequel", prequel: "sequel", spin_off: "source", adaptation: "source", source: "adaptation", remake: "source", reboot: "source", shared_universe: "shared_universe", alternate: "alternate", side_story: "source", related: "related" };
+export const INVERSE: Record<Relation, Relation> = { sequel: "prequel", prequel: "sequel", spin_off: "source", adaptation: "source", source: "adaptation", remake: "source", reboot: "source", shared_universe: "shared_universe", alternate: "alternate", side_story: "source", related: "related", companion: "companion", alternate_timeline: "alternate_timeline", user_defined: "user_defined" };
 
 export interface RelationView {
   id: number;

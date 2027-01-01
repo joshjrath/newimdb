@@ -4,8 +4,11 @@ import { Shell } from "@/components/Shell";
 import { getFranchise, relationsFor, type RelationView } from "@/lib/repo/eco/franchises";
 import { RepoError } from "@/lib/errors";
 import { FranchiseDetail } from "@/components/eco/social/FranchiseDetail";
+import { UniverseExplorer } from "@/components/s4/anime/UniverseExplorer";
+import { universeView } from "@/lib/s4/anime/universe";
 
 export const metadata = { title: "Franchise" };
+export const dynamic = "force-dynamic";
 
 export default async function FranchisePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -30,6 +33,7 @@ export default async function FranchisePage({ params }: { params: Promise<{ id: 
   return (
     <Shell active="lists">
       <FranchiseDetail initial={f} connections={[...connections.values()]} related={[...related.values()].slice(0, 24)} />
+      <UniverseExplorer v={universeView(f.id)} />
     </Shell>
   );
 }

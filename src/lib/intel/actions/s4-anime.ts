@@ -6,10 +6,29 @@ import * as ord from "../../s4/anime/orders";
 import * as meta from "../../s4/anime/meta";
 import * as ad from "../../s4/anime/adaptation";
 import * as uni from "../../s4/anime/universe";
+import { episodeAtPosition, unitByNumber } from "../../s4/anime/reveal";
+import { RepoError } from "../../errors";
+
+/** Ranges given as main-order positions (what the episode list shows) are resolved to episode ids. */
+const posRange = z.object({ fromPos: z.number().int().min(1).max(100000), toPos: z.number().int().min(1).max(100000) }).strict();
+function resolveRanges(mediaId: number, ranges: (z.infer<typeof posRange> | Record<string, number | undefined>)[] | undefined) {
+  return ranges?.map((r) => {
+    if ("fromPos" in r && r.fromPos != null) {
+      const f = episodeAtPosition(mediaId, Number(r.fromPos)), t = episodeAtPosition(mediaId, Number(r.toPos));
+      if (!f || !t) throw new RepoError("invalid", `There's no episode ${!f ? r.fromPos : r.toPos} in the main order.`);
+      return { fromEpisodeId: f, toEpisodeId: t };
+    }
+    return r as { fromEpisodeId?: number; toEpisodeId?: number; fromUnitId?: number; toUnitId?: number };
+  });
+}
+function resolveChapter(sourceId: number, n: string | null | undefined) {
+  if (!n?.trim()) return { id: null, label: null };
+  return { id: unitByNumber(sourceId, n), label: `Chapter ${n.trim()}` };
+}
 
 /** Sprint 04 actions for the anime area: structure, episodes, orders, metadata, adaptations, universes. */
 const certainty = z.enum(["exact", "approximate", "unknown"]);
-const range = z.object({ fromEpisodeId: id.optional(), toEpisodeId: id.optional(), fromUnitId: id.optional(), toUnitId: id.optional() }).strict();
+const range = z.union([z.object({ fromEpisodeId: id.optional(), toEpisodeId: id.optional(), fromUnitId: id.optional(), toUnitId: id.optional() }).strict(), z.object({ fromPos: z.number().int().min(1).max(100000), toPos: z.number().int().min(1).max(100000) }).strict()]);
 const orderItem = z.object({ mediaId: id.optional(), segmentId: id.optional(), episodeId: id.optional(), partId: id.optional(), unitId: id.optional(), note: txt(500).optional() }).strict();
 const win = z.object({ offset: z.number().int().min(0).max(1_000_000), limit: z.number().int().min(1).max(500) }).strict().optional();
 const mapping = z.object({
@@ -22,11 +41,11 @@ export const ACTIONS_S4_ANIME: Record<string, Def<z.ZodTypeAny>> = {
   "anime.parts": def(z.object({ mediaId: id }).strict(), (a) => st.listParts(a.mediaId)),
   "anime.part.create": def(
     z.object({ mediaId: id, name: txt(120), kind: z.enum(["saga", "arc", "part", "season_arc"]).optional(), parentId: id.nullable().optional(), canon: z.enum(["canon", "filler", "mixed", "original", "unknown"]).optional(), continuity: txt(60).optional(), certainty: certainty.optional(), note: txt(2000).optional(), ranges: z.array(range).max(50).optional() }).strict(),
-    (a) => st.createPart(a),
+    (a) => st.createPart({ ...a, ranges: resolveRanges(a.mediaId, a.ranges) }),
   ),
   "anime.part.update": def(
     z.object({ id, patch: z.object({ name: txt(120), kind: z.enum(["saga", "arc", "part", "season_arc"]), parentId: id.nullable(), position: z.number().min(-1e6).max(1e6), canon: z.enum(["canon", "filler", "mixed", "original", "unknown"]), continuity: txt(60), certainty, note: txt(2000), ranges: z.array(range).max(50) }).partial().strict() }).strict(),
-    (a) => st.updatePart(a.id, a.patch),
+    (a) => st.updatePart(a.id, { ...a.patch, ranges: a.patch.ranges ? resolveRanges(st.partMedia(a.id), a.patch.ranges) : undefined }),
   ),
   "anime.part.delete": def(z.object({ id }).strict(), (a) => st.deletePart(a.id)),
   "anime.part.rate": def(z.object({ id, rating: star.nullable().optional(), review: txt(20000).optional(), favorite: z.boolean().optional() }).strict(), (a) => st.ratePart(a.id, a)),
@@ -66,6 +85,17 @@ export const ACTIONS_S4_ANIME: Record<string, Def<z.ZodTypeAny>> = {
   // ---- adaptation mappings
   "adapt.list": def(z.object({ mediaId: id, sourceId: id.optional(), limit: z.number().int().min(1).max(500).optional(), offset: z.number().int().min(0).optional() }).strict(), (a) => ad.mappingsFor(a.mediaId, a)),
   "adapt.add": def(mapping.extend({ mediaId: id, sourceMediaId: id }).strict(), (a) => ({ id: ad.addMapping(a), ...ad.mappingsFor(a.mediaId, { sourceId: a.sourceMediaId }) })),
+  /** Same as adapt.add, but by what you see: episode position in the main order and chapter numbers. */
+  "adapt.addByNumber": def(
+    z.object({ mediaId: id, sourceMediaId: id, episodePos: z.number().int().min(1).max(100000), fromChapter: txt(20).optional(), toChapter: txt(20).optional(), precision: z.enum(["exact", "approximate", "user", "unknown"]).optional(), animeOriginal: z.boolean().optional(), note: txt(1000).optional() }).strict(),
+    (a) => {
+      const episodeId = episodeAtPosition(a.mediaId, a.episodePos);
+      if (!episodeId) throw new RepoError("invalid", `There's no episode ${a.episodePos} in the main order.`);
+      const from = resolveChapter(a.sourceMediaId, a.fromChapter), to = resolveChapter(a.sourceMediaId, a.toChapter ?? a.fromChapter);
+      const mid = ad.addMapping({ mediaId: a.mediaId, sourceMediaId: a.sourceMediaId, episodeId, fromUnitId: from.id, toUnitId: to.id, fromLabel: from.id ? null : from.label, toLabel: to.id ? null : to.label, precision: a.precision, animeOriginal: a.animeOriginal, note: a.note });
+      return { id: mid, ...ad.mappingsFor(a.mediaId, { sourceId: a.sourceMediaId }) };
+    },
+  ),
   "adapt.update": def(z.object({ id, patch: mapping }).strict(), (a) => ad.updateMapping(a.id, a.patch)),
   "adapt.remove": def(z.object({ id }).strict(), (a) => ad.removeMapping(a.id)),
   "adapt.continue": def(z.object({ adaptationId: id, sourceId: id }).strict(), (a) => ({ next: ad.continueReading(a.adaptationId, a.sourceId), progress: ad.adaptationProgress(a.adaptationId, a.sourceId) })),

@@ -251,3 +251,9 @@ export function partsForEpisode(mediaId: number, episodeId: number, db: DB = get
     mediaId, mediaId, episodeId,
   );
 }
+
+export function partMedia(id: number, db: DB = getDb()): number {
+  const r = one<{ media_id: number }>(db, `SELECT media_id FROM story_part WHERE id = ?`, id);
+  if (!r) throw new RepoError("not_found", "That arc no longer exists.");
+  return r.media_id;
+}
