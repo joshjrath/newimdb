@@ -168,7 +168,9 @@ export const RESTORE_TEXT = `Specular Watch: full backup
 
 Contents
   watch.db            Consistent SQLite snapshot (online backup API), all tables.
-  uploads/            Every image you uploaded (posters/backdrops served at /api/uploads/...).
+  uploads/            Every file you uploaded (posters, artwork, journal attachments, profile images;
+                      served at /api/uploads/...). inventory.json lists the SHA-256 of each one a
+                      record uses, and any that were already missing when the backup was taken.
   cache/posters/      Cached copies of remote posters (can be re-downloaded; kept for safety).
   inventory.json      Counts and fingerprints of every table and every kind of personal record.
   checks.json         PRAGMA integrity_check and foreign_key_check results for watch.db.
@@ -210,7 +212,7 @@ export async function createFullBackup(db: DB, dataDir: string, opts: { outDir?:
     let checks: DbChecks, inventory: Inventory;
     try {
       checks = checkDatabase(snapDb);
-      inventory = buildInventory(snapDb, { bytes: fs.statSync(snap).size });
+      inventory = buildInventory(snapDb, { bytes: fs.statSync(snap).size, uploadsDir: path.join(dataDir, "uploads") });
     } finally {
       snapDb.close();
     }

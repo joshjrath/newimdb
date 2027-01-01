@@ -40,7 +40,7 @@ const db = new Database(path.join(into, "watch.db"), { readonly: true, fileMustE
 const checks = checkDatabase(db);
 pass(checks.integrity.length === 1 && checks.integrity[0] === "ok", `PRAGMA integrity_check: ${checks.integrity.slice(0, 3).join("; ")}`);
 pass(checks.foreignKeyViolations === 0, `PRAGMA foreign_key_check: ${checks.foreignKeyViolations} violations`);
-const restored = buildInventory(db, { bytes: fs.statSync(path.join(into, "watch.db")).size });
+const restored = buildInventory(db, { bytes: fs.statSync(path.join(into, "watch.db")).size, uploadsDir: path.join(into, "uploads") });
 db.close();
 
 // 3. Fingerprints against the inventory taken at backup time
@@ -67,6 +67,12 @@ const sniff = (b: Buffer) =>
   (b.toString("ascii", 0, 4) === "RIFF" && b.toString("ascii", 8, 12) === "WEBP") || b.toString("ascii", 0, 3) === "GIF" || b.toString("ascii", 4, 8) === "ftyp";
 const missing = restored.uploads.referenced.filter((f) => { const p = path.join(into, "uploads", f); return !fs.existsSync(p) || !sniff(fs.readFileSync(p).subarray(0, 16)); });
 pass(missing.length === 0, `uploaded images used by the library present and readable (${restored.uploads.referenced.length} referenced${missing.length ? `, missing: ${missing.join(", ")}` : ""})`);
+if (atBackup.uploads.checksums) {
+  const changed = d.uploads.checksumChanged;
+  const alreadyMissing = atBackup.uploads.missing ?? [];
+  pass(changed.length === 0 && d.uploads.missingAfter.length === 0, `uploaded files identical to backup time by SHA-256 (${Object.keys(atBackup.uploads.checksums).length} checked${changed.length ? `, changed: ${changed.join(", ")}` : ""}${d.uploads.missingAfter.length ? `, missing: ${d.uploads.missingAfter.join(", ")}` : ""})`);
+  if (alreadyMissing.length) console.log(`      NOTE: ${alreadyMissing.length} referenced file(s) were already missing when the backup was taken: ${alreadyMissing.join(", ")}`);
+}
 
 console.log(`\nSummary: ${JSON.stringify(restored.summary.titlesByType)}; ${restored.summary.episodesWatched} episodes watched, ${restored.summary.episodesRated} rated; ${restored.summary.watchHistoryEntries} rewatches; ${restored.summary.listMemberships} list memberships`);
 console.log(failed ? `\n${failed} CHECK(S) FAILED` : "\nALL CHECKS PASSED");

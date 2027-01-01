@@ -2,7 +2,7 @@ import path from "node:path";
 import { z } from "zod";
 import { dataSubdir, getDb, nowIso, type DB } from "../db";
 import { REVIEW_SOURCES } from "../domain/types";
-import { ECO_STANDALONE, LEGACY_STANDALONE, exportEco, importEco, POLYMORPHIC_TABLES, type EcoImportResult } from "./ecoBackup";
+import { ECO_STANDALONE, ECO_TABLES, LEGACY_STANDALONE, exportEco, importEco, onlyTables, repointEco, POLYMORPHIC_TABLES, type EcoImportResult } from "./ecoBackup";
 import { backupSegmentSchema, metadataSchema, mediaTypeSchema, reviewSchema } from "../schemas";
 import { audit } from "./audit";
 import { getMediaDetail, insertMedia, metadataOf, restoreAssessments } from "./media";
@@ -338,6 +338,11 @@ export async function restoreBackup(b: Backup, mode: "merge" | "replace", db = g
     // Everything the library has now, so records a restored title's rebuild removes can come back.
     const libraryEco = mode === "merge" ? exportEco(db) : null;
     const keepNewer = mode === "merge" && !opts.overwriteNewer ? newerInLibrary(b, db) : new Set<string>();
+    // Sprint 05: a "replace" from a backup that doesn't cover some tables (made before they existed)
+    // keeps those tables' rows, but the titles and characters they point at are rebuilt with new ids.
+    // Remember their stable references now, so they can be re-pointed afterwards.
+    const uncovered = mode === "replace" && b.ecosystem?.covers ? new Set(ECO_TABLES.map((t) => t.table).filter((t) => !b.ecosystem!.covers!.includes(t))) : null;
+    const survivorEco = uncovered?.size ? onlyTables(exportEco(db), uncovered) : null;
     if (mode === "replace") {
       db.prepare(`DELETE FROM media`).run();
       if (b.lists) db.prepare(`DELETE FROM list`).run();
@@ -453,10 +458,16 @@ export async function restoreBackup(b: Backup, mode: "merge" | "replace", db = g
     // the backup alone has. (libraryEco holds all of them, exported before the rebuild.)
     if (libraryEco) for (const t of POLYMORPHIC_TABLES) if (libraryEco.tables[t]?.length) db.prepare(`DELETE FROM ${t}`).run();
     if (b.ecosystem) eco = importEco(db, b.ecosystem, undefined, libraryEco ? "plain" : undefined);
+    if (survivorEco) {
+      for (const t of POLYMORPHIC_TABLES) if (survivorEco.tables[t]?.length) db.prepare(`DELETE FROM ${t}`).run();
+      eco = importEco(db, survivorEco, eco ?? undefined); // OR IGNORE: refills links cleared by the rebuild, re-creates polymorphic rows
+      repointEco(db, survivorEco);
+    }
     if (libraryEco) {
       eco = importEco(db, libraryEco, eco ?? undefined, "plain");
       eco = importEco(db, libraryEco, eco, "polymorphic");
       if (b.ecosystem) eco = importEco(db, b.ecosystem, eco, "polymorphic");
+      repointEco(db, libraryEco); // Sprint 05 rows that stayed in place and point at rebuilt titles by id
     }
     audit(db, "restore_backup", "library", null, { mode, ...counts, snapshot: path.basename(snapshot) });
   })();
