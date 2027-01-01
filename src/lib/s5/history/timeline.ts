@@ -494,7 +494,7 @@ function buildEntries(opts: BuildOpts, db: DB = getDb()): TimelineEntry[] {
       if (!inR(day)) continue;
       const enteredLater = !!j.d && (localDay(j.c, tz) ?? "") > addDays(day, 1);
       const precision = (j.d ? (["day", "month", "year", "approximate"].includes(j.p) ? j.p : "approximate") : "time") as TimelineEntry["precision"];
-      out.push({ key: `j:${j.id}`, day, at: j.d ? noon(day) : j.c, precision, category: "journal", title: j.title || "Journal entry", detail: "Journal", href: `/journal?entry=${j.id}`, basis: enteredLater ? "retrospective" : "recorded", labels: enteredLater ? [`written ${j.c.slice(0, 10)}`] : [], count: 1 });
+      out.push({ key: `j:${j.id}`, day, at: j.d ? noon(day) : j.c, precision, category: "journal", title: j.title || "Journal entry", detail: "Journal", href: `/journal/${j.id}`, basis: enteredLater ? "retrospective" : "recorded", labels: enteredLater ? [`written ${j.c.slice(0, 10)}`] : [], count: 1 });
     }
   }
 

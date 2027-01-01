@@ -18,13 +18,13 @@ const nextPow2 = (n: number) => {
   return s;
 };
 
-export function TournamentsHome({ tournaments, deleted, drafts, reveal }: { tournaments: TournamentSummary[]; deleted: TournamentSummary[]; drafts: { id: number; name: string; picks: number; seats: number }[]; reveal: boolean }) {
+export function TournamentsHome({ tournaments, deleted, drafts, reveal, prefill = [] }: { tournaments: TournamentSummary[]; deleted: TournamentSummary[]; drafts: { id: number; name: string; picks: number; seats: number }[]; reveal: boolean; prefill?: PlayCard[] }) {
   const router = useRouter();
   const { busy, run } = useAction();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(prefill.length > 0);
   const [name, setName] = useState("");
   const [pool, setPool] = useState<Pool>("mixed");
-  const [picked, setPicked] = useState<Picked[]>([]);
+  const [picked, setPicked] = useState<Picked[]>(() => prefill.map((c) => ({ ...c, key: keyOf(c) })));
   const [custom, setCustom] = useState("");
   const [seeding, setSeeding] = useState<"manual" | "random">("manual");
   const [format, setFormat] = useState<"single" | "groups">("single");
