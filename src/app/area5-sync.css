@@ -1,1 +1,39 @@
-/* Sprint 05: sync area */
+/* Sprint 05: sync area (device sync status, server receipts, sign-out warning). Prefix: s5y- */
+.s5y-summary { display: flex; align-items: center; gap: 10px; margin: 6px 0 2px; font-size: 15px; line-height: 1.45; }
+.s5y-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--info); box-shadow: 0 0 0 4px color-mix(in srgb, var(--info) 18%, transparent); }
+.s5y-dot.ok { background: var(--ok); box-shadow: 0 0 0 4px color-mix(in srgb, var(--ok) 18%, transparent); }
+.s5y-dot.warn { background: var(--warn); box-shadow: 0 0 0 4px color-mix(in srgb, var(--warn) 18%, transparent); }
+.s5y-op-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.s5y-op-head strong { overflow-wrap: anywhere; }
+.s5y-state { margin: 2px 0 0; font-size: var(--t-sm, 14px); }
+.dv-op[data-state="pending"] .s5y-state, .dv-op[data-state="failed"] .s5y-state { color: var(--info); }
+.dv-op[data-state="rejected"] { border-color: color-mix(in srgb, var(--late) 45%, transparent); }
+.dv-op[data-state="rejected"] .s5y-state { color: var(--late); }
+.dv-op[data-state="conflict"] .s5y-state { color: var(--warn); }
+.s5y-conflict { margin-top: 8px; padding: 10px 12px; border-radius: var(--r-s, 10px); background: color-mix(in srgb, var(--warn) 7%, transparent); }
+.s5y-server { margin: 0; }
+.s5y-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 10px; border-radius: var(--r-s, 10px); border: 1px solid color-mix(in srgb, var(--late) 45%, transparent); }
+.s5y-confirm > span { flex: 1 1 220px; font-size: var(--t-sm, 14px); }
+
+.s5y-receipts .s5y-seg { display: flex; gap: 6px; flex-wrap: wrap; }
+.s5y-empty { display: grid; gap: 4px; padding: 18px 16px; border-radius: var(--r-s, 10px); border: 1px dashed var(--glass-line); text-align: center; }
+.s5y-rlist { list-style: none; padding: 0; margin: 10px 0 0; display: grid; gap: 8px; }
+.s5y-r { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; align-items: start; padding: 10px 12px; border-radius: var(--r-s, 10px); background: var(--glass); border: 1px solid var(--glass-line); }
+.s5y-r > .dv-actions { grid-column: 1 / -1; margin-top: 0; }
+.s5y-r.settled { opacity: .78; }
+.s5y-r-main { display: grid; gap: 2px; min-width: 0; }
+.s5y-r-main strong { overflow-wrap: anywhere; }
+.s5y-out { white-space: nowrap; }
+.s5y-out.s-applied { color: var(--ok); }
+.s5y-out.s-conflict { color: var(--warn); }
+.s5y-out.s-rejected { color: var(--late); }
+.s5y-r.s-conflict:not(.settled) { border-color: color-mix(in srgb, var(--warn) 55%, transparent); }
+
+.s5y-signout { display: grid; gap: 12px; }
+.s5y-signout p { margin: 0; line-height: 1.5; }
+
+@media (max-width: 560px) {
+  .s5y-r { grid-template-columns: minmax(0, 1fr); }
+  .s5y-out { justify-self: start; }
+  .s5y-confirm .btn, .s5y-conflict .btn { min-height: var(--tap, 44px); }
+}

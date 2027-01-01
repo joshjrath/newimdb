@@ -45,9 +45,12 @@ export function DeviceRuntime({ version }: { version: string }) {
     const g = globalThis as { __specularQueue?: { enqueue: (op: SyncOp) => Promise<void> } };
     g.__specularQueue = {
       enqueue: async (op: SyncOp) => {
-        const { opId: _o, deviceId: _d, at: _a, ...args } = op.args as Record<string, unknown>;
-        void _o; void _d; void _a;
-        await enqueue(op.action as OfflineAction, args, { label: captureLabel(op.action), opId: op.opId, deviceId: op.deviceId });
+        // Keep `at` (when it happened on the device); the same op id lets the server recognise an
+        // online attempt that did reach it. The args keep the exact episode/chapter/timer the
+        // capture named, so the replay can never land on a different one.
+        const { opId: _o, deviceId: _d, ...args } = op.args as Record<string, unknown>;
+        void _o; void _d;
+        await enqueue(op.action as OfflineAction, args, { label: captureLabel(op.action), opId: op.opId, deviceId: op.deviceId, baseVersion: op.baseVersion ?? null });
       },
     };
     return () => void delete g.__specularQueue;
@@ -59,13 +62,17 @@ export function DeviceRuntime({ version }: { version: string }) {
     refreshCount();
     const offQ = onQueue("change", refreshCount);
     const offA = onQueue("auth", () => setNeedsAuth(true));
+    const afterFlush = (r: { auth: boolean; sent: number }) => {
+      if (!r.auth && r.sent > 0) setNeedsAuth(false);
+      refreshCount();
+    };
     const goOnline = () => {
       setOnline(true);
-      void flush().then(refreshCount);
+      void flush().then(afterFlush, refreshCount);
     };
     const goOffline = () => setOnline(false);
     const visible = () => {
-      if (document.visibilityState === "visible" && navigator.onLine) void flush().then(refreshCount);
+      if (document.visibilityState === "visible" && navigator.onLine) void flush().then(afterFlush, refreshCount);
     };
     window.addEventListener("online", goOnline);
     window.addEventListener("offline", goOffline);
@@ -100,7 +107,8 @@ export function DeviceRuntime({ version }: { version: string }) {
       if (r.ok) {
         const { version: running } = (await r.json()) as { version: string };
         if (running && version !== "dev" && running !== version) setUpdate((u) => (u === "none" ? "server" : u));
-        if (n) void flush().then(refreshCount);
+        setNeedsAuth(false);
+        if (n) void flush().then(refreshCount, refreshCount);
         if (items.length) void refreshOffline().catch(() => {});
       }
     })();
@@ -160,9 +168,13 @@ export function DeviceRuntime({ version }: { version: string }) {
         </div>
       )}
       {(!online || pending > 0 || needsAuth) && (
-        <Link href="/studio/devices#sync" className={`dv-chip${!online ? " off" : ""}${needsAuth ? " auth" : ""}`} aria-live="polite">
+        <Link href={needsAuth ? "/login?next=%2Fstudio%2Fdevices" : "/studio/devices#sync"} className={`dv-chip${!online ? " off" : ""}${needsAuth ? " auth" : ""}`} aria-live="polite" data-testid="sync-chip">
           <span className="dv-dot" aria-hidden="true" />
-          {needsAuth ? `Sign in to sync ${pending || ""} change${pending === 1 ? "" : "s"}`.replace("  ", " ") : !online ? (pending ? `Offline · ${pending} waiting` : "Offline") : `${pending} waiting to sync`}
+          {needsAuth
+            ? `Session ended · sign in to send ${pending || ""} change${pending === 1 ? "" : "s"}`.replace("  ", " ")
+            : !online
+              ? pending ? `Offline · ${pending} saved on this device` : "Offline"
+              : `${pending} not yet on the server`}
         </Link>
       )}
     </>
