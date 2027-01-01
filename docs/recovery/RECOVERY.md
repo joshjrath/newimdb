@@ -188,3 +188,35 @@ Compare: `node scripts/inventory.ts <db> --compare <before.json>`. The tests pro
 - **Remote posters:** only the cached copies are backed up; the originals live at TMDB and AniList.
 - **The app's own snapshots are on the same volume.** If the volume is lost, they go with it. The downloaded full backup is the off-site copy.
 - **Railway's own volume backups**, if your plan offers them, are an extra layer but not a replacement: they stay inside Railway.
+
+## 9. Sprint 01 changes that affect recovery
+
+**Schema v25 (additive only).** It adds four tables:
+- `merge_log`: every merge and fold, with a full JSON snapshot of the removed entry and its conflicts.
+- `media_external_id`: provider ids, backfilled from the existing columns. Those columns are unchanged.
+- `job_setting`: per-job switches.
+- `artwork_palette`: cached colours, volatile.
+
+The app copies the database to `backups/…-auto-before-schema-25.db` before migrating. To reverse without that copy, stop the app and run:
+`DROP TABLE merge_log; DROP TABLE media_external_id; DROP TABLE job_setting; DROP TABLE artwork_palette; UPDATE schema_version SET version = 24;`.
+This is safe because no existing table or column was changed. Tested in `tests/migration25.test.ts` and on an isolated copy (see `docs/sprint01/REPORT.md`).
+
+**JSON backup v2.** The download now also includes:
+- lists with their items in order;
+- ranking boards;
+- arcs, episode view and locked fields;
+- folded-title aliases;
+- everyone you watch with, including people with no titles yet;
+- dismissed recommendations;
+- import history;
+- job switches.
+
+Merge restore carries every existing link to a replaced title across, including lists, boards, rankings, rewatches, import records and merge history. It no longer drops what the backup doesn't describe. v1 files still restore. The full `.tar` backup stays the recovery method of record.
+
+**Freeze and job switches.** The freeze still defaults to on. Each job now has its own switch and status in Studio → Data health. Destructive jobs never run while the freeze is on, whatever their switch says.
+
+**What changed in the destructive jobs** (they stay frozen until you approve lifting the freeze):
+- **Duplicates** merge automatically only when they share an id (IMDb/TMDB/Letterboxd). Name-only matches are suggestions you preview and merge one at a time.
+- **Merges and folds** move every relationship. Differing values are kept on the surviving title and recorded for review, never discarded.
+- **Clean-up** never deletes an episode or season you marked (watched, skipped, rated, filler, favourite, solo/together, dated) or one that a folded title points at.
+- **Automatic status** never overrides a status you picked, even at 100%.

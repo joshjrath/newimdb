@@ -11,7 +11,8 @@ import path from "node:path";
 export type DB = Database.Database;
 
 /** Forward-only. NEVER edit one that has shipped: add a new one (see 10). */
-const MIGRATIONS: string[] = [
+/** Forward-only schema steps. Exported read-only so tests can build older databases. */
+export const MIGRATIONS: readonly string[] = [
   // 1 — initial schema
   `
   CREATE TABLE media (

@@ -498,3 +498,8 @@ main { padding: 16px 28px 96px 20px; }
   .jobs-table td:nth-child(5)::before { content: "Last problem: "; color: var(--dim); }
   .period-best ol { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+
+/* Half stars in the editable star input: the unfilled half must look unfilled (it inherited
+   the "on" colour, so 4.5 looked like 5). Display stars were already right. */
+.star-input .star-half > svg { color: rgba(255, 255, 255, 0.16); }
+.star-input .star-half-fill { color: var(--yellow); }
