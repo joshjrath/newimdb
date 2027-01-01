@@ -1,6 +1,6 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api } from "@/lib/client/api";
 import type { CatalogHit, CatalogKind, CatalogResult } from "@/lib/providers/catalog/core";
 import { useToast } from "../../Toasts";
@@ -16,11 +16,11 @@ const STATE_TEXT: Record<string, string> = { ok: "Live", needs_key: "Needs a key
  * Catalogue search for games, books, manga and comics. Every provider reports its own state.
  * Sample results are labelled and can't be added unless sample mode is on.
  */
-export function CatalogBrowser({ kind: initial, providers, fixturesAddable, mode, onKind }: { kind: CatalogKind; providers: ProviderReadiness[]; fixturesAddable: boolean; mode: "add" | "discover"; onKind?: (k: CatalogKind) => void }) {
+export function CatalogBrowser({ kind: initial, initialQuery = "", providers, fixturesAddable, mode, onKind }: { kind: CatalogKind; initialQuery?: string; providers: ProviderReadiness[]; fixturesAddable: boolean; mode: "add" | "discover"; onKind?: (k: CatalogKind) => void }) {
   const router = useRouter();
   const toast = useToast();
   const [kind, setKind] = useState<CatalogKind>(initial);
-  const [q, setQ] = useState("");
+  const [q, setQ] = useState(initialQuery);
   const [results, setResults] = useState<CatalogResult[] | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -28,13 +28,13 @@ export function CatalogBrowser({ kind: initial, providers, fixturesAddable, mode
   const [added, setAdded] = useState<Record<string, number>>({});
   const ready = providers.filter((p) => p.kinds.includes(kind));
 
-  const search = async (e?: React.FormEvent) => {
+  const search = async (e?: React.FormEvent, query = q) => {
     e?.preventDefault();
-    if (!q.trim()) return;
+    if (!query.trim()) return;
     setLoading(true);
     setError(null);
     try {
-      const r = await api<{ results: CatalogResult[] }>(`/api/catalog/search?kind=${kind}&q=${encodeURIComponent(q.trim())}`);
+      const r = await api<{ results: CatalogResult[] }>(`/api/catalog/search?kind=${kind}&q=${encodeURIComponent(query.trim())}`);
       setResults(r.results);
     } catch (err) {
       setResults(null);
@@ -43,6 +43,11 @@ export function CatalogBrowser({ kind: initial, providers, fixturesAddable, mode
       setLoading(false);
     }
   };
+  // A shared link (?q=…) runs its search once on arrival.
+  useEffect(() => {
+    if (initialQuery.trim()) void search(undefined, initialQuery);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const add = async (hit: CatalogHit, status: "plan" | "watching" | "completed" = "plan") => {
     const key = `${hit.provider}:${hit.providerId}`;
     setAdding(key);
@@ -72,12 +77,12 @@ export function CatalogBrowser({ kind: initial, providers, fixturesAddable, mode
         {ready.map((p) => {
           const res = results?.find((r) => r.provider === p.name);
           const state = res ? res.status.state : p.missing ? "needs_key" : "idle";
-          const detail = res && res.status.state !== "ok" ? (res.status as { detail: string }).detail : p.missing && !res ? `Set ${p.missing} on the server.` : null;
+          const detail = res && res.status.state !== "ok" ? (res.status as { detail: string }).detail : p.missing && !res ? p.missing : null;
           return (
             <li key={p.name} className={`ps ps-${state}`}>
               <span className="dot" aria-hidden="true" />
               <a href={p.attribution.url} target="_blank" rel="noreferrer">{p.attribution.name}</a>
-              <span className="hint">{state === "idle" ? "Ready" : STATE_TEXT[state]}{detail ? ` · ${detail}` : ""}</span>
+              <span className="hint">{state === "idle" ? "Ready" : state === "ok" && fixturesAddable ? "Sample data (not live)" : STATE_TEXT[state]}{detail ? ` · ${detail}` : ""}</span>
             </li>
           );
         })}
@@ -91,7 +96,11 @@ export function CatalogBrowser({ kind: initial, providers, fixturesAddable, mode
       </form>
       <p className="hint">Only the words you type are sent to these providers.</p>
       {error && <div className="notice error" role="alert">{error}</div>}
-      {results && results.every((r) => !r.hits.length) && <p className="hint">No matches{results.some((r) => r.status.state !== "ok") ? " from the providers that answered" : ""}. {mode === "add" ? "You can add it by hand." : ""}</p>}
+      {results && results.every((r) => !r.hits.length) && (
+        <p className="hint">
+          {results.every((r) => r.status.state !== "ok") ? "No catalogue could be searched right now (see above)." : `No matches${results.some((r) => r.status.state !== "ok") ? " from the catalogues that answered" : ""}.`} {mode === "add" ? "You can add it by hand." : ""}
+        </p>
+      )}
       {results?.map((r) =>
         r.hits.length ? (
           <section key={r.provider} className="catalog-group" aria-label={`Results from ${r.attribution.name}`}>
