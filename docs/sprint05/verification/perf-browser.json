@@ -1,0 +1,341 @@
+{
+  "note": "Chromium headless on localhost, production build, 6,002-title SYNTHETIC library migrated to v35 (it has no Sprint 05 records). Median of 3 warm loads per route. TTFB = server time to first byte; DOMContentLoaded includes browser parsing. Not a real device or network.",
+  "rows": [
+    {
+      "viewport": "desktop",
+      "route": "/",
+      "status": 200,
+      "serverTTFBms": 385,
+      "domContentLoadedMs": 485,
+      "htmlKB": 47
+    },
+    {
+      "viewport": "desktop",
+      "route": "/watch/all",
+      "status": 200,
+      "serverTTFBms": 161,
+      "domContentLoadedMs": 283,
+      "htmlKB": 1198
+    },
+    {
+      "viewport": "desktop",
+      "route": "/search?q=amber",
+      "status": 200,
+      "serverTTFBms": 49,
+      "domContentLoadedMs": 98,
+      "htmlKB": 162
+    },
+    {
+      "viewport": "desktop",
+      "route": "/recommended",
+      "status": 200,
+      "serverTTFBms": 104,
+      "domContentLoadedMs": 164,
+      "htmlKB": 192
+    },
+    {
+      "viewport": "desktop",
+      "route": "/anime",
+      "status": 200,
+      "serverTTFBms": 253,
+      "domContentLoadedMs": 323,
+      "htmlKB": 204
+    },
+    {
+      "viewport": "desktop",
+      "route": "/franchises",
+      "status": 200,
+      "serverTTFBms": 126,
+      "domContentLoadedMs": 353,
+      "htmlKB": 1359
+    },
+    {
+      "viewport": "desktop",
+      "route": "/characters",
+      "status": 200,
+      "serverTTFBms": 246,
+      "domContentLoadedMs": 314,
+      "htmlKB": 231
+    },
+    {
+      "viewport": "desktop",
+      "route": "/lore",
+      "status": 200,
+      "serverTTFBms": 57,
+      "domContentLoadedMs": 156,
+      "htmlKB": 312
+    },
+    {
+      "viewport": "desktop",
+      "route": "/lab",
+      "status": 200,
+      "serverTTFBms": 34,
+      "domContentLoadedMs": 88,
+      "htmlKB": 177
+    },
+    {
+      "viewport": "desktop",
+      "route": "/rankings",
+      "status": 200,
+      "serverTTFBms": 40,
+      "domContentLoadedMs": 86,
+      "htmlKB": 390
+    },
+    {
+      "viewport": "desktop",
+      "route": "/history",
+      "status": 200,
+      "serverTTFBms": 183,
+      "domContentLoadedMs": 218,
+      "htmlKB": 166
+    },
+    {
+      "viewport": "desktop",
+      "route": "/history?zoom=lifetime",
+      "status": 200,
+      "serverTTFBms": 304,
+      "domContentLoadedMs": 350,
+      "htmlKB": 255
+    },
+    {
+      "viewport": "desktop",
+      "route": "/history/compare",
+      "status": 200,
+      "serverTTFBms": 106,
+      "domContentLoadedMs": 158,
+      "htmlKB": 153
+    },
+    {
+      "viewport": "desktop",
+      "route": "/insights/ratings",
+      "status": 200,
+      "serverTTFBms": 138,
+      "domContentLoadedMs": 177,
+      "htmlKB": 236
+    },
+    {
+      "viewport": "desktop",
+      "route": "/journal",
+      "status": 200,
+      "serverTTFBms": 23,
+      "domContentLoadedMs": 57,
+      "htmlKB": 134
+    },
+    {
+      "viewport": "desktop",
+      "route": "/arena/tournaments",
+      "status": 200,
+      "serverTTFBms": 246,
+      "domContentLoadedMs": 298,
+      "htmlKB": 135
+    },
+    {
+      "viewport": "desktop",
+      "route": "/arena/drafts",
+      "status": 200,
+      "serverTTFBms": 35,
+      "domContentLoadedMs": 78,
+      "htmlKB": 139
+    },
+    {
+      "viewport": "desktop",
+      "route": "/studio/connections",
+      "status": 200,
+      "serverTTFBms": 27,
+      "domContentLoadedMs": 76,
+      "htmlKB": 151
+    },
+    {
+      "viewport": "desktop",
+      "route": "/studio/health",
+      "status": 200,
+      "serverTTFBms": 480,
+      "domContentLoadedMs": 529,
+      "htmlKB": 180
+    },
+    {
+      "viewport": "desktop",
+      "route": "/stats",
+      "status": 200,
+      "serverTTFBms": 302,
+      "domContentLoadedMs": 407,
+      "htmlKB": 1105
+    },
+    {
+      "viewport": "desktop",
+      "route": "/profile",
+      "status": 200,
+      "serverTTFBms": 94,
+      "domContentLoadedMs": 160,
+      "htmlKB": 192
+    },
+    {
+      "viewport": "mobile",
+      "route": "/",
+      "status": 200,
+      "serverTTFBms": 360,
+      "domContentLoadedMs": 423,
+      "htmlKB": 47
+    },
+    {
+      "viewport": "mobile",
+      "route": "/watch/all",
+      "status": 200,
+      "serverTTFBms": 144,
+      "domContentLoadedMs": 235,
+      "htmlKB": 1198
+    },
+    {
+      "viewport": "mobile",
+      "route": "/search?q=amber",
+      "status": 200,
+      "serverTTFBms": 45,
+      "domContentLoadedMs": 91,
+      "htmlKB": 162
+    },
+    {
+      "viewport": "mobile",
+      "route": "/recommended",
+      "status": 200,
+      "serverTTFBms": 96,
+      "domContentLoadedMs": 140,
+      "htmlKB": 192
+    },
+    {
+      "viewport": "mobile",
+      "route": "/anime",
+      "status": 200,
+      "serverTTFBms": 254,
+      "domContentLoadedMs": 296,
+      "htmlKB": 204
+    },
+    {
+      "viewport": "mobile",
+      "route": "/franchises",
+      "status": 200,
+      "serverTTFBms": 95,
+      "domContentLoadedMs": 275,
+      "htmlKB": 1359
+    },
+    {
+      "viewport": "mobile",
+      "route": "/characters",
+      "status": 200,
+      "serverTTFBms": 215,
+      "domContentLoadedMs": 279,
+      "htmlKB": 231
+    },
+    {
+      "viewport": "mobile",
+      "route": "/lore",
+      "status": 200,
+      "serverTTFBms": 36,
+      "domContentLoadedMs": 121,
+      "htmlKB": 312
+    },
+    {
+      "viewport": "mobile",
+      "route": "/lab",
+      "status": 200,
+      "serverTTFBms": 29,
+      "domContentLoadedMs": 61,
+      "htmlKB": 177
+    },
+    {
+      "viewport": "mobile",
+      "route": "/rankings",
+      "status": 200,
+      "serverTTFBms": 35,
+      "domContentLoadedMs": 81,
+      "htmlKB": 390
+    },
+    {
+      "viewport": "mobile",
+      "route": "/history",
+      "status": 200,
+      "serverTTFBms": 168,
+      "domContentLoadedMs": 208,
+      "htmlKB": 166
+    },
+    {
+      "viewport": "mobile",
+      "route": "/history?zoom=lifetime",
+      "status": 200,
+      "serverTTFBms": 216,
+      "domContentLoadedMs": 275,
+      "htmlKB": 255
+    },
+    {
+      "viewport": "mobile",
+      "route": "/history/compare",
+      "status": 200,
+      "serverTTFBms": 76,
+      "domContentLoadedMs": 118,
+      "htmlKB": 153
+    },
+    {
+      "viewport": "mobile",
+      "route": "/insights/ratings",
+      "status": 200,
+      "serverTTFBms": 120,
+      "domContentLoadedMs": 183,
+      "htmlKB": 236
+    },
+    {
+      "viewport": "mobile",
+      "route": "/journal",
+      "status": 200,
+      "serverTTFBms": 24,
+      "domContentLoadedMs": 51,
+      "htmlKB": 134
+    },
+    {
+      "viewport": "mobile",
+      "route": "/arena/tournaments",
+      "status": 200,
+      "serverTTFBms": 213,
+      "domContentLoadedMs": 245,
+      "htmlKB": 135
+    },
+    {
+      "viewport": "mobile",
+      "route": "/arena/drafts",
+      "status": 200,
+      "serverTTFBms": 16,
+      "domContentLoadedMs": 61,
+      "htmlKB": 139
+    },
+    {
+      "viewport": "mobile",
+      "route": "/studio/connections",
+      "status": 200,
+      "serverTTFBms": 20,
+      "domContentLoadedMs": 51,
+      "htmlKB": 151
+    },
+    {
+      "viewport": "mobile",
+      "route": "/studio/health",
+      "status": 200,
+      "serverTTFBms": 461,
+      "domContentLoadedMs": 529,
+      "htmlKB": 180
+    },
+    {
+      "viewport": "mobile",
+      "route": "/stats",
+      "status": 200,
+      "serverTTFBms": 268,
+      "domContentLoadedMs": 411,
+      "htmlKB": 1105
+    },
+    {
+      "viewport": "mobile",
+      "route": "/profile",
+      "status": 200,
+      "serverTTFBms": 96,
+      "domContentLoadedMs": 178,
+      "htmlKB": 192
+    }
+  ]
+}

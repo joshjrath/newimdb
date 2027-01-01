@@ -85,7 +85,7 @@ Added `isPublicProfilePath()` — an exact regex:
 `^/(u(/robots|/img/(avatar|banner|poster))?|p/[A-Za-z0-9_-]{43}(/img/(avatar|banner|poster))?)$`.
 Matching paths skip the sign-in redirect; everything else is unchanged (`/universe`, `/u/anything`, `/p`,
 `/p/<token>/extra`, `/profile`, `/journal`, every `/api/*` remain owner-only — asserted in e2e). For exactly `/u` the
-middleware fetches `/u/robots` (1.5 s timeout, fail-closed) and sets `X-Robots-Tag` to `noindex, nofollow` or `all`.
+middleware fetches `/u/robots` from this server over loopback (`127.0.0.1:$PORT`, never the request Host; 1.5 s timeout, fail-closed) and sets `X-Robots-Tag` to `noindex, nofollow` or `all`.
 Access itself is decided server-side by each page/route (visibility, link state), as everywhere else in the app.
 
 ## Unauthenticated test results (executed, `e2e/s5-profile.test.mjs`, Chromium, production build)

@@ -117,6 +117,23 @@ it("measures the large library", async () => {
     ["Collection: first page", "@/lib/s4/track/collection", (m) => m.listCollection({}, db)],
     ["Collection: totals", "@/lib/s4/track/collection", (m) => m.collectionTotals(db)],
     ["Challenges", "@/lib/s4/track/challenges", (m) => m.listChallenges(db)],
+    // Sprint 05
+    ["Time Machine: this month", "@/lib/s5/history/timeline", (m) => m.timeline({ zoom: "month" }, db)],
+    ["Time Machine: this year", "@/lib/s5/history/timeline", (m) => m.timeline({ zoom: "year" }, db)],
+    ["Time Machine: lifetime", "@/lib/s5/history/timeline", (m) => m.timeline({ zoom: "lifetime" }, db)],
+    ["Time Machine: taste evolution", "@/lib/s5/history/profile", (m) => m.tasteEvolution(db)],
+    ["Time Machine: this time in past years", "@/lib/s5/history/profile", (m) => m.thisTimeInPastYears(db)],
+    ["Rating intelligence: dashboard", "@/lib/s5/intel/ratings", (m) => m.ratingIntel(db)],
+    ["Rating intelligence: audience comparison", "@/lib/s5/intel/audience", (m) => m.audienceView(db)],
+    ["Franchise insights: largest franchise", "@/lib/s5/intel/franchise", (m) => m.franchiseInsights(bigFranchise, db)],
+    ["Franchises to explore", "@/lib/s5/intel/franchise", (m) => m.franchisesToExplore(db)],
+    ["Tournaments: list", "@/lib/s5/play/tournaments", (m) => m.listTournaments({}, db)],
+    ["Drafts: list", "@/lib/s5/play/drafts", (m) => m.listDrafts({}, db)],
+    ["Matchups: list", "@/lib/s5/play/matchups", (m) => m.listMatchups({}, db)],
+    ["Journal: first page", "@/lib/s5/journal/entries", (m) => m.listJournalEntries({}, db)],
+    ["Library health: full report", "@/lib/s5/health/checks", (m) => m.healthReport({}, db)],
+    ["Connected apps: status", "@/lib/s4/bridge/status", (m) => m.bridgeStatus(db)],
+    ["Home: memories & milestones", "@/lib/s5/ux/home", (m) => m.homeMemories(db)],
   ];
   for (const [name, mod, call] of s4) {
     try {

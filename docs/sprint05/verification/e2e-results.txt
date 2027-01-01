@@ -1,0 +1,93 @@
+ok 1 - signed-out visitors can't read anything
+ok 2 - wrong password and cross-origin writes are refused
+ok 3 - edit a review with paragraphs in Studio; it persists after reload
+ok 4 - a failed save shows an error and keeps the edits
+ok 5 - rating an episode in the grid persists, updates progress and Recently Watched
+ok 6 - anime structure: add an OVA between cours after creation; persists and keeps ratings
+ok 7 - library works on a phone without horizontal scroll
+ok 8 - sign-in never redirects to another site
+ok 9 - home: log the next episode, then undo restores it exactly
+ok 10 - title page: rate inline, undo puts the old rating back
+ok 11 - command palette finds a title by keyboard
+ok 12 - data health page lists jobs with the freeze on
+ok 13 - fictional library
+ok 14 - asking is owner-only
+ok 15 - answers are grounded and read-only
+ok 16 - proposal → preview → confirm → idempotent → undo
+ok 17 - page: ask, follow-up chip, confirmation sheet, privacy note; mobile fits
+ok 18 - palette offers Ask, and the title page Ask box passes context
+ok 19 - find or add: catalogue search shows sample data as sample, then adds once
+ok 20 - a book and its film are related works, never merged
+ok 21 - movie: hub, progress, session, status, rating, collection, queue, schedule, history, ranking
+ok 22 - tv: hub, progress, session, status, rating, collection, queue, schedule, history, ranking
+ok 23 - anime: hub, progress, session, status, rating, collection, queue, schedule, history, ranking
+ok 24 - game: hub, progress, session, status, rating, collection, queue, schedule, history, ranking
+ok 25 - book: hub, progress, session, status, rating, collection, queue, schedule, history, ranking
+ok 26 - manga: hub, progress, session, status, rating, collection, queue, schedule, history, ranking
+ok 27 - comic: hub, progress, session, status, rating, collection, queue, schedule, history, ranking
+ok 28 - history: diary shows every format without double counting
+ok 29 - department pages open
+ok 30 - backup v3 → restore into a new, empty library keeps every format and its records
+ok 31 - a title hub works on a phone without horizontal scroll
+ok 32 - setup: fictional titles in the queue
+ok 33 - planner: suggestions write nothing; approving is idempotent and undoable
+ok 34 - services: no combined total without rates; no cancel/renew actions
+ok 35 - together: slots and shared plan stay in the space
+ok 36 - notifications: off by default, then opt-in, deduplicated
+ok 37 - pages render and fit a phone
+ok 38 - manifest, icons and apple-touch-icon are served; manifest has no personal data
+ok 39 - offline shell holds no personal data
+ok 40 - service worker: caches the offline shell and static assets only; offline navigation shows the shell
+ok 41 - offline quick capture: keep a title offline, capture while offline, sync, and a conflict is never overwritten
+ok 42 - sync API: owner-only, same-origin, idempotent, refuses destructive actions
+ok 43 - passkey: add (needs password), sign in with it, revoke (needs password); password sign-in keeps working
+ok 44 - iPhone and iPad emulation (Chromium): no sideways scrolling, touch-sized controls
+ok 45 - WebKit engine (only if a Playwright WebKit build is installed) (SKIPPED: WebKit not installed)
+ok 46 - 1. anime: arc, episodes, episode review, arc rating, character rank, moment; title rating untouched; spoiler-safe characters
+ok 47 - 2. game import (file fixture, never live): preview → apply keeps your rating, review and dates; rollback removes only what it created
+ok 48 - 3. memory approved for Ash HQ: nothing before approval, only approved memories after, a delete event on withdrawal
+ok 49 - 4. franchise release → research suggestion for Specular HQ: suggestion only, no assignment, no personal data
+ok 50 - 5. offline Quick Capture: queued while offline, the same episode marked on another device, conflict shown, recorded once
+ok 51 - 6. annual awards: categories, nominees, votes, a winner you choose, finalize; nothing auto-picked; Wrapped links; Arena unaffected
+ok 52 - 7. Sprint 04 pages: 200, no page errors, no sideways scroll at 390x844 (Chromium iPhone-sized emulation), sub-navigation present
+ok 53 - F. approved synthetic Ash HQ availability shapes a planner suggestion; revoking stops it at once
+ok 54 - G. approved research reaches a synthetic Specular HQ; no assignment, schedule or publishing anywhere
+ok 55 - I. revoking a permission cancels queued events; the UI shows them as cancelled
+ok 56 - Workflow B: complete a title, change its rating; history is exact and invents nothing
+ok 57 - rating intelligence and compare render; forecasts are never saved
+ok 58 - layout at iphone-se-375x667 (Chromium emulation)
+ok 59 - layout at iphone-390x844 (Chromium emulation)
+ok 60 - layout at iphone-max-430x932 (Chromium emulation)
+ok 61 - layout at ipad-portrait-820x1180 (Chromium emulation)
+ok 62 - layout at ipad-landscape-1180x820 (Chromium emulation)
+ok 63 - Workflow K on a phone (390x844, Chromium emulation): add a title, mark an episode, rate, capture
+ok 64 - D (desktop): character draft → tournament → winners → undo → reload; history intact; spoilers never shown
+ok 65 - D (390x844): stage-by-stage bracket on a phone, no horizontal overflow, finish and reload
+ok 66 - matchups: labelled factors, opinion disclaimer, hidden character never offered
+ok 67 - E0. seed fictional library with private records that must never leak
+ok 68 - E1. owner builds a profile and shares selectively through an unlisted link
+ok 69 - E2. an unauthenticated browser sees only what was shared
+ok 70 - E3. direct URLs and id guessing are refused to anonymous visitors
+ok 71 - E4. revoking the link removes the page and its images immediately
+ok 72 - E5. public mode: /u appears, noindex unless allowed, and disappears when private
+ok 73 - E6. owner profile editor and preview render; preview shows the same projection
+ok 74 - C. from a title page, write a journal entry linked to a character and a moment
+ok 75 - C2. journal excerpt approval from the entry page
+ok 76 - A1. capture offline → interrupted sync (server applied, reply lost) → retry → 'duplicate': exactly one record, honest states
+ok 77 - A2. two devices mark the same episode offline: one saves, the other shows a conflict that stays until resolved; one record
+ok 78 - A3. session expires while changes are queued: the queue is kept, you sign in again, and it syncs
+ok 79 - A4. sign-out with an unsynced change: warned, export offered, then this device's queue and caches are cleared
+ok 80 - empty library: insufficient-data states everywhere
+ok 81 - seed a fictional library with a clear taste
+ok 82 - DNA dashboard shows enjoyment, frequency, completion and evidence; corrections are undoable
+ok 83 - recommendations: all ten modes answer, For You explains, feedback hides and undo restores
+ok 84 - arena: tap to vote on mobile, keyboard on desktop, undo, apply via preview + confirm, undo the apply
+ok 85 - home is a compact command centre with honest empty states
+ok 86 - insights charts are keyboard-reachable and have a table view
+ok 87 - wrapped shows only real records and links back to them
+ok 88 - week slots: schedule, refuse a duplicate without force, never touch history
+ok 89 - phone and tablet layouts don't scroll sideways
+# tests 89
+# pass 88
+# fail 0
+# skipped 1

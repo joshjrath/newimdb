@@ -175,6 +175,13 @@ keep the moved copy.
 
 ## Configuration notes
 - **No new variable is required.** Optional variables are unchanged from Sprint 04 (`docs/sprint04/DEPLOYMENT_CHECKLIST.md`).
+- **`PORT`** must be set to the port the app listens on. Railway sets it automatically. The public
+  profile's robots check calls the server over `127.0.0.1:$PORT`. If `PORT` is wrong, `/u` safely
+  falls back to `noindex`.
+- **Recommended:** set `WEBAUTHN_RP_ID` and `WEBAUTHN_ORIGIN` to the production host, so passkeys
+  never depend on the request's Host header.
+- **Bridge connections created before Sprint 05** have no approved host. They show "host not
+  approved" and send nothing until you press Re-authorise. No integration is live until you set one up.
 - **After any restore:**
   - sign in again;
   - turn push notifications back on per device;
