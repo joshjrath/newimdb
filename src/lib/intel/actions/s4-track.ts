@@ -7,6 +7,7 @@ import * as ch from "../../s4/track/challenges";
 import { GAME_ITEM_KINDS, TEMPLATE_KEYS } from "../../s4/track/templates";
 import { GOAL_METRICS } from "../../repo/eco/prefs";
 import { ACCESS_KINDS } from "../../repo/eco/works";
+import { getSettings } from "../../repo/eco/prefs";
 
 const itemKind = z.enum(GAME_ITEM_KINDS);
 const itemState = z.enum(["todo", "doing", "done", "skipped"]);
@@ -24,17 +25,17 @@ const ownSnap = ownFields.required().extend({ id }).passthrough();
 /** Sprint 04 actions for the track area (games, reading, collection room, challenges). */
 export const ACTIONS_S4_TRACK: Record<string, Def<z.ZodTypeAny>> = {
   // games
-  "game.items": def(z.object({ mediaId: id, kind: itemKind.optional(), limit: z.number().int().min(1).max(2000).optional(), offset: z.number().int().min(0).optional() }).strict(), (a) => games.itemsFor(a.mediaId, a)),
-  "game.itemAdd": def(z.object({ mediaId: id, items: z.array(z.object({ kind: itemKind, title: txt(200), optional: z.boolean().optional(), spoiler: z.boolean().optional(), note: txt(4000).optional(), runId: id.nullable().optional(), parentId: id.nullable().optional() }).strict()).min(1).max(500) }).strict(), (a) => games.addItems(a.mediaId, a.items)),
+  "game.items": def(z.object({ mediaId: id, kind: itemKind.optional(), limit: z.number().int().min(1).max(2000).optional(), offset: z.number().int().min(0).optional(), reveal: z.boolean().optional() }).strict(), (a) => games.shieldItems(games.itemsFor(a.mediaId, a), { shield: getSettings().spoilerShield, reveal: a.reveal })),
+  "game.itemAdd": def(z.object({ mediaId: id, items: z.array(z.object({ kind: itemKind, title: txt(200), optional: z.boolean().optional(), spoiler: z.boolean().optional(), note: txt(4000).optional(), runId: id.nullable().optional(), parentId: id.nullable().optional() }).strict()).min(1).max(500) }).strict(), (a) => games.shieldItems(games.addItems(a.mediaId, a.items), { shield: getSettings().spoilerShield })),
   "game.itemUpdate": def(z.object({ id, patch: z.object({ title: txt(200), state: itemState, optional: z.boolean(), spoiler: z.boolean(), note: txt(4000), position: z.number(), runId: id.nullable() }).partial().strict(), expected: z.string().max(40).optional() }).strict(), (a) => games.updateItem(a.id, a.patch, a.expected)),
   "game.itemRestore": def(z.object({ before: itemSnap }).strict(), (a) => games.restoreItem(a.before as never)),
   "game.itemDelete": def(z.object({ id }).strict(), (a) => games.deleteItem(a.id)),
-  "game.itemOrder": def(z.object({ mediaId: id, kind: itemKind, ids: z.array(id).max(2000) }).strict(), (a) => games.reorderItems(a.mediaId, a.kind, a.ids)),
+  "game.itemOrder": def(z.object({ mediaId: id, kind: itemKind, ids: z.array(id).max(2000) }).strict(), (a) => games.shieldItems(games.reorderItems(a.mediaId, a.kind, a.ids), { shield: getSettings().spoilerShield })),
   "game.itemRate": def(z.object({ id, rating: star.nullable(), favorite: z.boolean().optional() }).strict(), (a) => games.rateItem(a.id, a.rating, a.favorite)),
   "game.runDetail": def(z.object({ runId: id, patch: z.object({ difficulty: txt(60).nullable(), mode: z.enum(["story", "main", "completionist", "competitive", "sandbox", "coop", "other"]).nullable(), mainStatus: z.enum(["not_started", "in_progress", "finished", "abandoned"]).nullable(), optionalPercent: z.number().min(0).max(100).nullable(), achievementsDone: z.number().int().min(0).max(100000).nullable(), achievementsTotal: z.number().int().min(0).max(100000).nullable(), ending: txt(200).nullable(), platform: txt(60).nullable(), mods: txt(4000) }).partial().strict() }).strict(), (a) => games.setRunDetail(a.runId, a.patch)),
   "game.template": def(z.object({ mediaId: id, template: z.enum(TEMPLATE_KEYS as [string, ...string[]]).nullable() }).strict(), (a) => games.setTemplate(a.mediaId, a.template as never)),
   "game.summary": def(z.object({ mediaId: id }).strict(), (a) => games.gameSummary(a.mediaId)),
-  "game.bosses": def(z.object({ mediaId: id.optional(), limit: z.number().int().min(1).max(500).optional() }).strict(), (a) => games.bossRanking(a)),
+  "game.bosses": def(z.object({ mediaId: id.optional(), limit: z.number().int().min(1).max(500).optional() }).strict(), (a) => games.shieldBosses(games.bossRanking(a), getSettings().spoilerShield)),
   // reading & formats
   "reading.subtype": def(z.object({ mediaId: id, subtype: txt(40).nullable() }).strict(), (a) => reading.setSubtype(a.mediaId, a.subtype)),
   "reading.summary": def(z.object({ mediaId: id }).strict(), (a) => reading.readingSummary(a.mediaId)),

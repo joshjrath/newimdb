@@ -48,6 +48,19 @@ export function itemsFor(mediaId: number, opts: { kind?: GameItemKind; limit?: n
   const lim = Math.min(Math.max(opts.limit ?? 500, 1), 2000);
   return all(db, `${ITEM_SQL} WHERE g.media_id = ? ${opts.kind ? "AND g.kind = ?" : ""} ORDER BY g.kind, g.position, g.id LIMIT ? OFFSET ?`, mediaId, ...(opts.kind ? [opts.kind] : []), lim, opts.offset ?? 0).map(mapItem);
 }
+/**
+ * Spoiler Shield for checklist items, applied on the SERVER: an item you marked as a spoiler and
+ * haven't done yet is sent without its title or note (only that it exists), unless you asked to
+ * reveal it. Nothing hidden is ever sent to the browser to be masked there.
+ */
+export type ShownItem = GameItem & { withheld: boolean };
+export function shieldItems(items: GameItem[], opts: { shield: boolean; reveal?: boolean }): ShownItem[] {
+  return items.map((i) => (opts.shield && !opts.reveal && i.spoiler && i.state !== "done" ? { ...i, title: "", note: "", withheld: true } : { ...i, withheld: false }));
+}
+/** Bosses in a ranking follow the same rule. */
+export const shieldBosses = <T extends { title: string; spoiler: boolean; defeated: boolean }>(rows: T[], shield: boolean) =>
+  rows.map((r) => (shield && r.spoiler && !r.defeated ? { ...r, title: "", withheld: true } : { ...r, withheld: false }));
+
 export function getItem(id: number, db = getDb()): GameItem {
   const r = one(db, `${ITEM_SQL} WHERE g.id = ?`, id);
   if (!r) throw new RepoError("not_found", "That item doesn't exist.");

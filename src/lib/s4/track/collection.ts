@@ -15,9 +15,8 @@ import { ACCESS_KINDS, type AccessKind } from "../../repo/eco/works";
 import { mediaHref } from "../../domain/links";
 import type { MediaType } from "../../domain/types";
 
-export const CONDITIONS = ["new", "sealed", "mint", "very_good", "good", "fair", "poor"] as const;
-export type Condition = (typeof CONDITIONS)[number];
-export const CONDITION_LABEL: Record<Condition, string> = { new: "New", sealed: "Sealed", mint: "Mint", very_good: "Very good", good: "Good", fair: "Fair", poor: "Poor" };
+import { CONDITIONS, type Condition } from "./labels";
+export { CONDITIONS, CONDITION_LABEL, type Condition } from "./labels";
 
 export interface OwnedItem {
   id: number;

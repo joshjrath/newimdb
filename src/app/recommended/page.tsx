@@ -11,6 +11,7 @@ import { discoverHome } from "@/lib/repo/discover";
 import { startCatalogIfStale } from "@/lib/repo/catalog";
 import { REC_MODES, type RecMode } from "@/lib/intel/contracts";
 import { MODE_BLURB, MODE_LABEL, recommend, savedForLater } from "@/lib/intel/recs";
+import { PickShelf } from "@/components/s4/home/PickShelf";
 
 export const metadata = { title: "Recommended" };
 
@@ -23,6 +24,7 @@ export default async function RecommendedPage({ searchParams }: { searchParams: 
   const mode: RecMode = (REC_MODES as readonly string[]).includes(sp.mode ?? "") ? (sp.mode as RecMode) : "for-you";
   startRecommendationsIfStale()?.catch(() => {});
   startCatalogIfStale()?.catch(() => {});
+  const initial = tab === "for-you" ? recommend(mode, { limit: 30 }) : null;
   const rated = tab === "screen" ? (getDb().prepare(`SELECT COUNT(*) n FROM review WHERE rating IS NOT NULL`).get() as { n: number }).n : 0;
   return (
     <Shell active="recommended">
@@ -39,7 +41,10 @@ export default async function RecommendedPage({ searchParams }: { searchParams: 
         <Link href="/recommended?for=screen" aria-current={tab === "screen" ? "page" : undefined}>Movies &amp; TV</Link>
       </nav>
       {tab === "for-you" ? (
-        <ForYou modes={REC_MODES.map((m) => ({ mode: m, label: MODE_LABEL[m], blurb: MODE_BLURB[m] }))} initial={recommend(mode, { limit: 30 })} saved={savedForLater()} />
+        <>
+          <PickShelf items={initial?.items ?? []} title={mode === "for-you" ? "Spotlight for you" : MODE_LABEL[mode]} />
+          <ForYou modes={REC_MODES.map((m) => ({ mode: m, label: MODE_LABEL[m], blurb: MODE_BLURB[m] }))} initial={initial!} saved={savedForLater()} />
+        </>
       ) : tab === "anime" ? (
         <DiscoverHome home={discoverHome()} />
       ) : (
