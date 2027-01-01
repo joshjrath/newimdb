@@ -429,30 +429,29 @@ export function beforeRelease(c: Ctx): Partial {
 }
 
 export function subscriptionValue(c: Ctx): Partial {
+  // One definition of spend and usage: the Services module (recorded sessions only, titles linked
+  // to exactly one service, inside the access dates; currencies combined only with your rates).
   const ins = servicesInsight(c.db);
-  const svc = c.db.prepare(`SELECT id, name, cost_cents AS cents, currency, billing, status, renews_on AS renews FROM service WHERE status <> 'cancelled' ORDER BY name`).all() as { id: number; name: string; cents: number | null; currency: string | null; billing: string | null; status: string; renews: string | null }[];
-  if (!svc.length) return insufficient("You haven't recorded any services or subscriptions.", ["What should I watch tonight?"]);
-  const monthly = (s: (typeof svc)[number]) => (s.cents == null ? null : s.billing === "yearly" ? s.cents / 12 : s.billing === "quarterly" ? s.cents / 3 : s.billing === "weekly" ? (s.cents * 52) / 12 : s.billing === "monthly" ? s.cents : null);
-  const use = new Map((c.db.prepare(`SELECT a.service_id AS id, COUNT(DISTINCT a.media_id) AS titles, (SELECT COALESCE(SUM(x.duration_min),0) FROM activity_session x WHERE x.media_id IN (SELECT media_id FROM media_access WHERE service_id = a.service_id)) AS mins FROM media_access a WHERE a.service_id IS NOT NULL GROUP BY a.service_id`).all() as { id: number; titles: number; mins: number }[]).map((r) => [r.id, r]));
-  const queued = new Map((c.db.prepare(`SELECT a.service_id AS id, COUNT(DISTINCT q.media_id) AS n FROM media_access a JOIN queue_item q ON q.media_id = a.media_id AND q.space_id IS NULL WHERE a.service_id IS NOT NULL GROUP BY a.service_id`).all() as { id: number; n: number }[]).map((r) => [r.id, r.n]));
-  const byCur = new Map<string, number>();
-  for (const s of svc) {
-    const m = monthly(s);
-    if (m != null && s.currency) byCur.set(s.currency, (byCur.get(s.currency) ?? 0) + m);
-  }
+  const active = ins.details.filter((d) => d.status !== "cancelled");
+  if (!active.length) return insufficient("You haven't recorded any services or subscriptions.", ["What should I watch tonight?"]);
   const money = (cents: number, cur: string) => `${(cents / 100).toFixed(2)} ${cur}`;
   return {
     state: "ok",
-    text: `You record ${svc.length} active service${svc.length === 1 ? "" : "s"}, about ${[...byCur].map(([cur, v]) => `${money(v, cur)}/month`).join(" + ") || "no costs recorded"}${byCur.size > 1 ? " (currencies kept separate)" : ""}.`,
-    stats: svc.map((s) => {
-      const u = use.get(s.id);
-      const m = monthly(s);
-      const perHour = m != null && u && u.mins >= 60 && s.currency ? ` · ${money(m / (u.mins / 60), s.currency)} per recorded hour (all time)` : "";
-      return { label: s.name, value: `${m != null && s.currency ? `${money(m, s.currency)}/month` : "cost not recorded"} · ${u?.titles ?? 0} linked titles · ${queued.get(s.id) ?? 0} queued${u?.mins ? ` · ${hours(u.mins)} recorded` : ""}${perHour}`, basis: "recorded" as const };
-    }),
+    text: `You record ${active.length} active service${active.length === 1 ? "" : "s"}, about ${ins.monthly.map((m) => `${money(m.cents, m.currency)}/month`).join(" + ") || "no costs recorded"}${ins.monthly.length > 1 ? " (currencies kept separate)" : ""}.`,
+    stats: active.map((d) => ({
+      label: d.name,
+      value: [
+        d.monthlyCents != null && d.currency ? `${money(d.monthlyCents, d.currency)}/month` : "cost not recorded",
+        `${d.queuedTitles.length} queued`,
+        d.recordedMin ? `${hours(d.recordedMin)} recorded (last ${ins.windowDays} days)` : "no recorded sessions",
+        d.costPerHourCents != null && d.currency ? `${money(d.costPerHourCents, d.currency)} per recorded hour` : null,
+      ].filter(Boolean).join(" · "),
+      basis: "recorded" as const,
+    })),
     interpretation:
-      (ins.combined ? `With your exchange rates that's about ${money(ins.combined.monthlyCents, ins.combined.currency)}/month combined. ` : "") +
+      (ins.combined ? `With your exchange rates that's about ${money(ins.combined.monthlyCents, ins.combined.currency)}/month combined. ` : ins.missingRates.length ? `No combined total: set exchange rates for ${ins.missingRates.join(", ")} in Services. ` : "") +
       "Missing records don't mean a service is unused: only time you logged in sessions is counted, and cost per hour appears only where that relationship exists. Nothing is ever cancelled or renewed for you.",
+    evidence: ins.suggestions.slice(0, 3),
     links: [{ label: "Services", href: "/services" }],
     followUps: ["What's queued that I can watch on my services?", "What should I watch tonight?"],
   };
