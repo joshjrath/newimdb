@@ -62,14 +62,14 @@ describe("Spoiler Shield: contiguous progress", () => {
     const c = addCharacter({ name: "Twist", mediaId: anime.id, role: "antagonist", firstSort: 4 });
     expect(isSpoilerFor(c, anime.id, p.get(anime.id))).toBe(true);
   });
-  it("unknown first appearance: hidden on unfinished titles unless plainly harmless", () => {
+  it("unknown first appearance: hidden on unfinished titles, protagonists included (Sprint 04)", () => {
     const s = show(4);
     mark(s.eps[0]);
     const p = progressFor([s.id]).get(s.id)!;
     const villain = addCharacter({ name: "V", mediaId: s.id, role: "antagonist" });
     const hero = addCharacter({ name: "H", mediaId: s.id, role: "protagonist" });
     expect(isSpoilerFor(villain, s.id, p)).toBe(true);
-    expect(isSpoilerFor(hero, s.id, p)).toBe(false);
+    expect(isSpoilerFor(hero, s.id, p)).toBe(true); // no role is assumed safe
     db.prepare(`INSERT INTO review (media_id, status, created_at, updated_at) VALUES (?, 'completed', ?, ?) ON CONFLICT(media_id) DO UPDATE SET status = 'completed'`).run(s.id, NOW, NOW);
     expect(isSpoilerFor(villain, s.id, progressFor([s.id]).get(s.id))).toBe(false);
     expect(isSpoilerFor(villain, s.id, p, false)).toBe(false);

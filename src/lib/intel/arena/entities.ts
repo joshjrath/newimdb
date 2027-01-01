@@ -5,6 +5,7 @@ import { RepoError } from "../../errors";
 import { RANKABLE_SQL } from "../../repo/rankings";
 import { getSettings } from "../../repo/eco/prefs";
 import { progressFor, shouldHide } from "../../spoiler/shield";
+import { roleRowsFor, rolesRevealed } from "../../spoiler/guard";
 
 /**
  * What can go into the Arena, per subject and scope. Only things you have experienced are
@@ -90,7 +91,7 @@ export function candidates(db: DB, subject: ArenaSubject, scope: string): Entity
       const prog = progressFor(list.map((r) => Number(r.mid)), db);
       return list.filter((r) => {
         const p = prog.get(Number(r.mid));
-        if (p?.finished) return true;
+        if (p?.revealAll) return true;
         // Only an episode arc lines up with the episode frontier; others wait for the title to be finished.
         return r.scope === "episode" && !shouldHide(p, Number(r.last_ep), { shield: true }).hidden;
       }).map((r) => ({
@@ -100,19 +101,22 @@ export function candidates(db: DB, subject: ArenaSubject, scope: string): Entity
     }
     case "character": {
       const list = rows(db, `SELECT c.id, c.name, c.image_url, c.rating, c.favorite, cr.role, cr.first_sort, m.id AS mid, m.title FROM character c JOIN character_role cr ON cr.character_id = c.id JOIN media m ON m.id = cr.media_id WHERE 1=1${ms.sql} ORDER BY c.name COLLATE NOCASE`, ms.args);
-      const prog = progressFor(list.map((r) => Number(r.mid)), db);
       const shield = safeShield(db);
+      // Structured first appearances (or the legacy number); roles are never assumed safe.
+      const roles = roleRowsFor(list.map((r) => ({ characterId: Number(r.id), mediaId: Number(r.mid) })), db);
+      const ok = rolesRevealed(list.map((r) => roles.get(`${r.id}:${r.mid}`) ?? { media_id: Number(r.mid), first_sort: (r.first_sort as number | null) ?? null }), { shield }, db);
+      const prog = progressFor(list.map((r) => Number(r.mid)), db);
       const out = new Map<number, Entity>();
-      for (const r of list) {
+      list.forEach((r, i) => {
         const id = Number(r.id);
-        if (out.has(id)) continue;
+        if (out.has(id)) return;
         // You rated or favourited them yourself: you've met them.
         const known = r.rating != null || Number(r.favorite) === 1;
         const p = prog.get(Number(r.mid));
         const started = Boolean(p?.started || p?.finished);
-        const visible = known || (started && !shouldHide(p, (r.first_sort as number | null) ?? null, { shield, harmless: r.role === "protagonist" }).hidden);
+        const visible = known || (started && ok[i]);
         if (visible) out.set(id, { id, label: String(r.name), sub: String(r.title), imageUrl: (r.image_url as string) ?? null, href: "/characters", mediaId: Number(r.mid) });
-      }
+      });
       return [...out.values()];
     }
     case "franchise":

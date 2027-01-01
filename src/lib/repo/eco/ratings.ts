@@ -1,5 +1,6 @@
 import { getDb } from "../../db";
 import { shouldHide, type Progress } from "../../spoiler/shield";
+import { rolesRevealed } from "../../spoiler/guard";
 import { RepoError } from "../../errors";
 import { audit } from "../audit";
 import { all, camel, halfStar, mediaRef, newUid, now, one, touchMedia, type Row } from "./util";
@@ -115,21 +116,30 @@ export interface Character {
   rating: number | null;
   favorite: boolean;
   note: string;
-  appearances: { mediaId: number; title: string; type: string; role: CharacterRole; firstAppearance: string | null; firstSort: number | null }[];
+  appearances: {
+    mediaId: number; title: string; type: string; role: CharacterRole; firstAppearance: string | null; firstSort: number | null;
+    /** Sprint 04 structured first appearance (absent on older schemas). */
+    firstSegmentId?: number | null; firstEpisodeId?: number | null; firstUnitId?: number | null; firstCertainty?: string | null; continuity?: string | null;
+  }[];
 }
 function withAppearances(db: ReturnType<typeof getDb>, rows: Row[]): Character[] {
   if (!rows.length) return [];
   const ids = rows.map((r) => r.id);
-  const apps = all<{ character_id: number; media_id: number; title: string; type: string; role: CharacterRole; first_appearance: string | null; first_sort: number | null }>(
+  const structured = Boolean(db.prepare(`SELECT 1 FROM pragma_table_info('character_role') WHERE name = 'first_episode_id'`).get());
+  const extra = structured ? `, cr.first_segment_id, cr.first_episode_id, cr.first_unit_id, cr.first_certainty, cr.continuity` : "";
+  const apps = all<{ character_id: number; media_id: number; title: string; type: string; role: CharacterRole; first_appearance: string | null; first_sort: number | null; first_segment_id?: number | null; first_episode_id?: number | null; first_unit_id?: number | null; first_certainty?: string | null; continuity?: string | null }>(
     db,
-    `SELECT cr.character_id, cr.media_id, m.title, m.type, cr.role, cr.first_appearance, cr.first_sort FROM character_role cr JOIN media m ON m.id = cr.media_id WHERE cr.character_id IN (SELECT value FROM json_each(?)) ORDER BY m.year, m.title`,
+    `SELECT cr.character_id, cr.media_id, m.title, m.type, cr.role, cr.first_appearance, cr.first_sort${extra} FROM character_role cr JOIN media m ON m.id = cr.media_id WHERE cr.character_id IN (SELECT value FROM json_each(?)) ORDER BY m.year, m.title`,
     JSON.stringify(ids),
   );
   return rows.map((r) => {
     const c = camel(r) as unknown as Character & { createdAt?: string; updatedAt?: string };
     delete c.createdAt;
     delete c.updatedAt;
-    return { ...c, favorite: Boolean(r.favorite), appearances: apps.filter((a) => a.character_id === r.id).map((a) => ({ mediaId: a.media_id, title: a.title, type: a.type, role: a.role, firstAppearance: a.first_appearance, firstSort: a.first_sort })) };
+    return { ...c, favorite: Boolean(r.favorite), appearances: apps.filter((a) => a.character_id === r.id).map((a) => ({
+      mediaId: a.media_id, title: a.title, type: a.type, role: a.role, firstAppearance: a.first_appearance, firstSort: a.first_sort,
+      ...(structured ? { firstSegmentId: a.first_segment_id ?? null, firstEpisodeId: a.first_episode_id ?? null, firstUnitId: a.first_unit_id ?? null, firstCertainty: a.first_certainty ?? null, continuity: a.continuity ?? null } : {}),
+    })) };
   });
 }
 export function listCharacters(opts: { mediaId?: number; favorites?: boolean; q?: string } = {}, db = getDb()): Character[] {
@@ -180,18 +190,48 @@ export function setCharacterRole(characterId: number, mediaId: number, role: { r
   }
   return getCharacter(characterId, db);
 }
+/**
+ * Structured first appearance (Sprint 04): the exact episode, segment (season/cour/special) or
+ * reading unit where a character first appears on a title, how certain that is, and the
+ * continuity. The references must belong to that title. Only the structured columns change; the
+ * legacy text/number you typed stay as they were.
+ */
+export function setFirstAppearance(
+  characterId: number,
+  mediaId: number,
+  at: { segmentId?: number | null; episodeId?: number | null; unitId?: number | null; certainty?: "exact" | "approximate" | "unknown"; continuity?: string | null },
+  db = getDb(),
+): { before: Record<string, unknown>; after: Character } {
+  const row = one<Record<string, unknown>>(db, `SELECT first_segment_id, first_episode_id, first_unit_id, first_certainty, continuity FROM character_role WHERE character_id = ? AND media_id = ?`, characterId, mediaId);
+  if (!row) throw new RepoError("not_found", "That character isn't on this title.");
+  if (at.episodeId && !one(db, `SELECT 1 FROM episode e JOIN segment s ON s.id = e.segment_id WHERE e.id = ? AND s.media_id = ?`, at.episodeId, mediaId)) throw new RepoError("invalid", "That episode belongs to another title.");
+  if (at.segmentId && !one(db, `SELECT 1 FROM segment WHERE id = ? AND media_id = ?`, at.segmentId, mediaId)) throw new RepoError("invalid", "That season belongs to another title.");
+  if (at.unitId && !one(db, `SELECT 1 FROM reading_unit WHERE id = ? AND media_id = ?`, at.unitId, mediaId)) throw new RepoError("invalid", "That chapter belongs to another title.");
+  db.prepare(`UPDATE character_role SET first_segment_id = ?, first_episode_id = ?, first_unit_id = ?, first_certainty = ?, continuity = ? WHERE character_id = ? AND media_id = ?`).run(
+    at.segmentId ?? null, at.episodeId ?? null, at.unitId ?? null, at.certainty ?? (at.episodeId || at.unitId || at.segmentId ? "exact" : "unknown"), (at.continuity ?? "main") || "main", characterId, mediaId,
+  );
+  audit(db, "character_first_appearance", "character", characterId, { mediaId });
+  return { before: row, after: getCharacter(characterId, db) };
+}
 export function deleteCharacter(id: number, db = getDb()) {
   const r = deleteUndoable(db, "character", { id }, "character");
   audit(db, "delete_character", "character", id, null);
   return r;
 }
 /**
- * Spoiler safety (see src/lib/spoiler/shield.ts): a character whose first appearance is after
- * your contiguous progress is hidden. When the first appearance isn't known, only a protagonist
- * is shown on a title you haven't finished (conservative when uncertain).
+ * Spoiler safety (see src/lib/spoiler/guard.ts): a character whose first appearance is after your
+ * contiguous progress is hidden. Structured first appearances (episode / segment / unit) win over
+ * the legacy number. When the first appearance isn't known the character is hidden on a title you
+ * haven't fully completed — no role (not even protagonist) is assumed safe.
  */
-export function isSpoilerFor(c: Character, mediaId: number, progress: Progress | undefined, shield = true) {
+export function isSpoilerFor(c: Character, mediaId: number, progress: Progress | undefined, shield = true, db = getDb()) {
   const a = c.appearances.find((x) => x.mediaId === mediaId);
   if (!a) return false;
-  return shouldHide(progress, a.firstSort, { shield, harmless: a.role === "protagonist" }).hidden;
+  if (!shield) return false;
+  if (progress?.revealAll) return false;
+  const certainty = a.firstCertainty === "approximate" ? "approximate" : "exact";
+  if (a.firstEpisodeId || a.firstUnitId || a.firstSegmentId) {
+    return !rolesRevealed([{ media_id: mediaId, first_sort: a.firstSort, first_episode_id: a.firstEpisodeId, first_unit_id: a.firstUnitId, first_segment_id: a.firstSegmentId, first_certainty: a.firstCertainty, continuity: a.continuity }], { shield: true }, db)[0];
+  }
+  return shouldHide(progress, a.firstSort, { shield, certainty, continuity: a.continuity }).hidden;
 }

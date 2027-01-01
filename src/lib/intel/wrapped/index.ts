@@ -4,7 +4,7 @@ import type { MediaType } from "../../domain/types";
 import { ledger, timeZoneOf, type LedgerEntry } from "../../analytics/ledger";
 import { byMonth, summarize, type Facts } from "../../analytics/facts";
 import { addDays, todayIn, type DayRange } from "../../analytics/time";
-import { progressFor, shouldHide } from "../../spoiler/shield";
+import { roleRowsFor, rolesRevealed } from "../../spoiler/guard";
 import type { DataState, Evidence, WrappedPeriod } from "../contracts";
 
 /**
@@ -137,8 +137,18 @@ export function wrapped(period: WrappedPeriod, db: DB = getDb()): WrappedData {
       }),
     );
 
-  // Characters you rated or favourited from titles you spent time with, spoiler-safe.
-  const prog = progressFor(ids, db);
+  // Characters you rated or favourited from titles you spent time with, spoiler-safe: structured
+  // first appearance, else the legacy number; no role is assumed safe.
+  let roleOk: Map<string, boolean> | null = null;
+  const revealedRole = (arr: { id: number; media_id: number; first_sort: number | null }[], c: { id: number; media_id: number }) => {
+    if (!roleOk) {
+      const roles = roleRowsFor(arr.map((x) => ({ characterId: x.id, mediaId: x.media_id })), db);
+      const rows = arr.map((x) => roles.get(`${x.id}:${x.media_id}`) ?? { media_id: x.media_id, first_sort: x.first_sort });
+      const ok = rolesRevealed(rows, { shield: true }, db);
+      roleOk = new Map(arr.map((x, i) => [`${x.id}:${x.media_id}`, ok[i]]));
+    }
+    return roleOk.get(`${c.id}:${c.media_id}`) ?? false;
+  };
   const characters = ids.length
     ? (db
         .prepare(
@@ -147,7 +157,7 @@ export function wrapped(period: WrappedPeriod, db: DB = getDb()): WrappedData {
             ORDER BY c.favorite DESC, c.rating DESC, c.name`,
         )
         .all(JSON.stringify(ids)) as { id: number; name: string; image_url: string | null; rating: number | null; favorite: number; media_id: number; first_sort: number | null; role: string }[])
-        .filter((c) => !shouldHide(prog.get(c.media_id), c.first_sort, { shield: true, harmless: c.role === "protagonist" }).hidden)
+        .filter((c, _i, arr) => revealedRole(arr, c))
         .filter((c, i, arr) => arr.findIndex((x) => x.id === c.id) === i)
         .slice(0, 6)
         .map((c) => ({ id: c.id, name: c.name, imageUrl: c.image_url, rating: c.rating, favorite: Boolean(c.favorite), from: media.get(c.media_id)!.title, href: "/characters" }))

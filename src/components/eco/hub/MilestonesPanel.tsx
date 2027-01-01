@@ -1,6 +1,8 @@
 "use client";
 import { useState } from "react";
 import type { Milestone } from "@/lib/repo/eco/milestones";
+import type { HubMilestone } from "@/lib/spoiler/titlePanels";
+import { eco } from "@/lib/client/eco";
 import { useEco } from "./useEco";
 
 const GROUPS: { kind: Milestone["kind"]; label: string }[] = [
@@ -11,24 +13,33 @@ const GROUPS: { kind: Milestone["kind"]; label: string }[] = [
   { kind: "achievement", label: "Achievements" },
 ];
 
-/** Game checklist. Spoiler items stay hidden until done or revealed. DLC has its own completion. */
-export function MilestonesPanel({ mediaId, items, shield }: { mediaId: number; items: Milestone[]; shield: boolean }) {
+/**
+ * Game checklist. Spoiler items stay hidden until done or revealed: the server sends them without
+ * their title (`masked`), and the titles are fetched only when you ask. DLC has its own completion.
+ */
+export function MilestonesPanel({ mediaId, items: given, hiddenCount }: { mediaId: number; items: HubMilestone[]; hiddenCount: number }) {
   const { busy, run } = useEco();
-  const [reveal, setReveal] = useState(false);
+  const [titles, setTitles] = useState<Map<number, Milestone> | null>(null);
+  const items: HubMilestone[] = titles ? given.map((m) => (m.masked && titles.has(m.id) ? { ...titles.get(m.id)!, masked: false } : m)) : given;
+  const reveal = async () => {
+    const r = await eco<{ milestones: Milestone[] }>("spoiler.reveal", { mediaId, kind: "milestones" });
+    setTitles(new Map(r.milestones.map((m) => [m.id, m])));
+  };
   const [draft, setDraft] = useState({ kind: "milestone" as Milestone["kind"], title: "", spoiler: false });
   const toggle = (m: Milestone) =>
     run<{ before: Milestone }>("milestone.update", { id: m.id, patch: { done: !m.doneAt } }, { ok: m.doneAt ? `“${m.title}” unticked.` : `“${m.title}” done.`, undo: (x) => ({ action: "milestone.restore", args: { before: x.before } }) });
   const done = items.filter((i) => i.doneAt).length;
-  const hidden = items.filter((i) => i.spoiler && !i.doneAt).length;
+  const hidden = titles ? 0 : hiddenCount;
 
   return (
     <section className="panel eco-panel" aria-labelledby={`ms-h-${mediaId}`}>
       <header className="eco-head">
         <h2 id={`ms-h-${mediaId}`}>Milestones</h2>
         <span className="hint">{items.length ? `${done} of ${items.length} done` : "Campaign beats, DLC and achievements you want to track."}</span>
-        {shield && hidden > 0 && (
-          <button className="btn small ghost push-left" aria-pressed={reveal} onClick={() => setReveal(!reveal)}>{reveal ? "Hide spoilers" : `Show ${hidden} spoiler${hidden === 1 ? "" : "s"}`}</button>
+        {hidden > 0 && (
+          <button className="btn small ghost push-left" onClick={reveal}>{`Reveal ${hidden} spoiler${hidden === 1 ? "" : "s"}`}</button>
         )}
+        {titles && <button className="btn small ghost push-left" onClick={() => setTitles(null)}>Hide spoilers again</button>}
       </header>
       {GROUPS.map((g) => {
         const list = items.filter((i) => i.kind === g.kind);
@@ -38,14 +49,14 @@ export function MilestonesPanel({ mediaId, items, shield }: { mediaId: number; i
             <h3>{g.label}</h3>
             <ul>
               {list.map((m) => {
-                const masked = shield && m.spoiler && !m.doneAt && !reveal;
+                const masked = Boolean(m.masked);
                 return (
                   <li key={m.id} className={m.doneAt ? "done" : ""}>
                     <label className="check">
-                      <input type="checkbox" checked={Boolean(m.doneAt)} disabled={busy} onChange={() => toggle(m)} />
+                      <input type="checkbox" checked={Boolean(m.doneAt)} disabled={busy} onChange={() => toggle(m)} aria-label={masked ? "Hidden milestone (spoiler)" : undefined} />
                       <span className={masked ? "spoiler-mask" : ""}>{masked ? "Hidden (spoiler)" : m.title}</span>
                     </label>
-                    {m.kind === "dlc" && (
+                    {m.kind === "dlc" && !masked && (
                       <label className="dlc-pct">
                         <span className="visually-hidden">Completion of {m.title}</span>
                         <input
