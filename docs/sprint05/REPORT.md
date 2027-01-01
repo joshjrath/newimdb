@@ -111,13 +111,24 @@ The full inventory is in `FEATURES.md`; the honest gaps are in `LIMITATIONS.md`.
 9. The tournament prefill crashed (variable used before declaration).
 10. `.gitignore` was hiding a source folder (`src/components/s5/data`).
 11. The phone update card covered the tab bar.
+12. The lifetime Time Machine returned a 500 error on an older-format taste snapshot.
+13. A search cancelled mid-response crashed the command palette to the error page (intermittent).
+14. On Devices, a conflict settled on this device stayed listed as waiting until a reload.
+15. Taste DNA was wider than a 390 px phone screen, because screen-reader labels escaped its
+    scroll box.
+16. Identical toasts stacked over the bracket on phones.
+17. Sync history labelled cancelled events "sent". The palette always showed ⌘K, even on non-Mac
+    devices.
+18. The planner treated a later start date as "today" and dropped time already past tonight from
+    it (a Sprint 04 bug; the test only failed after 20:00). It is fixed, and a clock-pinned
+    regression test was added.
 
 ## Verification (actually executed)
 
 | Check | Result |
 |---|---|
 | TypeScript | 0 errors |
-| Unit and integration (vitest) | **1,008 passed**, 0 failed (Sprint 04: 713) |
+| Unit and integration (vitest) | **1,009 passed**, 0 failed (Sprint 04: 713) |
 | End to end (Playwright Chromium, production build) | **89 passed, 0 failed, 1 skipped** (no WebKit) across the full suite plus the new Workflow C file. All of workflows **A–K** are covered (`TESTING_REPORT.md`). |
 | Bridge contract tests | 62 / 62 |
 | Production build | succeeds |
@@ -128,7 +139,7 @@ The full inventory is in `FEATURES.md`; the honest gaps are in `LIMITATIONS.md`.
 | Full backup → isolated restore (58 uploads byte-identical), logical round trips, rollback to Sprint 04 code, restore of the large library, UI access after restore | ALL PASS |
 | Server performance (6,002 titles) | Sprint 05 views 0.1–182 ms; Library health 419 ms |
 | Browser performance | new pages 51–529 ms to DOMContentLoaded on localhost |
-| Screenshots | {{SHOTS}} |
+| Screenshots | **348** (desktop 115, tablet 115, phone 118) plus 4 recordings, fictional demo data, 0 page errors, nothing left uncaptured; `SCREENSHOT_INDEX.md` |
 
 **Not verified:**
 - Your real data: no production backup, restore or rehearsal (no access; not authorised).

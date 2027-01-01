@@ -54,6 +54,18 @@ describe("planner availability (Sprint 04)", () => {
     expect(p.note).toMatch(/1 plan already on/);
   });
 
+  it("a later start date keeps its whole window, whatever the time is now (regression, Sprint 05)", () => {
+    setAvailability({ leisure: everyDay("19:00", "22:00") });
+    film("Lantern Bay", 100);
+    const from = addDays(today(), 3);
+    // Late evening now: today's window is nearly gone, but the plan is for three days ahead.
+    const p = plan("tonight", { from, budgetMin: 300 }, db, { nowMin: 21 * 60 + 30 });
+    expect(p.state).toBe("ok");
+    expect(p.steps[0].on).toBe(from);
+    expect(p.steps[0].startTime).toBe("19:00");
+    expect(p.note ?? "").not.toMatch(/already passed/);
+  });
+
   it("today: time already past isn't offered; the daily limit applies", () => {
     setAvailability({ leisure: everyDay("18:00", "23:00"), dailyCapMin: 120 });
     film("Short Harbour", 90);

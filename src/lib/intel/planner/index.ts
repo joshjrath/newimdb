@@ -444,7 +444,8 @@ function planCore(mode: PlanMode, opts: PlanOptions = {}, db: DB = getDb(), cloc
       if (blocked) break;
       // Confirmed plans already on the day use up time; with leisure windows set, only their free
       // part counts (and, today, only what's still ahead). Working hours are never planned over.
-      const capInfo = dayCapacity(d, shape.perDay, { today, nowMin }, db);
+      // "Time already past" applies only to the real today, never to a later start date (opts.from).
+      const capInfo = dayCapacity(d, shape.perDay, { today: todayIn(tz), nowMin }, db);
       for (const r of capInfo.reasons) if (!notes.includes(r)) notes.push(r);
       let cap = capInfo.freeMin;
       const dayStartTime = spaceId == null && avail.configured ? capInfo.firstFree : null;

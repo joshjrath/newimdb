@@ -10,7 +10,7 @@ Each item below is marked with one of three labels:
 | Suite | Result | Output |
 |---|---|---|
 | TypeScript (`tsc --noEmit`) | 0 errors | `verification/tsc.txt` |
-| Unit and integration (vitest) | **1,008 / 1,008 passed**, 103 files (Sprint 04 report: 713) | `verification/vitest-full.txt` |
+| Unit and integration (vitest) | **1,009 / 1,009 passed**, 103 files (Sprint 04 report: 713) | `verification/vitest-full.txt` |
 | Bridge contract tests (s4-bridge, s5-bridge, s5-bridge-net) | 62 / 62 passed | `verification/bridge-contract-tests.txt` |
 | End to end (Playwright Chromium, production build) | **88 passed, 0 failed, 1 skipped** (89 total), plus 1 new Workflow C test run separately: passed | `verification/e2e-results.txt` |
 | Production build (`next build`) | exit 0 | — |
@@ -56,6 +56,11 @@ was deliberately corrected:
    acknowledgement. A bare 2xx no longer counts as delivery (§1.3).
 4. `tests/sprint04Records.test.ts`: the fixture builder moved to `tests/helpers/sprint04Library.ts`
    so Sprint 05 tests can reuse it. It still has 7 tests and the same assertions.
+
+5. `tests/s4-remed-planner.test.ts`: **one test added, none changed.** Two of its assertions
+   failed when run after 20:00. This exposed a real planner bug (a later start date lost time
+   already past today), which is now fixed. The new test pins the clock to 21:30, and it fails on
+   the old code.
 
 ## New suites this sprint
 The counts are vitest test cases:
