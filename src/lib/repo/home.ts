@@ -60,7 +60,7 @@ export function homeData(db = getDb()): HomeData {
 
   const watching = listWatching(undefined, db);
   const continueWatching: HomeCard[] = watching
-    .filter((m) => m.type !== "movie")
+    .filter((m) => m.type === "tv" || m.type === "anime")
     .slice(0, 12)
     .map((m) => ({
       id: m.id, type: m.type, href: mediaHref(m), title: m.title, posterUrl: m.posterUrl, backdropUrl: m.backdropUrl,

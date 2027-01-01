@@ -48,7 +48,7 @@ describe("JSON backup v2", () => {
   it("restores into an empty library with every personal record identical", async () => {
     const before = buildInventory(getDb());
     const json = JSON.parse(JSON.stringify(exportAll()));
-    expect(backupSchema.parse(json).version).toBe(2);
+    expect(backupSchema.parse(json).version).toBe(3);
     const fresh = openDatabase(":memory:");
     setDbForTests(fresh);
     await restoreBackup(backupSchema.parse(json), "replace");

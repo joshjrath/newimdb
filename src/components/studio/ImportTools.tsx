@@ -194,8 +194,9 @@ function Backup() {
   const toast = useToast();
   const router = useRouter();
   const [file, setFile] = useState<unknown>(null);
-  const [summary, setSummary] = useState<Record<string, number> | null>(null);
+  const [summary, setSummary] = useState<(Record<string, number> & { ecosystem?: Record<string, number> | null }) | null>(null);
   const [mode, setMode] = useState<"merge" | "replace">("merge");
+  const [overwriteNewer, setOverwriteNewer] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const choose = async (f: File) => {
@@ -219,8 +220,8 @@ function Backup() {
     if (!confirm(warn)) return;
     setBusy(true);
     try {
-      const r = await api<{ result: { created: number; replaced: number; snapshot: string } }>("/api/backup/restore", { body: { backup: file, mode } });
-      toast.push("ok", `Restored: ${r.result.created} added, ${r.result.replaced} replaced. Snapshot saved as ${r.result.snapshot}.`);
+      const r = await api<{ result: { created: number; replaced: number; skippedNewer: number; snapshot: string } }>("/api/backup/restore", { body: { backup: file, mode, overwriteNewer } });
+      toast.push("ok", `Restored: ${r.result.created} added, ${r.result.replaced} replaced${r.result.skippedNewer ? `, ${r.result.skippedNewer} kept because you changed them after the backup` : ""}. Snapshot saved as ${r.result.snapshot}.`);
       setFile(null);
       setSummary(null);
       router.refresh();
@@ -240,7 +241,7 @@ function Backup() {
         <a className="btn" href="/api/backup" download>Download backup (JSON)</a>
         <a className="btn" href="/api/backup/inventory" download>Data inventory</a>
       </div>
-      <p className="hint">The full backup is the complete one: the whole database, every uploaded image and a checksum of everything. The JSON backup leaves out lists, ranking boards, arcs and a few settings.</p>
+      <p className="hint">The full backup is the complete one: the whole database, every uploaded image and a checksum of everything. The JSON backup (format v3) holds your titles, ratings, progress, lists, boards, sessions, reading progress, characters, franchises, queue, plans, Together spaces, services and settings; it leaves out uploaded images.</p>
       <div className="stack tight" style={{ borderTop: "1px solid var(--line)", paddingTop: 16 }}>
         <h3>Restore</h3>
         <div className="toolbar" style={{ gap: 16 }}>
@@ -255,7 +256,13 @@ function Backup() {
           <div className="notice">
             {summary.entries} entries and {summary.episodes} episodes in the file. {summary.wouldCreate} new, {summary.wouldReplace} replace existing entries.
             {mode === "replace" && ` Your current ${summary.currentEntries} entries will be removed first.`}
+            {summary.ecosystem && ` Also ${Object.values(summary.ecosystem).reduce((a, b) => a + b, 0)} records for games, books, manga, comics, sessions, characters, the queue, calendar, Together and services (added only where missing).`}
           </div>
+        )}
+        {summary && mode === "merge" && summary.newerInLibrary > 0 && (
+          <label className="check">
+            <input type="checkbox" checked={overwriteNewer} onChange={(e) => setOverwriteNewer(e.target.checked)} /> {summary.newerInLibrary} of these titles changed here after the backup was made. Replace them with the backup&apos;s older copy too (otherwise they&apos;re kept as they are).
+          </label>
         )}
         {summary && <div><button className="btn danger" disabled={busy} onClick={restore}>{busy ? "Restoring…" : "Restore backup"}</button></div>}
       </div>

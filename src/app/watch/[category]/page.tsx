@@ -24,7 +24,7 @@ import { getDb } from "@/lib/db";
 import { parseListQuery } from "@/lib/listQuery";
 import { markEmpty } from "@/lib/libraryFilters";
 import { plural } from "@/lib/domain/text";
-import { CATEGORY_LABEL, CATEGORY_TO_TYPE, STATUS_LABEL, WATCH_STATUSES, type Category, type MediaType, type WatchStatus } from "@/lib/domain/types";
+import { CATEGORY_LABEL, CATEGORY_TO_TYPE, STATUS_LABEL, TYPE_TO_CATEGORY, WATCH_STATUSES, type Category, type MediaType, type WatchStatus } from "@/lib/domain/types";
 
 type SP = Record<string, string | undefined>;
 const CATEGORIES = Object.keys(CATEGORY_TO_TYPE) as Category[];
@@ -33,7 +33,7 @@ const MOVIE_STATUSES: WatchStatus[] = ["completed", "plan"];
 const LIBRARY_PAGE_SIZE = 60;
 
 const ALL_KINDS: MediaType[] = ["movie", "tv", "anime"];
-const KIND_LABEL: Record<MediaType, string> = { movie: "Movies", tv: "TV Shows", anime: "Anime" };
+const KIND_LABEL: Record<MediaType, string> = Object.fromEntries(Object.entries(TYPE_TO_CATEGORY).map(([t, c]) => [t, CATEGORY_LABEL[c]])) as Record<MediaType, string>;
 
 export async function generateMetadata({ params }: { params: Promise<{ category: string }> }) {
   const c = (await params).category;

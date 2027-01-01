@@ -3,14 +3,23 @@
  * select options and labels are all derived from these tuples.
  */
 
-export const MEDIA_TYPES = ["movie", "tv", "anime"] as const;
+// Kept in step with src/lib/media/kinds.ts (the capability registry) and the media.type CHECK;
+// tests/kinds.test.ts fails if they ever disagree.
+export const MEDIA_TYPES = ["movie", "tv", "anime", "game", "book", "manga", "comic"] as const;
 export type MediaType = (typeof MEDIA_TYPES)[number];
+/** Watched on a screen: episodes/seasons, runtimes, TMDB/IMDb. */
+export const SCREEN_TYPES = ["movie", "tv", "anime"] as const;
+export type ScreenType = (typeof SCREEN_TYPES)[number];
+export const isScreen = (t: string): t is ScreenType => (SCREEN_TYPES as readonly string[]).includes(t);
+/** Read: books, manga, comics. */
+export const READING_TYPES = ["book", "manga", "comic"] as const;
+export const isReading = (t: string) => (READING_TYPES as readonly string[]).includes(t);
 
-export type Category = "movies" | "tv" | "anime";
-export const CATEGORY_TO_TYPE: Record<Category, MediaType> = { movies: "movie", tv: "tv", anime: "anime" };
-export const TYPE_TO_CATEGORY: Record<MediaType, Category> = { movie: "movies", tv: "tv", anime: "anime" };
-export const CATEGORY_LABEL: Record<Category, string> = { movies: "Movies", tv: "TV Shows", anime: "Anime" };
-export const TYPE_LABEL: Record<MediaType, string> = { movie: "Movie", tv: "TV Show", anime: "Anime" };
+export type Category = "movies" | "tv" | "anime" | "games" | "books" | "manga" | "comics";
+export const CATEGORY_TO_TYPE: Record<Category, MediaType> = { movies: "movie", tv: "tv", anime: "anime", games: "game", books: "book", manga: "manga", comics: "comic" };
+export const TYPE_TO_CATEGORY: Record<MediaType, Category> = { movie: "movies", tv: "tv", anime: "anime", game: "games", book: "books", manga: "manga", comic: "comics" };
+export const CATEGORY_LABEL: Record<Category, string> = { movies: "Movies", tv: "TV Shows", anime: "Anime", games: "Games", books: "Books", manga: "Manga", comics: "Comics" };
+export const TYPE_LABEL: Record<MediaType, string> = { movie: "Movie", tv: "TV Show", anime: "Anime", game: "Game", book: "Book", manga: "Manga", comic: "Comic" };
 export const typePluralLabel = (t: MediaType) => CATEGORY_LABEL[TYPE_TO_CATEGORY[t]];
 
 export const WATCH_STATUSES = ["watching", "completed", "dropped", "plan", "on_hold"] as const;
@@ -22,8 +31,21 @@ export const STATUS_LABEL: Record<WatchStatus, string> = {
   plan: "Plan to Watch",
   on_hold: "On Hold",
 };
+/**
+ * The same five stored statuses, in each kind's own words ("Playing", "Want to read",
+ * "Abandoned"). Games add finer completion (main story / 100%) in media_detail, and replays
+ * or rereads are runs numbered 2 and up: no stored value is ever reinterpreted.
+ */
+export const STATUS_LABEL_BY_TYPE: Partial<Record<MediaType, Record<WatchStatus, string>>> = {
+  game: { watching: "Playing", completed: "Completed", dropped: "Abandoned", plan: "Want to play", on_hold: "On hold" },
+  book: { watching: "Reading", completed: "Read", dropped: "Abandoned", plan: "Want to read", on_hold: "On hold" },
+  manga: { watching: "Reading", completed: "Read", dropped: "Dropped", plan: "Plan to read", on_hold: "On hold" },
+  comic: { watching: "Reading", completed: "Read", dropped: "Dropped", plan: "Want to read", on_hold: "On hold" },
+};
+export const statusLabel = (t: string, s: WatchStatus) => STATUS_LABEL_BY_TYPE[t as MediaType]?.[s] ?? STATUS_LABEL[s];
+
 /** Default status for a newly added title. */
-export const defaultStatus = (t: MediaType): WatchStatus => (t === "movie" ? "completed" : "watching");
+export const defaultStatus = (t: MediaType): WatchStatus => (t === "movie" ? "completed" : t === "tv" || t === "anime" ? "watching" : "plan");
 
 export const SEGMENT_KINDS = ["season", "cour", "ova", "movie", "special"] as const;
 export type SegmentKind = (typeof SEGMENT_KINDS)[number];
@@ -60,12 +82,21 @@ export const PROVIDERS_BY_TYPE: Record<MediaType, readonly ProviderName[]> = {
   movie: ["tmdb"],
   tv: ["tmdb", "tvmaze"],
   anime: ["jikan", "anilist"],
+  // Games, books, manga and comics use the catalogue adapters in src/lib/providers/catalog.
+  game: [],
+  book: [],
+  manga: [],
+  comic: [],
 };
 /** Providers that can supply episode titles for a single segment. */
 export const EPISODE_PROVIDERS_BY_TYPE: Record<MediaType, readonly ProviderName[]> = {
   movie: [],
   tv: ["tmdb", "tvmaze"],
   anime: ["jikan"],
+  game: [],
+  book: [],
+  manga: [],
+  comic: [],
 };
 
 /** The one place default segment labels are made ("Season 2", "Season 1 · Cour 2", "Movie 1", "OVA 2", "Specials"). */

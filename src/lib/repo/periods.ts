@@ -66,7 +66,7 @@ export function periodSummary(key: PeriodKey, db: DB = getDb(), today?: string):
     .prepare(
       `SELECT m.id, m.type, m.title, m.poster_url, r.rating FROM media m JOIN review r ON r.media_id = m.id
         WHERE (m.type = 'movie' AND r.watched_on BETWEEN ? AND ?)
-           OR (m.type != 'movie' AND EXISTS (SELECT 1 FROM segment s JOIN episode e ON e.segment_id = s.id JOIN episode_assessment a ON a.episode_id = e.id
+           OR (m.type IN ('tv', 'anime') AND EXISTS (SELECT 1 FROM segment s JOIN episode e ON e.segment_id = s.id JOIN episode_assessment a ON a.episode_id = e.id
                                               WHERE s.media_id = m.id AND a.state = 'watched' AND a.watched_at BETWEEN ? AND ?))`,
     )
     .all(from, to, from, toEnd) as { id: number; type: MediaType; title: string; poster_url: string | null; rating: number | null }[];

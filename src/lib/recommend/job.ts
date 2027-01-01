@@ -82,7 +82,7 @@ export interface PersonPicks {
 
 export function listRecommendations(db = getDb()): { byType: Record<MediaType, Recommendation[]>; byPerson: PersonPicks[]; computedAt: string | null } {
   const rows = db.prepare(`SELECT type, data, person_id, computed_at FROM recommendation ORDER BY score DESC`).all() as { type: MediaType; data: string; person_id: number | null; computed_at: string }[];
-  const byType: Record<MediaType, Recommendation[]> = { movie: [], tv: [], anime: [] };
+  const byType: Record<MediaType, Recommendation[]> = { movie: [], tv: [], anime: [], game: [], book: [], manga: [], comic: [] };
   const people = new Map<number, PersonPicks>();
   for (const r of rows) {
     const rec = JSON.parse(r.data) as Recommendation;

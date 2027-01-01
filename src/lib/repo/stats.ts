@@ -7,7 +7,8 @@ import type { MediaType } from "../domain/types";
  * (movie 110 min, TV episode 40, anime episode 24).
  */
 
-export const DEFAULT_RUNTIME: Record<MediaType, number> = { movie: 110, tv: 40, anime: 24 };
+/** Estimated screen runtimes. Games, books, manga and comics are never estimated: only recorded time counts. */
+export const DEFAULT_RUNTIME: Record<MediaType, number> = { movie: 110, tv: 40, anime: 24, game: 0, book: 0, manga: 0, comic: 0 };
 const rt = (type: MediaType) => `COALESCE(NULLIF(m.runtime_min, 0), CASE m.type WHEN 'movie' THEN 110 WHEN 'tv' THEN 40 ELSE 24 END)`;
 
 export interface MonthCount {
@@ -62,7 +63,7 @@ function months(db: DB, back = 24): MonthCount[] {
   for (let i = back - 1; i >= 0; i--) {
     const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1));
     const k = d.toISOString().slice(0, 7);
-    out.set(k, { month: k, movies: 0, episodes: 0, minutes: 0, byType: { movie: 0, tv: 0, anime: 0 } });
+    out.set(k, { month: k, movies: 0, episodes: 0, minutes: 0, byType: { movie: 0, tv: 0, anime: 0, game: 0, book: 0, manga: 0, comic: 0 } });
   }
   const first = [...out.keys()][0];
   for (const r of db
@@ -90,7 +91,7 @@ function months(db: DB, back = 24): MonthCount[] {
 }
 
 export function getStats(db = getDb()): Stats {
-  const counts: Record<MediaType, number> = { movie: 0, tv: 0, anime: 0 };
+  const counts: Record<MediaType, number> = { movie: 0, tv: 0, anime: 0, game: 0, book: 0, manga: 0, comic: 0 };
   for (const r of db.prepare(`SELECT type, COUNT(*) n FROM media GROUP BY type`).all() as { type: MediaType; n: number }[]) counts[r.type] = r.n;
 
   const watchedMovie = `m.type = 'movie' AND (r.rating IS NOT NULL OR r.watched_on IS NOT NULL OR r.status = 'completed')`;
@@ -98,11 +99,11 @@ export function getStats(db = getDb()): Stats {
   const eps = db
     .prepare(
       `SELECT m.type, COUNT(*) n, COALESCE(SUM(${rt("tv")}), 0) mins FROM episode_assessment a JOIN episode e ON e.id = a.episode_id JOIN segment s ON s.id = e.segment_id JOIN media m ON m.id = s.media_id
-       WHERE a.state = 'watched' AND m.type != 'movie' GROUP BY m.type`,
+       WHERE a.state = 'watched' AND m.type IN ('tv', 'anime') GROUP BY m.type`,
     )
     .all() as { type: "tv" | "anime"; n: number; mins: number }[];
   const episodesWatched = { tv: 0, anime: 0 };
-  const minutesWatched: Record<MediaType, number> = { movie: mv.mins, tv: 0, anime: 0 };
+  const minutesWatched: Record<MediaType, number> = { movie: mv.mins, tv: 0, anime: 0, game: 0, book: 0, manga: 0, comic: 0 };
   for (const r of eps) {
     episodesWatched[r.type] = r.n;
     minutesWatched[r.type] = r.mins;
@@ -177,7 +178,7 @@ export function timeLeft(db = getDb()): TimeLeft[] {
                   OR (length(e.air_date) >= 10 AND substr(e.air_date, 1, 10) > date('now')), 0)) AS episodesLeft,
                 ${rt("tv")} AS per
          FROM media m LEFT JOIN review r ON r.media_id = m.id JOIN segment s ON s.media_id = m.id JOIN episode e ON e.segment_id = s.id LEFT JOIN episode_assessment a ON a.episode_id = e.id
-         WHERE m.type != 'movie' AND COALESCE(r.status, '') != 'dropped'
+         WHERE m.type IN ('tv', 'anime') AND COALESCE(r.status, '') != 'dropped'
          GROUP BY m.id HAVING watched > 0 AND episodesLeft > 0`,
       )
       .all() as { id: number; type: MediaType; title: string; posterUrl: string | null; watched: number; episodesLeft: number; per: number }[]
@@ -274,7 +275,7 @@ export function getInsights(db = getDb(), today = new Date()): Insights {
     .prepare(
       `SELECT m.id, m.title, m.type, s.season_number, s.label, s.position, e.number, a.rating
        FROM media m JOIN segment s ON s.media_id = m.id JOIN episode e ON e.segment_id = s.id LEFT JOIN episode_assessment a ON a.episode_id = e.id
-       WHERE m.type != 'movie' AND s.kind IN ('season', 'cour')
+       WHERE m.type IN ('tv', 'anime') AND s.kind IN ('season', 'cour')
        ORDER BY m.id, s.position, s.id, e.number`,
     )
     .all() as { id: number; title: string; type: MediaType; season_number: number | null; label: string; position: number; number: number; rating: number | null }[];
@@ -303,7 +304,7 @@ export function getInsights(db = getDb(), today = new Date()): Insights {
     .prepare(
       `SELECT m.id AS mediaId, m.title, s.season_number, s.label, ROUND(AVG(a.rating), 2) AS average, COUNT(a.rating) AS rated
        FROM media m JOIN segment s ON s.media_id = m.id JOIN episode e ON e.segment_id = s.id JOIN episode_assessment a ON a.episode_id = e.id
-       WHERE m.type != 'movie' AND a.rating IS NOT NULL GROUP BY s.id HAVING rated >= 4 ORDER BY average DESC, rated DESC LIMIT 8`,
+       WHERE m.type IN ('tv', 'anime') AND a.rating IS NOT NULL GROUP BY s.id HAVING rated >= 4 ORDER BY average DESC, rated DESC LIMIT 8`,
     )
     .all() as { mediaId: number; title: string; season_number: number | null; label: string; average: number; rated: number }[]).map((r) => ({
     mediaId: r.mediaId,
@@ -351,7 +352,7 @@ export function getInsights(db = getDb(), today = new Date()): Insights {
     .all() as Insights["decades"];
 
   const showStatus = db
-    .prepare(`SELECT COALESCE(r.status, 'none') AS status, COUNT(*) AS count FROM media m LEFT JOIN review r ON r.media_id = m.id WHERE m.type != 'movie' GROUP BY status ORDER BY count DESC`)
+    .prepare(`SELECT COALESCE(r.status, 'none') AS status, COUNT(*) AS count FROM media m LEFT JOIN review r ON r.media_id = m.id WHERE m.type IN ('tv', 'anime') GROUP BY status ORDER BY count DESC`)
     .all() as Insights["showStatus"];
 
   const favorites = (db

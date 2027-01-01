@@ -79,5 +79,5 @@ export async function fetchSegmentEpisodes(type: MediaType, provider: string, re
 }
 
 export function providerStatus(): Record<MediaType, ProviderName[]> {
-  return { movie: availableProviders("movie"), tv: availableProviders("tv"), anime: availableProviders("anime") };
+  return { movie: availableProviders("movie"), tv: availableProviders("tv"), anime: availableProviders("anime"), game: [], book: [], manga: [], comic: [] };
 }

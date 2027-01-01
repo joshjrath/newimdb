@@ -226,6 +226,7 @@ export function removeLeftoverEpisodes(db: DB = getDb(), mediaIds?: number[]): n
     .prepare(`SELECT s.id, s.media_id FROM segment s JOIN media m ON m.id = s.media_id WHERE m.type IN ('tv', 'anime') AND s.kind IN ('season', 'cour') ${only}`)
     .all(...(mediaIds ?? [])) as { id: number; media_id: number }[];
   const yearAgo = new Date(Date.now() - 365 * 86_400_000).toISOString().slice(0, 10);
+  const hasShared = Boolean(db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'shared_episode'`).get());
   let removed = 0;
   db.transaction(() => {
     for (const seg of segs) {
@@ -238,7 +239,8 @@ export function removeLeftoverEpisodes(db: DB = getDb(), mediaIds?: number[]): n
       const tail: number[] = [];
       for (let i = eps.length - 1; i >= 0; i--) {
         const e = eps[i];
-        const untouched = !touchedEpisode(e);
+        // Shared (Together) progress counts as touched: it's a personal record too.
+        const untouched = !touchedEpisode(e) && !(hasShared && db.prepare(`SELECT 1 FROM shared_episode WHERE episode_id = ?`).get(e.id));
         if (!untouched || !isPlaceholderEpisode(e) || (e.airDate && e.airDate !== "TBA" && !/^\d{4}$/.test(e.airDate))) break;
         tail.push(e.id);
       }
@@ -258,6 +260,7 @@ export function removePlaceholderSeasons(db: DB = getDb(), mediaIds?: number[]):
        WHERE m.type IN ('tv', 'anime') AND s.kind = 'season' AND s.season_number > 1 ${only}
          AND NOT EXISTS (SELECT 1 FROM episode e JOIN episode_assessment a ON a.episode_id = e.id WHERE e.segment_id = s.id AND ${PERSONAL_ASSESSMENT})
          AND NOT ${ALIASED}
+         ${db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'shared_episode'`).get() ? "AND NOT EXISTS (SELECT 1 FROM episode e2 JOIN shared_episode se ON se.episode_id = e2.id WHERE e2.segment_id = s.id)" : ""}
          AND (provider IS NULL OR provider = 'imdb')`,
     )
     .all(...(mediaIds ?? [])) as { id: number; media_id: number }[];

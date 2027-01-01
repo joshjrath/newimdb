@@ -8,9 +8,9 @@ import { useUnsavedGuard } from "./useUnsavedGuard";
 import { POSTERS_STARTED } from "./PosterFetch";
 import { formatDate } from "@/lib/format";
 import { plural } from "@/lib/domain/text";
-import { MEDIA_TYPES, typePluralLabel, type MediaType } from "@/lib/domain/types";
+import { MEDIA_TYPES, typePluralLabel, type MediaType, SCREEN_TYPES, ScreenType } from "@/lib/domain/types";
 
-type Choice = MediaType | "skip";
+type Choice = ScreenType | "skip"; // IMDb only lists screen titles
 
 interface Title {
   imdbId: string;
@@ -328,7 +328,7 @@ export function ImdbImport() {
 
           <div className="toolbar">
             <span className="hint push-right">
-              {MEDIA_TYPES.map((m) => `${totals[m]} ${typePluralLabel(m).toLowerCase()}`).join(", ")} will be added or updated. Everything stays private.
+              {SCREEN_TYPES.map((m) => `${totals[m]} ${typePluralLabel(m).toLowerCase()}`).join(", ")} will be added or updated. Everything stays private.
             </span>
             <button className="btn ghost" disabled={busy !== null} onClick={() => setPreview(null)}>Cancel</button>
             <button className="btn primary" disabled={busy !== null || totals.movie + totals.tv + totals.anime === 0} onClick={runImport}>

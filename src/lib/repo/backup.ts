@@ -2,6 +2,7 @@ import path from "node:path";
 import { z } from "zod";
 import { dataSubdir, getDb, nowIso, type DB } from "../db";
 import { REVIEW_SOURCES } from "../domain/types";
+import { ECO_STANDALONE, exportEco, importEco, type EcoImportResult } from "./ecoBackup";
 import { backupSegmentSchema, metadataSchema, mediaTypeSchema, reviewSchema } from "../schemas";
 import { audit } from "./audit";
 import { getMediaDetail, insertMedia, metadataOf, restoreAssessments } from "./media";
@@ -51,7 +52,7 @@ const mediaBackup = z.object({
 
 export const backupSchema = z.object({
   format: z.literal(BACKUP_FORMAT),
-  version: z.union([z.literal(1), z.literal(2)]),
+  version: z.union([z.literal(1), z.literal(2), z.literal(3)]),
   exportedAt: z.string(),
   /** Your top lists and tier list (older backups don't have them). */
   rankings: z
@@ -117,6 +118,15 @@ export const backupSchema = z.object({
     .optional(),
   /** v2: background jobs you switched on or off. */
   jobSettings: z.array(z.object({ key: z.string().max(80), enabled: z.boolean() })).max(200).optional(),
+  /** v3: games, books, manga and comics, sessions, characters, franchises, queue, calendar, Together, services… */
+  ecosystem: z
+    .object({
+      tables: z.record(z.string().max(40), z.array(z.record(z.string().max(40), z.unknown())).max(500000)),
+      listExtras: z.array(z.object({ name: z.string(), createdAt: z.string(), kind: z.string().max(20), rules: z.string().max(20000).nullable(), coverUrl: z.string().max(2000).nullable(), favorite: z.boolean(), note: z.string().max(4000), itemNotes: z.array(z.object({ uid: z.string(), note: z.string().max(4000) })).max(20000) })).max(5000),
+      boardSubjects: z.array(z.object({ name: z.string(), createdAt: z.string(), subject: z.string().max(20) })).max(5000),
+      arcScopes: z.array(z.object({ uid: z.string(), name: z.string(), firstEp: z.number().int(), scope: z.string().max(20) })).max(20000),
+    })
+    .optional(),
   media: z.array(mediaBackup),
 });
 
@@ -150,7 +160,8 @@ export function exportAll(db = getDb()): Backup {
   };
   return {
     format: BACKUP_FORMAT,
-    version: 2,
+    version: 3,
+    ecosystem: exportEco(db),
     exportedAt: nowIso(),
     lists: rows<{ id: number; name: string; description: string; sort: string; sort_key: string | null; position: number | null; share_token: string | null; share_ratings: number | null; created_at: string }>(
       `SELECT id, name, description, sort, sort_key, position, share_token, share_ratings, created_at FROM list ORDER BY COALESCE(position, id), id`,
@@ -212,14 +223,29 @@ function existingUids(db: DB): Set<string> {
   return new Set((db.prepare(`SELECT uid FROM media`).all() as { uid: string }[]).map((r) => r.uid));
 }
 
+/** Titles in the backup that you've changed in the library since the backup was made. */
+function newerInLibrary(b: Backup, db: DB): Set<string> {
+  const out = new Set<string>();
+  const q = db.prepare(`SELECT m.updated_at AS mu, r.updated_at AS ru FROM media m LEFT JOIN review r ON r.media_id = m.id WHERE m.uid = ?`);
+  for (const m of b.media) {
+    const r = q.get(m.uid) as { mu: string; ru: string | null } | undefined;
+    if (r && (r.mu > b.exportedAt || (r.ru ?? "") > b.exportedAt)) out.add(m.uid);
+  }
+  return out;
+}
+
 export function summarizeBackup(b: Backup, db = getDb()) {
   const existing = existingUids(db);
   const matched = b.media.filter((m) => existing.has(m.uid)).length;
   return {
+    version: b.version,
     entries: b.media.length,
     wouldReplace: matched,
     wouldCreate: b.media.length - matched,
+    /** Replaced only if you choose to overwrite newer changes. */
+    newerInLibrary: newerInLibrary(b, db).size,
     episodes: b.media.reduce((n, m) => n + m.segments.reduce((k, s) => k + s.episodes.length, 0), 0),
+    ecosystem: b.ecosystem ? Object.fromEntries(Object.entries(b.ecosystem.tables).map(([k, v]) => [k, v.length])) : null,
     currentEntries: existing.size,
   };
 }
@@ -302,14 +328,20 @@ function insertAliasOnce(db: DB, mediaId: number, segmentId: number | null, a: {
  *  - "replace": the library is emptied first, then rebuilt from the backup.
  * Either way a database snapshot is taken first and it all runs in one transaction.
  */
-export async function restoreBackup(b: Backup, mode: "merge" | "replace", db = getDb()) {
+export async function restoreBackup(b: Backup, mode: "merge" | "replace", db = getDb(), opts: { overwriteNewer?: boolean } = {}) {
   const snapshot = await snapshotDatabase("pre-restore", db);
-  const counts = { created: 0, replaced: 0 };
+  const counts = { created: 0, replaced: 0, skippedNewer: 0 };
+  let eco: EcoImportResult | null = null;
   db.transaction(() => {
+    // Everything the library has now, so records a restored title's rebuild removes can come back.
+    const libraryEco = mode === "merge" ? exportEco(db) : null;
+    const keepNewer = mode === "merge" && !opts.overwriteNewer ? newerInLibrary(b, db) : new Set<string>();
     if (mode === "replace") {
       db.prepare(`DELETE FROM media`).run();
       if (b.lists) db.prepare(`DELETE FROM list`).run();
       if (b.boards) db.prepare(`DELETE FROM ranking_board`).run();
+      // Standalone records are only cleared when the backup carries its own copy of them.
+      if (b.ecosystem) for (const t of ECO_STANDALONE) if (db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?`).get(t)) db.prepare(`DELETE FROM ${t}`).run();
     }
     // Genre filters first, so restored titles are tagged as they go in. Existing ones keep their rules.
     const have = new Set(listGenres(db).map((g) => g.name.toLowerCase()));
@@ -319,6 +351,10 @@ export async function restoreBackup(b: Backup, mode: "merge" | "replace", db = g
     for (const p of b.people ?? [])
       if (!db.prepare(`SELECT 1 FROM person WHERE name = ? COLLATE NOCASE`).get(p.name)) db.prepare(`INSERT INTO person (name, created_at) VALUES (?, ?)`).run(p.name, p.createdAt);
     for (const m of b.media) {
+      if (keepNewer.has(m.uid)) {
+        counts.skippedNewer++; // changed since the backup: never silently overwritten
+        continue;
+      }
       const existing = db.prepare(`SELECT id FROM media WHERE uid = ?`).get(m.uid) as { id: number } | undefined;
       const links = existing ? captureLinks(db, existing.id) : null;
       if (existing) {
@@ -406,7 +442,9 @@ export async function restoreBackup(b: Backup, mode: "merge" | "replace", db = g
     if (b.releaseOrder) restoreReleaseOrder(b.releaseOrder, db);
     if (b.rewatches) restoreRewatches(b.rewatches, db);
     if (b.anticipation) restoreAnticipation(b.anticipation, db);
+    if (b.ecosystem) eco = importEco(db, b.ecosystem);
+    if (libraryEco) eco = importEco(db, libraryEco, eco ?? undefined);
     audit(db, "restore_backup", "library", null, { mode, ...counts, snapshot: path.basename(snapshot) });
   })();
-  return { ...counts, snapshot: path.basename(snapshot) };
+  return { ...counts, ecosystem: eco, snapshot: path.basename(snapshot) };
 }

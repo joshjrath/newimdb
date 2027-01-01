@@ -6,11 +6,10 @@
  * (games, books, manga, comics) means describing it here and giving it storage; nothing is
  * pretended — a game is never stored as a TV show with "episodes".
  *
- * `available` says whether the kind has real storage and screens today. Kinds that aren't
- * available are never shown in navigation, filters, search or quick-add (no empty departments).
- * Today movie, tv and anime are available; the database's type column is still limited to those
- * three (see docs/architecture/MEDIA_KINDS.md for the planned forward-only migration that adds
- * the others, with their own progress tables).
+ * `available` says whether the kind has real storage and screens. Kinds that aren't available
+ * are never shown in navigation, filters, search or quick-add (no empty departments). Since
+ * schema 26/27 all seven are: games, books, manga and comics have their own progress storage
+ * (runs, sessions, reading units, milestones), never TV-style episodes.
  */
 
 /** How progress through a title is counted. */
@@ -78,28 +77,28 @@ export const MEDIA_KINDS: readonly MediaKind[] = [
     providers: ["anilist", "mal", "tmdb:tv", "tmdb:movie", "imdb"], rankWhen: "finished",
   },
   {
-    key: "game", label: "Game", plural: "Games", slug: "games", available: false,
+    key: "game", label: "Game", plural: "Games", slug: "games", available: true,
     verb: { doing: "Playing", done: "Finished", planned: "Want to play" },
     progress: "hour", subdivisions: ["dlc"],
     capabilities: { unitRatings: false, runtime: false, companions: true, theatrical: false, releaseCalendar: true, sessions: true, filler: false, platforms: true },
     providers: ["igdb"], rankWhen: "always",
   },
   {
-    key: "book", label: "Book", plural: "Books", slug: "books", available: false,
+    key: "book", label: "Book", plural: "Books", slug: "books", available: true,
     verb: { doing: "Reading", done: "Read", planned: "Want to read" },
     progress: "page", subdivisions: ["part"],
     capabilities: { unitRatings: false, runtime: false, companions: false, theatrical: false, releaseCalendar: true, sessions: true, filler: false, platforms: false },
     providers: ["openlibrary", "isbn"], rankWhen: "always",
   },
   {
-    key: "manga", label: "Manga", plural: "Manga", slug: "manga", available: false,
+    key: "manga", label: "Manga", plural: "Manga", slug: "manga", available: true,
     verb: { doing: "Reading", done: "Read", planned: "Plan to read" },
     progress: "chapter", subdivisions: ["volume", "chapter", "arc"],
     capabilities: { unitRatings: true, runtime: false, companions: false, theatrical: false, releaseCalendar: true, sessions: true, filler: false, platforms: false },
     providers: ["anilist", "mal"], rankWhen: "finished",
   },
   {
-    key: "comic", label: "Comic", plural: "Comics", slug: "comics", available: false,
+    key: "comic", label: "Comic", plural: "Comics", slug: "comics", available: true,
     verb: { doing: "Reading", done: "Read", planned: "Want to read" },
     progress: "issue", subdivisions: ["volume", "issue", "arc"],
     capabilities: { unitRatings: true, runtime: false, companions: false, theatrical: false, releaseCalendar: true, sessions: true, filler: false, platforms: false },

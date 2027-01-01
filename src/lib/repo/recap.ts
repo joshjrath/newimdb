@@ -146,7 +146,7 @@ async function searchYoutube(q: string, before: string): Promise<YtSearch> {
 export async function getRecap(mediaId: number, opts: { search?: typeof searchYoutube; today?: string } = {}): Promise<Recap | null> {
   const db = getDb();
   const m = getMediaDetail(mediaId, db);
-  if (!m || m.type === "movie") return null;
+  if (!m || (m.type !== "tv" && m.type !== "anime")) return null;
   const line = recapLine(m.segments);
   const story = line.story;
   const today = opts.today ?? new Date().toISOString().slice(0, 10);

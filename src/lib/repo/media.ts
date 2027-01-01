@@ -341,7 +341,7 @@ export function listMedia(query: ListQuery, db = getDb()): { items: ListItem[]; 
     params.push(like, like, like);
   }
   // Sorting by progress lists shows you haven't finished (100% ones are left out).
-  if (query.sort === "progress") where.push(`m.type != 'movie' AND COALESCE(${PERCENT_SQL}, 0) < 100`);
+  if (query.sort === "progress") where.push(`m.type IN ('tv', 'anime') AND COALESCE(${PERCENT_SQL}, 0) < 100`);
   const whereSql = where.length ? `WHERE ${where.join(" AND ")}` : "";
   const pageSize = Math.min(Math.max(query.pageSize ?? 24, 1), 200);
   const page = Math.max(query.page ?? 1, 1);
@@ -358,7 +358,7 @@ export function listMedia(query: ListQuery, db = getDb()): { items: ListItem[]; 
   const tags = tagsForMany(db, ids);
   const people = peopleForMany(db, ids);
   const genres = genresForMany(db, ids);
-  const progress = progressFor(db, rows.filter((r) => r.type !== "movie").map((r) => r.id));
+  const progress = progressFor(db, rows.filter((r) => r.type === "tv" || r.type === "anime").map((r) => r.id));
   const rewatches = new Map(
     ids.length
       ? (db.prepare(`SELECT media_id, COUNT(*) n FROM watch_log WHERE media_id IN (${placeholders(ids.length)}) GROUP BY media_id`).all(...ids) as { media_id: number; n: number }[]).map((r) => [r.media_id, r.n])
@@ -457,9 +457,9 @@ export function listShowSections(type: MediaType, db = getDb()): { airing: Airin
 
 export function countMedia(db = getDb()) {
   const rows = db.prepare(`SELECT type, COUNT(*) n FROM media GROUP BY type`).all() as { type: MediaType; n: number }[];
-  const by: Record<MediaType, number> = { movie: 0, tv: 0, anime: 0 };
+  const by: Record<MediaType, number> = { movie: 0, tv: 0, anime: 0, game: 0, book: 0, manga: 0, comic: 0 };
   for (const r of rows) by[r.type] = r.n;
-  return { ...by, total: by.movie + by.tv + by.anime };
+  return { ...by, total: Object.values(by).reduce((a, b) => a + b, 0) };
 }
 
 /* ---------------- writes ---------------- */
