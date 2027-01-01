@@ -62,7 +62,7 @@ export default async function HomePage() {
   const cmd = homeCommand();
   const briefing = safe(() => getBriefing(), null);
   const forYou = safe(() => recommend("for-you", { limit: 8 }), { mode: "for-you" as const, state: "unavailable" as const, items: [], basis: "" });
-  const tonight = safe(() => plan("tonight"), { mode: "tonight" as const, state: "unavailable" as const, budgetMin: null, steps: [], totals: { knownMin: 0, unknownSteps: 0 } });
+  const tonight = safe(() => plan("tonight"), { mode: "tonight" as const, state: "unavailable" as const, budgetMin: null, steps: [], totals: { knownMin: 0, unknownSteps: 0 }, range: { from: "", to: "" }, basis: "" });
   const hero = h.hero;
   const cont: (HomeCard & { kind: "show" | "other" })[] = [
     ...h.continueWatching.map((c) => ({ ...c, kind: "show" as const })),

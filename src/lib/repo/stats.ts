@@ -55,6 +55,8 @@ export interface Stats {
   months: MonthCount[];
   /** Lifetime time, split honestly. minutesWatched = recorded + estimated per kind. */
   time: { recordedMin: number; estimatedMin: number; untimed: number };
+  /** Films and shows only: how the screen-time total splits into estimated and logged minutes. */
+  screenSplit: { estimatedMin: number; recordedMin: number };
   rewatches: number;
   undated: number;
   people: { id: number; name: string; titles: number; minutes: number }[];
@@ -87,6 +89,10 @@ export function getStats(db = getDb()): Stats {
   const life = summarize(entries, null);
   const mv = { n: life.films };
   const episodesWatched = { ...life.episodes };
+  // Screen time for films and shows: runtime estimates plus logged watch sessions (a logged session
+  // replaces the estimate for that title and day, so nothing is counted twice). The split is kept
+  // so the interface can say how much of it is estimated.
+  const screenSplit = (["movie", "tv", "anime"] as const).reduce((a, k) => ({ estimatedMin: a.estimatedMin + (life.time.byType[k]?.estimatedMin ?? 0), recordedMin: a.recordedMin + (life.time.byType[k]?.recordedMin ?? 0) }), { estimatedMin: 0, recordedMin: 0 });
   const minutesWatched = Object.fromEntries(Object.entries(life.time.byType).map(([k, v]) => [k, Math.round(v.recordedMin + v.estimatedMin)])) as Record<MediaType, number>;
 
   const ratings = db.prepare(`SELECT rating, COUNT(*) n FROM review WHERE rating IS NOT NULL GROUP BY rating ORDER BY rating`).all() as { rating: number; n: number }[];
@@ -142,7 +148,7 @@ export function getStats(db = getDb()): Stats {
       return { ...x, approximate: Boolean(x.approximate), rewatch };
     }) as TheaterVisit[];
 
-  return { counts, moviesWatched: mv.n, episodesWatched, minutesWatched, averageRating, ratingHistogram, months: months(db, entries, tz), time: { recordedMin: life.time.recordedMin, estimatedMin: life.time.estimatedMin, untimed: life.time.untimed }, rewatches: life.rewatches, undated: life.undated, people, genres, theater, timeLeft: timeLeft(db), topRated: topRated(db) };
+  return { counts, moviesWatched: mv.n, episodesWatched, minutesWatched, averageRating, ratingHistogram, months: months(db, entries, tz), time: { recordedMin: life.time.recordedMin, estimatedMin: life.time.estimatedMin, untimed: life.time.untimed }, screenSplit: { estimatedMin: Math.round(screenSplit.estimatedMin), recordedMin: Math.round(screenSplit.recordedMin) }, rewatches: life.rewatches, undated: life.undated, people, genres, theater, timeLeft: timeLeft(db), topRated: topRated(db) };
 }
 
 /** Time left on shows you've started (not dropped): aired episodes you haven't watched or skipped. */

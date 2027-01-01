@@ -184,8 +184,13 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
         {/* ── overview ─────────────────────────────────────────── */}
         <section id="overview" className="st-hero" aria-label="Totals">
           <div className="st-hero-main">
-            <span className="st-kicker">Screen time · films &amp; shows</span>
+            <span className="st-kicker">Screen time · films &amp; shows{s.screenSplit.recordedMin ? "" : " (estimated)"}</span>
             <b className="st-huge">{formatMinutes(totalMinutes)}</b>
+            <span className="st-sub st-basis">
+              {s.screenSplit.recordedMin
+                ? `${formatMinutes(s.screenSplit.estimatedMin)} estimated from runtimes + ${formatMinutes(s.screenSplit.recordedMin)} you logged (a logged session replaces the estimate for that day)`
+                : "Estimated from runtimes: nothing here was timed."}
+            </span>
             <span className="st-sub">
               ≈ {plural(Math.round(totalMinutes / 1440), "day", "days")} of your life · {formatMinutes(lastYear)} in the last 12 months
             </span>

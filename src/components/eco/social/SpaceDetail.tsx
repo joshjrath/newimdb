@@ -173,7 +173,7 @@ function SpaceItemRow({ i, next, busy, onList, onNext, onRate, onImport }: { i: 
         <div className="toolbar">
           {next && i.list !== "done" && (
             <button className="btn small primary" disabled={busy} onClick={() => onNext(next)}>
-              ✓ {VERB[i.type] === "read" ? "Read" : "Watched"} together: {next.label}
+              ✓ {VERB[i.type] === "read" ? "Read" : VERB[i.type] === "play" ? "Played" : "Watched"} together: {next.label}
             </button>
           )}
           <label className="visually-hidden" htmlFor={`mv-${i.mediaId}`}>Move {i.title}</label>

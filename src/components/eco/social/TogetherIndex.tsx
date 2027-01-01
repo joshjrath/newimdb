@@ -29,7 +29,7 @@ export function TogetherIndex({ initial, people }: { initial: Space[]; people: s
       {active.length === 0 ? (
         <div className="empty-panel panel">
           <h2>No shared spaces yet</h2>
-          <p className="hint">Make one for a partner, a book club or a co-op group. Members are names from your “watched with” people, not accounts: nothing is shared outside this app.</p>
+          <p className="hint">Make one for a partner, a book club or a co-op group. Members are names from the people you share with, not accounts: nothing is shared outside this app.</p>
         </div>
       ) : (
         <div className="space-grid">
