@@ -69,8 +69,8 @@ export function AskBox({ context, compact }: { context: Ctx; compact?: boolean }
   if (!compact) return <div className="ask-box">{form}</div>;
   return (
     <div className="ask-box compact" ref={wrap}>
-      <button type="button" className="btn small ghost" aria-expanded={open} aria-controls={`${id}-pop`} onClick={() => setOpen((o) => !o)}>
-        Ask
+      <button type="button" className="btn small ask-trigger" aria-expanded={open} aria-controls={`${id}-pop`} onClick={() => setOpen((o) => !o)}>
+        <span aria-hidden="true">✦</span> {context.kind === "title" ? "Ask about this" : "Ask"}
       </button>
       {open && (
         <div className="ask-pop" id={`${id}-pop`} role="dialog" aria-label="Ask the Assistant">
