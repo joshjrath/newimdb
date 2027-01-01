@@ -23,7 +23,11 @@ export const INVENTORY_VERSION = 2;
 
 /** Tables whose contents are caches, logs or derived data: listed, but not personal. */
 // Provider ids (media_external_id) are NOT volatile: they identify your titles.
-export const VOLATILE_TABLES = new Set(["session", "audit_event", "release_cache", "recommendation", "anime_catalog", "app_flag", "release", "artwork_palette", "availability", "provider_cache", "undo_entry", "notification", "assistant_proposal", "job_run"]);
+export const VOLATILE_TABLES = new Set(["session", "audit_event", "release_cache", "recommendation", "anime_catalog", "app_flag", "release", "artwork_palette", "availability", "provider_cache", "undo_entry", "notification", "assistant_proposal", "job_run",
+  // Sprint 04: derived search index (FTS5 shadow tables), one-time auth challenges, replay nonces,
+  // offline replay receipts. All rebuildable or short-lived; none is personal history.
+  "search_index", "search_index_data", "search_index_idx", "search_index_content", "search_index_docsize", "search_index_config",
+  "webauthn_challenge", "bridge_nonce", "sync_receipt"]);
 
 /**
  * Domains that existed in inventory format 1. `perTitle` is built from these only, so an

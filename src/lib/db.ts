@@ -1104,6 +1104,635 @@ export const MIGRATIONS: readonly Migration[] = [
   );
   CREATE INDEX together_slot_space ON together_slot(space_id, weekday);
   `,
+  // 30 — Sprint 04: widen three value lists (verified rebuild; every row and table digest must match).
+  {
+    kind: "rebuild",
+    description: "Sprint 04: new Arena subjects, board entities and franchise relation types",
+    tables: [
+      { name: "arena_match", from: "CHECK (subject IN ('media','character','franchise','segment','episode','arc','unit'))", to: "CHECK (subject IN ('media','character','franchise','segment','episode','arc','unit','story_part','moment','game_item','lore'))" },
+      { name: "board_entry", from: "CHECK (entity IN ('character','segment','episode','arc','franchise','unit','run'))", to: "CHECK (entity IN ('character','segment','episode','arc','franchise','unit','run','story_part','moment','game_item','lore'))" },
+      { name: "media_relation", from: "CHECK (relation IN ('sequel','prequel','spin_off','adaptation','source','remake','reboot','shared_universe','alternate','side_story','related'))", to: "CHECK (relation IN ('sequel','prequel','spin_off','adaptation','source','remake','reboot','shared_universe','alternate','side_story','related','companion','alternate_timeline','user_defined'))" },
+    ],
+  },
+  // 31 — Sprint 04 entertainment depth: anime structure, adaptations, lore, characters, rating
+  // laboratory, games, reading, collections, challenges. Additive only: new tables, and new columns
+  // with defaults on existing tables. Nothing existing is rewritten.
+  `
+  -- Sagas, arcs and parts with structured (possibly non-consecutive) ranges. The older 'arc' table
+  -- (first_ep/last_ep) is left as it is and read alongside these.
+  CREATE TABLE story_part (
+    id          INTEGER PRIMARY KEY,
+    uid         TEXT NOT NULL UNIQUE,
+    media_id    INTEGER REFERENCES media(id) ON DELETE CASCADE,
+    franchise_id INTEGER REFERENCES franchise(id) ON DELETE CASCADE,
+    parent_id   INTEGER REFERENCES story_part(id) ON DELETE SET NULL,
+    kind        TEXT NOT NULL DEFAULT 'arc' CHECK (kind IN ('saga','arc','part','season_arc')),
+    name        TEXT NOT NULL,
+    position    REAL NOT NULL DEFAULT 0,
+    canon       TEXT NOT NULL DEFAULT 'unknown' CHECK (canon IN ('canon','filler','mixed','original','unknown')),
+    continuity  TEXT NOT NULL DEFAULT 'main',
+    source      TEXT NOT NULL DEFAULT 'user' CHECK (source IN ('user','provider','import')),
+    certainty   TEXT NOT NULL DEFAULT 'exact' CHECK (certainty IN ('exact','approximate','unknown')),
+    note        TEXT NOT NULL DEFAULT '',
+    created_at  TEXT NOT NULL,
+    updated_at  TEXT NOT NULL,
+    CHECK (media_id IS NOT NULL OR franchise_id IS NOT NULL)
+  );
+  CREATE INDEX story_part_media ON story_part(media_id, position);
+  CREATE INDEX story_part_franchise ON story_part(franchise_id, position);
+  CREATE TABLE story_part_range (
+    id            INTEGER PRIMARY KEY,
+    part_id       INTEGER NOT NULL REFERENCES story_part(id) ON DELETE CASCADE,
+    from_episode_id INTEGER REFERENCES episode(id) ON DELETE CASCADE,
+    to_episode_id   INTEGER REFERENCES episode(id) ON DELETE CASCADE,
+    from_unit_id  INTEGER REFERENCES reading_unit(id) ON DELETE CASCADE,
+    to_unit_id    INTEGER REFERENCES reading_unit(id) ON DELETE CASCADE,
+    position      INTEGER NOT NULL DEFAULT 0,
+    CHECK ((from_episode_id IS NOT NULL AND to_episode_id IS NOT NULL) OR (from_unit_id IS NOT NULL AND to_unit_id IS NOT NULL))
+  );
+  CREATE INDEX story_part_range_part ON story_part_range(part_id, position);
+
+  -- Viewing / reading orders (release, chronological, recommended, canon-only, your own).
+  CREATE TABLE viewing_order (
+    id           INTEGER PRIMARY KEY,
+    uid          TEXT NOT NULL UNIQUE,
+    media_id     INTEGER REFERENCES media(id) ON DELETE CASCADE,
+    franchise_id INTEGER REFERENCES franchise(id) ON DELETE CASCADE,
+    name         TEXT NOT NULL,
+    kind         TEXT NOT NULL CHECK (kind IN ('release','chronological','recommended','canon','custom')),
+    source       TEXT NOT NULL DEFAULT 'user' CHECK (source IN ('user','provider','import')),
+    certainty    TEXT NOT NULL DEFAULT 'exact' CHECK (certainty IN ('exact','approximate','unknown')),
+    note         TEXT NOT NULL DEFAULT '',
+    created_at   TEXT NOT NULL,
+    updated_at   TEXT NOT NULL,
+    CHECK (media_id IS NOT NULL OR franchise_id IS NOT NULL)
+  );
+  CREATE TABLE viewing_order_item (
+    id         INTEGER PRIMARY KEY,
+    order_id   INTEGER NOT NULL REFERENCES viewing_order(id) ON DELETE CASCADE,
+    position   REAL NOT NULL,
+    media_id   INTEGER REFERENCES media(id) ON DELETE CASCADE,
+    segment_id INTEGER REFERENCES segment(id) ON DELETE CASCADE,
+    episode_id INTEGER REFERENCES episode(id) ON DELETE CASCADE,
+    part_id    INTEGER REFERENCES story_part(id) ON DELETE CASCADE,
+    unit_id    INTEGER REFERENCES reading_unit(id) ON DELETE CASCADE,
+    note       TEXT NOT NULL DEFAULT ''
+  );
+  CREATE INDEX viewing_order_item_order ON viewing_order_item(order_id, position);
+
+  -- Episode metadata classification (with provenance), kept apart from your personal values.
+  CREATE TABLE episode_meta (
+    episode_id   INTEGER PRIMARY KEY REFERENCES episode(id) ON DELETE CASCADE,
+    canon        TEXT NOT NULL DEFAULT 'unknown' CHECK (canon IN ('canon','filler','mixed','original','recap','special','unknown')),
+    source       TEXT NOT NULL DEFAULT 'user' CHECK (source IN ('user','provider','import')),
+    source_name  TEXT,
+    certainty    TEXT NOT NULL DEFAULT 'exact' CHECK (certainty IN ('exact','approximate','unknown')),
+    broadcast_on TEXT,
+    updated_at   TEXT NOT NULL
+  );
+  -- Your own words about an episode.
+  CREATE TABLE episode_review (
+    episode_id INTEGER PRIMARY KEY REFERENCES episode(id) ON DELETE CASCADE,
+    body       TEXT NOT NULL DEFAULT '',
+    note       TEXT NOT NULL DEFAULT '',
+    spoiler    INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+  -- Optional per-episode rewatch history (the first watch stays in episode_assessment).
+  CREATE TABLE episode_rewatch (
+    id         INTEGER PRIMARY KEY,
+    uid        TEXT NOT NULL UNIQUE,
+    episode_id INTEGER NOT NULL REFERENCES episode(id) ON DELETE CASCADE,
+    watched_on TEXT,
+    rating     REAL CHECK (rating IS NULL OR (rating >= 0.5 AND rating <= 5)),
+    note       TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+  );
+  CREATE INDEX episode_rewatch_episode ON episode_rewatch(episode_id);
+
+  -- Anime ↔ manga (or any adaptation ↔ source) mappings. Precision is always explicit.
+  CREATE TABLE adaptation_map (
+    id              INTEGER PRIMARY KEY,
+    uid             TEXT NOT NULL UNIQUE,
+    media_id        INTEGER NOT NULL REFERENCES media(id) ON DELETE CASCADE,
+    episode_id      INTEGER REFERENCES episode(id) ON DELETE CASCADE,
+    part_id         INTEGER REFERENCES story_part(id) ON DELETE CASCADE,
+    source_media_id INTEGER NOT NULL REFERENCES media(id) ON DELETE CASCADE,
+    from_unit_id    INTEGER REFERENCES reading_unit(id) ON DELETE SET NULL,
+    to_unit_id      INTEGER REFERENCES reading_unit(id) ON DELETE SET NULL,
+    from_label      TEXT,
+    to_label        TEXT,
+    precision       TEXT NOT NULL DEFAULT 'user' CHECK (precision IN ('exact','approximate','user','unknown')),
+    source          TEXT NOT NULL DEFAULT 'user' CHECK (source IN ('user','provider','import')),
+    anime_original  INTEGER NOT NULL DEFAULT 0,
+    note            TEXT NOT NULL DEFAULT '',
+    created_at      TEXT NOT NULL,
+    updated_at      TEXT NOT NULL,
+    CHECK (media_id <> source_media_id)
+  );
+  CREATE INDEX adaptation_map_media ON adaptation_map(media_id);
+  CREATE INDEX adaptation_map_source ON adaptation_map(source_media_id);
+
+  -- Credits beyond creators: voice actors per character, staff, studios (with provenance).
+  CREATE TABLE credit (
+    id           INTEGER PRIMARY KEY,
+    media_id     INTEGER NOT NULL REFERENCES media(id) ON DELETE CASCADE,
+    character_id INTEGER REFERENCES character(id) ON DELETE CASCADE,
+    person       TEXT NOT NULL,
+    role         TEXT NOT NULL CHECK (role IN ('studio','director','writer','creator','voice','composer','artist','author','translator','narrator','producer','other')),
+    language     TEXT,
+    source       TEXT NOT NULL DEFAULT 'user' CHECK (source IN ('user','provider','import')),
+    position     INTEGER NOT NULL DEFAULT 0,
+    favorite     INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE INDEX credit_media ON credit(media_id, role);
+  CREATE INDEX credit_person ON credit(person);
+  -- Opening / ending / insert themes: names and your opinion only (no audio).
+  CREATE TABLE theme_song (
+    id         INTEGER PRIMARY KEY,
+    uid        TEXT NOT NULL UNIQUE,
+    media_id   INTEGER NOT NULL REFERENCES media(id) ON DELETE CASCADE,
+    segment_id INTEGER REFERENCES segment(id) ON DELETE SET NULL,
+    kind       TEXT NOT NULL CHECK (kind IN ('opening','ending','insert','theme')),
+    number     INTEGER,
+    title      TEXT NOT NULL,
+    artist     TEXT,
+    episodes   TEXT,
+    rating     REAL CHECK (rating IS NULL OR (rating >= 0.5 AND rating <= 5)),
+    favorite   INTEGER NOT NULL DEFAULT 0,
+    note       TEXT NOT NULL DEFAULT '',
+    source     TEXT NOT NULL DEFAULT 'user' CHECK (source IN ('user','provider','import')),
+    created_at TEXT NOT NULL
+  );
+  CREATE INDEX theme_song_media ON theme_song(media_id);
+  -- Dub/sub and language preferences per title.
+  CREATE TABLE media_pref (
+    media_id   INTEGER PRIMARY KEY REFERENCES media(id) ON DELETE CASCADE,
+    audio      TEXT CHECK (audio IS NULL OR audio IN ('sub','dub','either','original')),
+    languages  TEXT NOT NULL DEFAULT '[]',
+    note       TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL
+  );
+
+  -- Characters: aliases, versions and structured first appearances (additive columns).
+  ALTER TABLE character ADD COLUMN aliases TEXT NOT NULL DEFAULT '[]';
+  ALTER TABLE character ADD COLUMN version_label TEXT;
+  ALTER TABLE character ADD COLUMN version_of INTEGER REFERENCES character(id) ON DELETE SET NULL;
+  ALTER TABLE character ADD COLUMN franchise_id INTEGER REFERENCES franchise(id) ON DELETE SET NULL;
+  ALTER TABLE character_role ADD COLUMN first_segment_id INTEGER REFERENCES segment(id) ON DELETE SET NULL;
+  ALTER TABLE character_role ADD COLUMN first_episode_id INTEGER REFERENCES episode(id) ON DELETE SET NULL;
+  ALTER TABLE character_role ADD COLUMN first_unit_id INTEGER REFERENCES reading_unit(id) ON DELETE SET NULL;
+  ALTER TABLE character_role ADD COLUMN first_certainty TEXT NOT NULL DEFAULT 'unknown';
+  ALTER TABLE character_role ADD COLUMN continuity TEXT NOT NULL DEFAULT 'main';
+  CREATE TABLE character_relation (
+    id           INTEGER PRIMARY KEY,
+    character_id INTEGER NOT NULL REFERENCES character(id) ON DELETE CASCADE,
+    other_id     INTEGER NOT NULL REFERENCES character(id) ON DELETE CASCADE,
+    relation     TEXT NOT NULL,
+    media_id     INTEGER REFERENCES media(id) ON DELETE SET NULL,
+    reveal_episode_id INTEGER REFERENCES episode(id) ON DELETE SET NULL,
+    reveal_unit_id    INTEGER REFERENCES reading_unit(id) ON DELETE SET NULL,
+    note         TEXT NOT NULL DEFAULT '',
+    created_at   TEXT NOT NULL,
+    CHECK (character_id <> other_id)
+  );
+  CREATE INDEX character_relation_char ON character_relation(character_id);
+
+  -- Factions, organizations, locations, powers… and their links to characters and titles.
+  CREATE TABLE lore_entity (
+    id           INTEGER PRIMARY KEY,
+    uid          TEXT NOT NULL UNIQUE,
+    franchise_id INTEGER REFERENCES franchise(id) ON DELETE SET NULL,
+    kind         TEXT NOT NULL CHECK (kind IN ('faction','organization','team','location','power','item','event','other')),
+    name         TEXT NOT NULL,
+    aliases      TEXT NOT NULL DEFAULT '[]',
+    description  TEXT NOT NULL DEFAULT '',
+    image_url    TEXT,
+    reveal_media_id   INTEGER REFERENCES media(id) ON DELETE SET NULL,
+    reveal_episode_id INTEGER REFERENCES episode(id) ON DELETE SET NULL,
+    reveal_unit_id    INTEGER REFERENCES reading_unit(id) ON DELETE SET NULL,
+    note         TEXT NOT NULL DEFAULT '',
+    created_at   TEXT NOT NULL,
+    updated_at   TEXT NOT NULL
+  );
+  CREATE INDEX lore_entity_franchise ON lore_entity(franchise_id, kind);
+  CREATE TABLE lore_link (
+    id         INTEGER PRIMARY KEY,
+    entity_id  INTEGER NOT NULL REFERENCES lore_entity(id) ON DELETE CASCADE,
+    subject    TEXT NOT NULL CHECK (subject IN ('character','media','lore')),
+    subject_id INTEGER NOT NULL,
+    relation   TEXT NOT NULL DEFAULT 'member',
+    reveal_episode_id INTEGER REFERENCES episode(id) ON DELETE SET NULL,
+    reveal_unit_id    INTEGER REFERENCES reading_unit(id) ON DELETE SET NULL,
+    note       TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    UNIQUE (entity_id, subject, subject_id, relation)
+  );
+  CREATE INDEX lore_link_subject ON lore_link(subject, subject_id);
+
+  -- Rating laboratory: any subject can be rated overall and by criteria; templates and history.
+  ALTER TABLE rating_criterion ADD COLUMN description TEXT NOT NULL DEFAULT '';
+  CREATE TABLE subject_rating (
+    subject    TEXT NOT NULL CHECK (subject IN ('segment','story_part','arc','unit','character','moment','franchise','game_item','theme_song','lore')),
+    subject_id INTEGER NOT NULL,
+    rating     REAL CHECK (rating IS NULL OR (rating >= 0.5 AND rating <= 5)),
+    review     TEXT NOT NULL DEFAULT '',
+    favorite   INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (subject, subject_id)
+  );
+  CREATE TABLE subject_score (
+    subject    TEXT NOT NULL,
+    subject_id INTEGER NOT NULL,
+    criterion  TEXT NOT NULL,
+    score      REAL NOT NULL CHECK (score >= 0.5 AND score <= 5),
+    note       TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (subject, subject_id, criterion)
+  );
+  CREATE TABLE rating_template (
+    id         INTEGER PRIMARY KEY,
+    uid        TEXT NOT NULL UNIQUE,
+    name       TEXT NOT NULL,
+    subject    TEXT NOT NULL DEFAULT 'media',
+    kinds      TEXT NOT NULL DEFAULT '[]',
+    criteria   TEXT NOT NULL DEFAULT '[]',
+    is_default INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+  -- Append-only opinion history, recorded from now on (never back-filled or invented).
+  CREATE TABLE rating_history (
+    id          INTEGER PRIMARY KEY,
+    subject     TEXT NOT NULL,
+    subject_id  INTEGER NOT NULL,
+    criterion   TEXT,
+    score       REAL CHECK (score IS NULL OR (score >= 0.5 AND score <= 5)),
+    context     TEXT NOT NULL DEFAULT 'update' CHECK (context IN ('first','rewatch','revisit','update')),
+    recorded_at TEXT NOT NULL,
+    note        TEXT NOT NULL DEFAULT ''
+  );
+  CREATE INDEX rating_history_subject ON rating_history(subject, subject_id, recorded_at);
+
+  -- Games: quests, missions, bosses, achievements, DLC, endings, routes (typed checklist items).
+  CREATE TABLE game_item (
+    id         INTEGER PRIMARY KEY,
+    uid        TEXT NOT NULL UNIQUE,
+    media_id   INTEGER NOT NULL REFERENCES media(id) ON DELETE CASCADE,
+    run_id     INTEGER REFERENCES run(id) ON DELETE SET NULL,
+    parent_id  INTEGER REFERENCES game_item(id) ON DELETE SET NULL,
+    kind       TEXT NOT NULL CHECK (kind IN ('quest','mission','chapter','boss','achievement','dlc','ending','route','mod','collectible','other')),
+    title      TEXT NOT NULL,
+    position   REAL NOT NULL DEFAULT 0,
+    optional   INTEGER NOT NULL DEFAULT 0,
+    state      TEXT NOT NULL DEFAULT 'todo' CHECK (state IN ('todo','doing','done','skipped')),
+    done_at    TEXT,
+    spoiler    INTEGER NOT NULL DEFAULT 0,
+    note       TEXT NOT NULL DEFAULT '',
+    source     TEXT NOT NULL DEFAULT 'user' CHECK (source IN ('user','provider','import')),
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+  CREATE INDEX game_item_media ON game_item(media_id, kind, position);
+  -- Per-playthrough detail, kept separate: completion %, recorded time and achievements never mix.
+  CREATE TABLE run_detail (
+    run_id             INTEGER PRIMARY KEY REFERENCES run(id) ON DELETE CASCADE,
+    difficulty         TEXT,
+    mode               TEXT CHECK (mode IS NULL OR mode IN ('story','main','completionist','competitive','sandbox','coop','other')),
+    main_status        TEXT CHECK (main_status IS NULL OR main_status IN ('not_started','in_progress','finished','abandoned')),
+    optional_percent   REAL CHECK (optional_percent IS NULL OR (optional_percent >= 0 AND optional_percent <= 100)),
+    achievements_done  INTEGER CHECK (achievements_done IS NULL OR achievements_done >= 0),
+    achievements_total INTEGER CHECK (achievements_total IS NULL OR achievements_total >= 0),
+    ending             TEXT,
+    platform           TEXT,
+    mods               TEXT NOT NULL DEFAULT '',
+    updated_at         TEXT NOT NULL
+  );
+  -- Subtypes that reuse an existing kind's tracking (audiobook, light novel, webtoon, visual novel,
+  -- western animation, documentary, podcast, live events…) and a tracking template for games.
+  ALTER TABLE media_detail ADD COLUMN subtype TEXT;
+  ALTER TABLE media_detail ADD COLUMN track_template TEXT;
+
+  -- Collection room: condition, price, dates, wishlist and collector's flags on ownership records.
+  ALTER TABLE media_access ADD COLUMN condition TEXT;
+  ALTER TABLE media_access ADD COLUMN price_cents INTEGER;
+  ALTER TABLE media_access ADD COLUMN currency TEXT;
+  ALTER TABLE media_access ADD COLUMN acquired_on TEXT;
+  ALTER TABLE media_access ADD COLUMN wishlist INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE media_access ADD COLUMN collector INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE media_access ADD COLUMN shelf TEXT;
+
+  -- Challenges extend the existing goals (one system). Old goals keep working unchanged.
+  ALTER TABLE goal ADD COLUMN title TEXT;
+  ALTER TABLE goal ADD COLUMN kind TEXT NOT NULL DEFAULT 'metric';
+  ALTER TABLE goal ADD COLUMN ref TEXT;
+  ALTER TABLE goal ADD COLUMN starts_on TEXT;
+  ALTER TABLE goal ADD COLUMN ends_on TEXT;
+  ALTER TABLE goal ADD COLUMN completed_at TEXT;
+  ALTER TABLE goal ADD COLUMN archived_at TEXT;
+  ALTER TABLE goal ADD COLUMN note TEXT NOT NULL DEFAULT '';
+  `,
+  // 32 — Sprint 04 memory and knowledge: moments, memories, wiki, hall of fame, awards, search
+  // index (derived), recovery metadata. Additive only.
+  `
+  CREATE TABLE moment (
+    id           INTEGER PRIMARY KEY,
+    uid          TEXT NOT NULL UNIQUE,
+    media_id     INTEGER NOT NULL REFERENCES media(id) ON DELETE CASCADE,
+    segment_id   INTEGER REFERENCES segment(id) ON DELETE SET NULL,
+    episode_id   INTEGER REFERENCES episode(id) ON DELETE SET NULL,
+    unit_id      INTEGER REFERENCES reading_unit(id) ON DELETE SET NULL,
+    part_id      INTEGER REFERENCES story_part(id) ON DELETE SET NULL,
+    game_item_id INTEGER REFERENCES game_item(id) ON DELETE SET NULL,
+    position_label TEXT,
+    timestamp_sec  INTEGER CHECK (timestamp_sec IS NULL OR timestamp_sec >= 0),
+    kind         TEXT NOT NULL DEFAULT 'moment' CHECK (kind IN ('moment','fight','emotional','introduction','twist','finale','quote','mission','boss','milestone','ending','other')),
+    title        TEXT NOT NULL,
+    description  TEXT NOT NULL DEFAULT '',
+    quote        TEXT,
+    rating       REAL CHECK (rating IS NULL OR (rating >= 0.5 AND rating <= 5)),
+    favorite     INTEGER NOT NULL DEFAULT 0,
+    spoiler      TEXT NOT NULL DEFAULT 'auto' CHECK (spoiler IN ('none','auto','minor','major')),
+    tags         TEXT NOT NULL DEFAULT '[]',
+    link_url     TEXT,
+    note         TEXT NOT NULL DEFAULT '',
+    created_at   TEXT NOT NULL,
+    updated_at   TEXT NOT NULL
+  );
+  CREATE INDEX moment_media ON moment(media_id, created_at);
+  CREATE TABLE moment_character (
+    moment_id    INTEGER NOT NULL REFERENCES moment(id) ON DELETE CASCADE,
+    character_id INTEGER NOT NULL REFERENCES character(id) ON DELETE CASCADE,
+    PRIMARY KEY (moment_id, character_id)
+  );
+  CREATE TABLE moment_list (
+    id         INTEGER PRIMARY KEY,
+    uid        TEXT NOT NULL UNIQUE,
+    name       TEXT NOT NULL,
+    note       TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+  CREATE TABLE moment_list_item (
+    list_id   INTEGER NOT NULL REFERENCES moment_list(id) ON DELETE CASCADE,
+    moment_id INTEGER NOT NULL REFERENCES moment(id) ON DELETE CASCADE,
+    position  INTEGER NOT NULL,
+    PRIMARY KEY (list_id, moment_id)
+  );
+
+  -- Memories you write. Dates may be exact, approximate, a range, or absent: never invented.
+  CREATE TABLE memory (
+    id             INTEGER PRIMARY KEY,
+    uid            TEXT NOT NULL UNIQUE,
+    title          TEXT NOT NULL,
+    body           TEXT NOT NULL DEFAULT '',
+    kind           TEXT NOT NULL DEFAULT 'memory' CHECK (kind IN ('memory','cinema','convention','live','vacation','first','nostalgia','opinion','milestone','shared','other')),
+    date_precision TEXT NOT NULL DEFAULT 'none' CHECK (date_precision IN ('day','month','year','range','approximate','none')),
+    on_day         TEXT,
+    to_day         TEXT,
+    place          TEXT,
+    favorite       INTEGER NOT NULL DEFAULT 0,
+    share_ash      INTEGER NOT NULL DEFAULT 0,
+    created_at     TEXT NOT NULL,
+    updated_at     TEXT NOT NULL
+  );
+  CREATE INDEX memory_day ON memory(on_day);
+  CREATE TABLE memory_link (
+    memory_id  INTEGER NOT NULL REFERENCES memory(id) ON DELETE CASCADE,
+    subject    TEXT NOT NULL CHECK (subject IN ('media','moment','person','franchise','character','plan','session','space','lore')),
+    subject_id INTEGER NOT NULL,
+    PRIMARY KEY (memory_id, subject, subject_id)
+  );
+  CREATE INDEX memory_link_subject ON memory_link(subject, subject_id);
+
+  -- Personal wiki: notes with entity links, backlinks (derived from wiki_link) and history.
+  CREATE TABLE wiki_note (
+    id           INTEGER PRIMARY KEY,
+    uid          TEXT NOT NULL UNIQUE,
+    slug         TEXT NOT NULL UNIQUE,
+    title        TEXT NOT NULL,
+    body         TEXT NOT NULL DEFAULT '',
+    kind         TEXT NOT NULL DEFAULT 'note' CHECK (kind IN ('note','lore','theory','interpretation','review','research','timeline')),
+    verification TEXT NOT NULL DEFAULT 'personal' CHECK (verification IN ('personal','theory','external')),
+    subject      TEXT,
+    subject_id   INTEGER,
+    reveal_media_id   INTEGER REFERENCES media(id) ON DELETE SET NULL,
+    reveal_episode_id INTEGER REFERENCES episode(id) ON DELETE SET NULL,
+    reveal_unit_id    INTEGER REFERENCES reading_unit(id) ON DELETE SET NULL,
+    tags         TEXT NOT NULL DEFAULT '[]',
+    business_relevant INTEGER NOT NULL DEFAULT 0,
+    created_at   TEXT NOT NULL,
+    updated_at   TEXT NOT NULL
+  );
+  CREATE INDEX wiki_note_subject ON wiki_note(subject, subject_id);
+  CREATE TABLE wiki_link (
+    note_id    INTEGER NOT NULL REFERENCES wiki_note(id) ON DELETE CASCADE,
+    subject    TEXT NOT NULL,
+    subject_id INTEGER NOT NULL,
+    PRIMARY KEY (note_id, subject, subject_id)
+  );
+  CREATE INDEX wiki_link_target ON wiki_link(subject, subject_id);
+  CREATE TABLE wiki_revision (
+    id       INTEGER PRIMARY KEY,
+    note_id  INTEGER NOT NULL REFERENCES wiki_note(id) ON DELETE CASCADE,
+    title    TEXT NOT NULL,
+    body     TEXT NOT NULL,
+    saved_at TEXT NOT NULL
+  );
+  CREATE INDEX wiki_revision_note ON wiki_revision(note_id, saved_at);
+
+  -- Hall of Fame: hand-picked, never replaced by algorithms.
+  CREATE TABLE hall_of_fame (
+    id          INTEGER PRIMARY KEY,
+    uid         TEXT NOT NULL UNIQUE,
+    category    TEXT NOT NULL,
+    subject     TEXT NOT NULL,
+    subject_id  INTEGER NOT NULL,
+    position    REAL NOT NULL DEFAULT 0,
+    note        TEXT NOT NULL DEFAULT '',
+    inducted_on TEXT,
+    created_at  TEXT NOT NULL,
+    UNIQUE (category, subject, subject_id)
+  );
+  -- Specular Awards: ceremonies, categories, nominees; winners are chosen by you.
+  CREATE TABLE award_ceremony (
+    id         INTEGER PRIMARY KEY,
+    uid        TEXT NOT NULL UNIQUE,
+    name       TEXT NOT NULL,
+    year       INTEGER,
+    from_day   TEXT,
+    to_day     TEXT,
+    status     TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','final')),
+    note       TEXT NOT NULL DEFAULT '',
+    finalized_at TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+  CREATE TABLE award_category (
+    id          INTEGER PRIMARY KEY,
+    ceremony_id INTEGER NOT NULL REFERENCES award_ceremony(id) ON DELETE CASCADE,
+    name        TEXT NOT NULL,
+    subject     TEXT NOT NULL DEFAULT 'media',
+    kinds       TEXT NOT NULL DEFAULT '[]',
+    position    INTEGER NOT NULL DEFAULT 0,
+    note        TEXT NOT NULL DEFAULT ''
+  );
+  CREATE INDEX award_category_ceremony ON award_category(ceremony_id, position);
+  CREATE TABLE award_nominee (
+    id          INTEGER PRIMARY KEY,
+    category_id INTEGER NOT NULL REFERENCES award_category(id) ON DELETE CASCADE,
+    subject     TEXT NOT NULL,
+    subject_id  INTEGER NOT NULL,
+    status      TEXT NOT NULL DEFAULT 'nominee' CHECK (status IN ('nominee','shortlist','winner','honorable')),
+    position    INTEGER NOT NULL DEFAULT 0,
+    note        TEXT NOT NULL DEFAULT '',
+    created_at  TEXT NOT NULL,
+    UNIQUE (category_id, subject, subject_id)
+  );
+
+  -- Recovery history: what each undo snapshot was, so "Recently deleted" can list it.
+  ALTER TABLE undo_entry ADD COLUMN entity TEXT;
+  ALTER TABLE undo_entry ADD COLUMN entity_id INTEGER;
+  ALTER TABLE undo_entry ADD COLUMN expires_at TEXT;
+
+  -- Global search index: DERIVED from your records, rebuildable at any time, never a source of truth.
+  CREATE VIRTUAL TABLE search_index USING fts5(kind UNINDEXED, ref UNINDEXED, title, body, tokenize = 'unicode61 remove_diacritics 2');
+
+  -- Metadata review: suggestions you dismissed (so they don't come back).
+  CREATE TABLE review_dismissal (
+    key          TEXT PRIMARY KEY,
+    dismissed_at TEXT NOT NULL
+  );
+  `,
+  // 33 — Sprint 04 devices and connections: offline sync receipts, passkeys, web push, external
+  // import batches, the Ecosystem Bridge. Additive only.
+  `
+  -- Offline changes replayed by a device: one receipt per operation id makes replays idempotent.
+  CREATE TABLE sync_receipt (
+    op_id       TEXT PRIMARY KEY,
+    device_id   TEXT NOT NULL,
+    action      TEXT NOT NULL,
+    args_hash   TEXT NOT NULL,
+    status      TEXT NOT NULL CHECK (status IN ('applied','conflict','rejected')),
+    result      TEXT,
+    received_at TEXT NOT NULL
+  );
+  CREATE INDEX sync_receipt_device ON sync_receipt(device_id, received_at);
+  -- Passkeys (WebAuthn). Public keys only; the password sign-in remains.
+  CREATE TABLE passkey (
+    id            INTEGER PRIMARY KEY,
+    credential_id TEXT NOT NULL UNIQUE,
+    public_key    TEXT NOT NULL,
+    counter       INTEGER NOT NULL DEFAULT 0,
+    transports    TEXT NOT NULL DEFAULT '[]',
+    name          TEXT NOT NULL,
+    created_at    TEXT NOT NULL,
+    last_used_at  TEXT,
+    revoked_at    TEXT
+  );
+  CREATE TABLE webauthn_challenge (
+    id         TEXT PRIMARY KEY,
+    challenge  TEXT NOT NULL,
+    kind       TEXT NOT NULL CHECK (kind IN ('register','authenticate')),
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL
+  );
+  CREATE TABLE push_subscription (
+    id         INTEGER PRIMARY KEY,
+    endpoint   TEXT NOT NULL UNIQUE,
+    keys       TEXT NOT NULL,
+    label      TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    revoked_at TEXT
+  );
+
+  -- External imports: each file/sync is a batch with a dry run, field decisions and a rollback.
+  CREATE TABLE import_batch (
+    id             INTEGER PRIMARY KEY,
+    uid            TEXT NOT NULL UNIQUE,
+    source         TEXT NOT NULL,
+    label          TEXT NOT NULL DEFAULT '',
+    status         TEXT NOT NULL DEFAULT 'preview' CHECK (status IN ('preview','applied','rolled_back','failed')),
+    summary        TEXT NOT NULL DEFAULT '{}',
+    undo_token     TEXT,
+    created_at     TEXT NOT NULL,
+    applied_at     TEXT,
+    rolled_back_at TEXT
+  );
+  ALTER TABLE import_record ADD COLUMN batch_id INTEGER REFERENCES import_batch(id) ON DELETE SET NULL;
+  ALTER TABLE import_record ADD COLUMN fields TEXT;
+
+  -- Ecosystem Bridge (provisional protocol, see docs/sprint04/ECOSYSTEM_BRIDGE_SPEC.md).
+  CREATE TABLE bridge_connection (
+    id               INTEGER PRIMARY KEY,
+    uid              TEXT NOT NULL UNIQUE,
+    app              TEXT NOT NULL CHECK (app IN ('ash_hq','specular_hq','mock')),
+    label            TEXT NOT NULL,
+    base_url         TEXT,
+    status           TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','active','paused','revoked')),
+    protocol_version TEXT,
+    inbound_token_hash TEXT,
+    outbound_token_enc TEXT,
+    token_expires_at TEXT,
+    created_at       TEXT NOT NULL,
+    updated_at       TEXT NOT NULL,
+    revoked_at       TEXT
+  );
+  CREATE TABLE bridge_scope (
+    connection_id INTEGER NOT NULL REFERENCES bridge_connection(id) ON DELETE CASCADE,
+    scope         TEXT NOT NULL,
+    direction     TEXT NOT NULL CHECK (direction IN ('export','import')),
+    granted_at    TEXT NOT NULL,
+    revoked_at    TEXT,
+    PRIMARY KEY (connection_id, scope, direction)
+  );
+  CREATE TABLE bridge_event (
+    id            INTEGER PRIMARY KEY,
+    event_id      TEXT NOT NULL UNIQUE,
+    connection_id INTEGER REFERENCES bridge_connection(id) ON DELETE SET NULL,
+    direction     TEXT NOT NULL CHECK (direction IN ('out','in')),
+    type          TEXT NOT NULL,
+    resource      TEXT NOT NULL,
+    resource_id   TEXT NOT NULL,
+    origin_app    TEXT NOT NULL,
+    lineage       TEXT NOT NULL DEFAULT '[]',
+    payload       TEXT,
+    payload_hash  TEXT NOT NULL,
+    status        TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','delivered','applied','skipped','failed','conflict')),
+    error         TEXT,
+    attempts      INTEGER NOT NULL DEFAULT 0,
+    created_at    TEXT NOT NULL,
+    processed_at  TEXT
+  );
+  CREATE INDEX bridge_event_conn ON bridge_event(connection_id, direction, created_at);
+  CREATE TABLE bridge_cursor (
+    connection_id INTEGER NOT NULL REFERENCES bridge_connection(id) ON DELETE CASCADE,
+    stream        TEXT NOT NULL,
+    cursor        TEXT NOT NULL,
+    updated_at    TEXT NOT NULL,
+    PRIMARY KEY (connection_id, stream)
+  );
+  -- Imported copies from other apps: separate from your own records, with origin and version.
+  CREATE TABLE bridge_record (
+    id            INTEGER PRIMARY KEY,
+    connection_id INTEGER REFERENCES bridge_connection(id) ON DELETE SET NULL,
+    origin_app    TEXT NOT NULL,
+    origin_id     TEXT NOT NULL,
+    kind          TEXT NOT NULL,
+    data          TEXT NOT NULL,
+    version       TEXT NOT NULL,
+    received_at   TEXT NOT NULL,
+    updated_at    TEXT NOT NULL,
+    deleted_at    TEXT,
+    UNIQUE (origin_app, origin_id, kind)
+  );
+  CREATE TABLE bridge_nonce (
+    nonce   TEXT PRIMARY KEY,
+    seen_at TEXT NOT NULL
+  );
+  `,
 ];
 
 /** Whether the database was created just now (no earlier data), per connection. */
