@@ -32,6 +32,19 @@ export type IntentKind =
   | "wiki"
   | "saved-comparisons"
   | "help"
+  // Sprint 05
+  | "likely-enjoy"
+  | "revisit"
+  | "franchise-next"
+  | "character-consistency"
+  | "vs-audience"
+  | "leisure-fit"
+  | "upcoming-franchise"
+  | "research-opportunities"
+  | "period-memories"
+  | "on-this-day"
+  | "tournament-help"
+  | "unfinished-aligned"
   | "unknown";
 
 export type Kind = "movie" | "tv" | "anime" | "game" | "book" | "manga" | "comic";

@@ -1,4 +1,5 @@
 import { getDb, nowIso, type DB } from "../db";
+import { recordHistory } from "../s5/history/record";
 import { allEpisodes, hasAired, returningSeason } from "../domain/progress";
 import type { EpisodeView, SegmentView, WatchStatus } from "../domain/types";
 import { audit } from "./audit";
@@ -146,6 +147,9 @@ export function applyAutoStatus(db = getDb(), opts: { mediaIds?: number[]; segme
       moves.push({ id: r.id, from: r.status, to: want });
       changed++;
     }
+    // Time Machine: only changes that follow your own activity on specific titles (not bulk re-derivations).
+    if (opts.mediaIds?.length) for (const m of moves) recordHistory({ kind: "status_changed", subject: "media", subjectId: m.id, mediaId: m.id, before: { status: m.from }, after: { status: m.to }, note: "automatic, after your episode activity" }, db);
+    if (opts.mediaIds?.length) for (const m of moves) if (m.to === "completed") recordHistory({ kind: "completed", subject: "media", subjectId: m.id, mediaId: m.id, after: { status: "completed" }, note: "automatic, after your episode activity" }, db);
     if (moves.length) audit(db, "auto_status", "media", moves.length === 1 ? moves[0].id : null, { moves: moves.slice(0, 200) });
   })();
   return changed;

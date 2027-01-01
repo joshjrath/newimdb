@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { openDatabase, setDbForTests, type DB } from "@/lib/db";
@@ -60,7 +61,8 @@ describe("protocol basics (PROVISIONAL v0.1)", () => {
     expect(() => setScope(shq.id, "entertainment.memories.read", true, db)).toThrow(/can't be given/);
     const ash = connect("ash_hq");
     expect(() => setScope(ash.id, "entertainment.research.read", true, db)).toThrow(/can't be given/);
-    expect(allowedScopes("specular_hq").map((s) => s.resource).sort()).toEqual(["availability", "franchises", "releases", "research", "research_priority"]);
+    // Sprint 05 (intentional): the matrix gained Specular HQ work-item imports (research_request, content_context).
+    expect(allowedScopes("specular_hq").map((s) => s.resource).sort()).toEqual(["availability", "content_context", "franchises", "releases", "research", "research_priority", "research_request"]);
   });
   it("encrypts outbound tokens at rest and refuses without a key", () => {
     const e = encryptSecret("their-token-value-123456", KEY);
@@ -239,9 +241,12 @@ describe("SSRF and outbound delivery", () => {
     expect((await deliverPending(connection.id, { db, env: {} })).state).toBe("unconfigured");
     setOutboundToken(connection.id, "ash-issued-token-abcdefghijkl", db, KEY);
     const calls: { url: string; headers: Record<string, string>; body: string }[] = [];
+    // Sprint 05 (intentional): a bare 2xx is no longer delivery; the receiver must acknowledge the event
+    // (event id + hash of what it received + outcome). The fake counterpart now answers with that ack.
     const fake = (async (url: string, init: RequestInit) => {
       calls.push({ url, headers: init.headers as Record<string, string>, body: String(init.body) });
-      return new Response("{}", { status: 200 });
+      const ev = JSON.parse(String(init.body));
+      return new Response(JSON.stringify({ eventId: ev.event_id, payloadHash: createHash("sha256").update(String(init.body)).digest("hex"), outcome: "accepted" }), { status: 200 });
     }) as unknown as typeof fetch;
     const pub = (async () => [{ address: "93.184.216.34", family: 4 }]) as never;
     const r = await deliverPending(connection.id, { db, env: KEY, fetchImpl: fake, lookup: pub });

@@ -22,11 +22,16 @@ export class MockCounterpart {
     const body = JSON.stringify(Array.isArray(events) ? { events } : events);
     return new Request(`${this.origin}/api/bridge/v1/events`, { method: "POST", headers: this.headers(body, over), body });
   }
-  feedRequest(resource: string, cursor?: string | null, limit?: number) {
-    const q = new URLSearchParams();
+  feedRequest(resource: string, cursor?: string | null, limit?: number, extra: Record<string, string> = {}) {
+    const q = new URLSearchParams(extra);
     if (cursor) q.set("cursor", cursor);
     if (limit) q.set("limit", String(limit));
     return new Request(`${this.origin}/api/bridge/v1/feeds/${resource}?${q}`, { headers: { authorization: `Bearer ${this.token}`, "x-bridge-protocol": PROTOCOL_VERSION } });
+  }
+  /** Sprint 05: confirm a durable feed checkpoint (signed). */
+  ackRequest(resource: string, checkpoint: string, over: Parameters<MockCounterpart["headers"]>[1] = {}) {
+    const body = JSON.stringify({ checkpoint });
+    return new Request(`${this.origin}/api/bridge/v1/feeds/${resource}/ack`, { method: "POST", headers: this.headers(body, over), body });
   }
   event(resource: string, id: string, data: unknown, o: { type?: "upsert" | "delete"; version?: string; lineage?: string[]; eventId?: string; origin?: string } = {}) {
     return {
@@ -45,6 +50,14 @@ export const MOCK_EVENTS = {
   availability: [{ id: "shq-av-1", data: { from: "2027-02-01T09:00:00Z", to: "2027-02-01T12:00:00Z", tz: "UTC" } }],
 };
 
+/** Fictional Sprint 05 sample data. */
+export const MOCK_EVENTS_S5 = {
+  shared_interest: [{ id: "ash-si-1", data: { name: "Fictional space opera nights", people: ["Sam"] } }],
+  time_constraint: [{ id: "ash-tc-1", data: { kind: "no_sessions_after", time: "23:30", tz: "UTC", note: "Fictional: early start tomorrow" } }],
+  research_request: [{ id: "shq-rr-1", data: { topic: "Fictional Saga audience", franchise: "Fictional Saga", priority: "medium", detail: "Synthetic request: what do fans rate highest?" } }],
+  content_context: [{ id: "shq-cc-1", data: { topic: "Fictional Saga explainer", summary: "Synthetic context: a possible explainer series." } }],
+};
+
 /**
  * "Run synthetic test": creates a clearly labelled MOCK connection, grants it the scopes it needs,
  * sends fictional events through the real signed endpoint and pulls one feed. Leaves an honest trail
@@ -60,5 +73,8 @@ export async function runSyntheticSync(db: DB = getDb()) {
   const loop = m.event("interest", "ash-int-echo", { name: "Echo" }, { lineage: ["mock", "entertainment_os"] });
   const sent = await (await handleEvents(m.eventsRequest([...events, loop]), db)).json();
   const feed = await (await handleFeed(m.feedRequest("stats"), "stats", db)).json();
-  return { connectionId: connection.id, label: "mock", results: sent.results, statsFeed: feed };
+  // Sprint 05 resources (fictional): shared interests (names only), a time constraint, Specular work items.
+  const s5 = Object.entries(MOCK_EVENTS_S5).flatMap(([res, list]) => list.map((e) => m.event(res, e.id, e.data)));
+  const sent5 = await (await handleEvents(m.eventsRequest(s5), db)).json();
+  return { connectionId: connection.id, label: "mock", results: sent.results, sprint05Results: sent5.results, statsFeed: feed };
 }

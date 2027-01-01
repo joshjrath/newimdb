@@ -6,10 +6,17 @@ import { BRIDGE_EXPORT_SCOPES, BRIDGE_IMPORT_SCOPES } from "../contracts";
  *
  * No shared specification from Ash HQ or Specular HQ exists yet. Everything here is a provisional
  * interface with mocks, fixtures and contract tests; the coordination points are listed in
- * docs/sprint04/COORDINATION_REQUIREMENTS.md. Do not treat it as final.
+ * docs/sprint05/COORDINATION_REQUIREMENTS.md. Do not treat it as final.
+ *
+ * Sprint 05 added capabilities WITHOUT changing the version (everything is additive and a Sprint 04
+ * client keeps working unchanged). They are advertised as named features by GET /hello so a
+ * counterpart can detect them: durable change-log feeds (snapshot → checkpoint → changes), feed
+ * checkpoint acknowledgements, per-event acknowledgement bodies, and new Ash/Specular resources.
  */
 export const PROTOCOL_VERSION = "0.1";
 export const SUPPORTED_VERSIONS = ["0.1"] as const;
+export const PROTOCOL_FEATURES = ["changes-feed", "feed-checkpoint-ack", "event-ack", "event-id-content-check", "scope-recheck-before-delivery"] as const;
+export const isSupportedVersion = (v: string | null | undefined) => !!v && (SUPPORTED_VERSIONS as readonly string[]).includes(v);
 export const PROTOCOL_STATUS = "provisional" as const;
 export const APP_ID = "entertainment_os";
 export const COUNTERPART_APPS = ["ash_hq", "specular_hq", "mock"] as const;
@@ -31,7 +38,9 @@ export const EXPORT_RESOURCES = {
   releases: { scope: "entertainment.releases.read", apps: ["ash_hq", "specular_hq"], label: "Upcoming releases" },
   recommendations: { scope: "entertainment.recommendations.read", apps: ["ash_hq"], label: "Recommendations" },
   stats: { scope: "entertainment.stats.read", apps: ["ash_hq"], label: "Summary statistics" },
-  research: { scope: "entertainment.research.read", apps: ["specular_hq"], label: "Research notes you flagged + release research suggestions (never assignments)" },
+  research: { scope: "entertainment.research.read", apps: ["specular_hq"], label: "Franchise research you flagged or approved + research suggestions (never assignments)" },
+  goals: { scope: "entertainment.goals.read", apps: ["ash_hq"], label: "Goals and challenges (title, target, progress)" },
+  journal_excerpt: { scope: "entertainment.journal_excerpts.read", apps: ["ash_hq"], label: "Journal excerpts you explicitly approved (excerpt only, never the entry)" },
 } as const satisfies Record<string, { scope: ExportScope; apps: readonly CounterpartApp[]; label: string }>;
 export type ExportResource = keyof typeof EXPORT_RESOURCES;
 
@@ -43,6 +52,10 @@ export const IMPORT_RESOURCES = {
   vacation: { scope: "life.vacations.read", apps: ["ash_hq"], label: "Vacation windows" },
   research_priority: { scope: "business.research_priorities.read", apps: ["specular_hq"], label: "Research priorities and topics" },
   availability: { scope: "business.availability.read", apps: ["specular_hq"], label: "Shared availability" },
+  shared_interest: { scope: "life.shared_interests.read", apps: ["ash_hq"], label: "Interests shared with people you approved (first names only, as Ash HQ sends them)" },
+  time_constraint: { scope: "life.time_constraints.read", apps: ["ash_hq"], label: "Time constraints (e.g. no sessions after 23:00)" },
+  research_request: { scope: "business.research_requests.read", apps: ["specular_hq"], label: "Research requests (work items, kept apart from personal data)" },
+  content_context: { scope: "business.content_context.read", apps: ["specular_hq"], label: "Content-development context (work items)" },
 } as const satisfies Record<string, { scope: ImportScope; apps: readonly CounterpartApp[]; label: string }>;
 export type ImportResource = keyof typeof IMPORT_RESOURCES;
 
@@ -69,17 +82,23 @@ const short = (n: number) => z.string().trim().min(1).max(n);
 
 /** Strict shapes for incoming data. Anything else is refused (imports are untrusted). */
 export const IMPORT_DATA: Record<ImportResource, z.ZodTypeAny> = {
-  leisure_window: z.object({ weekday: z.number().int().min(0).max(6).nullable().optional(), date: day.nullable().optional(), start: hhmm, end: hhmm, tz, note: z.string().max(200).optional() }).strict(),
+  // valid_until (v0.2, optional): after this instant the window is stale and no longer used.
+  leisure_window: z.object({ weekday: z.number().int().min(0).max(6).nullable().optional(), date: day.nullable().optional(), start: hhmm, end: hhmm, tz, note: z.string().max(200).optional(), valid_until: utc.optional() }).strict(),
   interest: z.object({ name: short(80), weight: z.number().min(0).max(1).optional() }).strict(),
   entertainment_goal: z.object({ title: short(120), target: z.number().positive().max(100000).optional(), period: z.enum(["week", "month", "year"]).optional(), kind: z.string().max(40).optional() }).strict(),
   vacation: z.object({ from: day, to: day, label: z.string().max(120).optional(), tz: tz.optional() }).strict(),
   research_priority: z.object({ topic: short(120), priority: z.enum(["low", "medium", "high"]).optional(), note: z.string().max(500).optional() }).strict(),
   availability: z.object({ from: utc, to: utc, tz: tz.optional(), note: z.string().max(200).optional() }).strict(),
+  // Names only, exactly as Ash HQ sends them: no contact details, no relationship data.
+  shared_interest: z.object({ name: short(80), people: z.array(short(40)).max(10), valid_until: utc.optional() }).strict(),
+  time_constraint: z.object({ kind: z.enum(["no_sessions_after", "no_sessions_before", "max_session_minutes", "quiet_day"]), time: hhmm.optional(), minutes: z.number().int().min(5).max(24 * 60).optional(), weekday: z.number().int().min(0).max(6).optional(), tz, valid_until: utc.optional(), note: z.string().max(200).optional() }).strict(),
+  research_request: z.object({ topic: short(120), franchise: z.string().max(120).optional(), detail: z.string().max(1000).optional(), priority: z.enum(["low", "medium", "high"]).optional() }).strict(),
+  content_context: z.object({ topic: short(120), summary: z.string().max(1000), franchise: z.string().max(120).optional() }).strict(),
 };
 
 export const envelopeSchema = z
   .object({
-    protocol: z.literal(PROTOCOL_VERSION),
+    protocol: z.enum(SUPPORTED_VERSIONS),
     event_id: z.string().regex(/^[A-Za-z0-9_\-:.]{8,100}$/),
     type: z.enum(["upsert", "delete"]),
     resource: z.string().max(40),

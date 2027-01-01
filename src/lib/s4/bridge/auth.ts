@@ -1,7 +1,7 @@
 import { getDb, type DB } from "../../db";
 import { hasScope } from "./connections";
 import { hashToken, sameHash, sign } from "./tokens";
-import type { CounterpartApp } from "./protocol";
+import { isSupportedVersion, SUPPORTED_VERSIONS, type CounterpartApp } from "./protocol";
 
 /** Thrown for every refusal; `status` is the HTTP status the API returns. Messages reveal nothing sensitive. */
 export class BridgeError extends Error {
@@ -45,7 +45,7 @@ export function authenticate(headers: Headers, db: DB = getDb(), now = Date.now(
   if (r.token_expires_at && Date.parse(r.token_expires_at) <= now) throw new BridgeError(401, "Token expired; ask the owner to rotate it.", "expired");
   if (r.status === "paused") throw new BridgeError(403, "This connection is paused by the owner.", "paused");
   const proto = headers.get("x-bridge-protocol");
-  if (proto && proto !== "0.1") throw new BridgeError(400, `Unsupported protocol version ${proto.slice(0, 10)}; supported: 0.1.`, "version");
+  if (proto && !isSupportedVersion(proto)) throw new BridgeError(400, `Unsupported protocol version ${proto.slice(0, 10)}; supported: ${SUPPORTED_VERSIONS.join(", ")}.`, "version");
   if (!takeToken(r.id, now)) throw new BridgeError(429, "Rate limit exceeded; retry later.", "rate_limited");
   return { id: r.id, uid: r.uid, app: r.app, tokenHash: h };
 }

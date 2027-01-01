@@ -2,6 +2,7 @@ import { getDb } from "../../db";
 import { RepoError } from "../../errors";
 import { audit } from "../audit";
 import { all, mediaRef, newUid, now, one } from "./util";
+import { noteQueueChange } from "../../s5/bridge/hooks";
 
 /** The queue: what to do next, in priority lanes, across every kind. space_id = a shared queue. */
 export const LANES = ["up_next", "high", "normal", "someday"] as const;
@@ -61,7 +62,9 @@ export function enqueue(mediaId: number, lane: Lane = "normal", opts: { spaceId?
   return listQueue(space, db);
 }
 export function dequeue(mediaId: number, spaceId: number | null = null, db = getDb()) {
-  db.prepare(`DELETE FROM queue_item WHERE media_id = ? AND space_id IS ?`).run(mediaId, spaceId);
+  const n = db.prepare(`DELETE FROM queue_item WHERE media_id = ? AND space_id IS ?`).run(mediaId, spaceId).changes;
+  if (n && spaceId == null) noteQueueChange(mediaId, "delete", db); // bridge feeds see the removal
+
   return listQueue(spaceId, db);
 }
 export interface QueueLayout {

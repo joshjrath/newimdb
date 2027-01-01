@@ -172,7 +172,21 @@ function findPeople(db: DB, q: string): { id: number; name: string }[] {
 }
 
 const RULES: [IntentKind, RegExp][] = [
+  // Sprint 05 (specific phrasings first, so older questions keep their meaning). "Help me build a
+  // tournament" is a tournament question, not a request for help, so that rule comes first.
+  ["tournament-help", /\b(tournament|bracket)\b/],
   ["help", /^(help|\?|what can (you|i) (do|ask)|how does this work)\b/],
+  ["research-opportunities", /\bspecular hq\b|\bresearch (opportunit\w*|ideas?)\b/],
+  ["leisure-fit", /\b(free time|leisure|ash hq|approved (time|window)|free window)\b/],
+  ["vs-audience", /\b(than (the )?(audience|critics|everyone|other people|most people|imdb|the crowd)|(the )?audience (score|rating)s?|underrated|overrated|acclaimed\b.*\b(land|like|enjoy)|didn'?t land)\b/],
+  ["on-this-day", /\b(this time last year|this time (\w+ )?years? ago|a year ago today|on this day|time machine)\b/],
+  ["period-memories", /\b(memor(y|ies)|moments?|journal)\b.*\b(this year|last year|this month|last month|in (19[5-9]\d|20\d\d))\b/],
+  ["likely-enjoy", /\b(most likely|likely to) (enjoy|like|love)\b|\bwould i (most )?(enjoy|like|love)\b|\bpredict(ed)? (my )?(enjoyment|rating)\b|\bforecast\b/],
+  ["franchise-next", /\bfranchises? (should i|to) (explore|start|try|get into)( next)?\b|\b(explore|start|try|get into) (a |which )?(new )?franchise\b|\bwhich franchise next\b|\bfranchises? (should i|to) (continue|pick up|carry on)\b|\bcontinue (a |which )?franchise\b/],
+  ["upcoming-franchise", /\bfranchises?\b.*\b(upcoming|coming out|new releases?|release dates?)\b|\b(upcoming|coming out)\b.*\bfranchises?\b/],
+  ["character-consistency", /\bcharacters?\b.*\b(consistent(ly)?|always|reliably)\b|\b(consistent(ly)?|always)\b.*\bcharacters?\b/],
+  ["revisit", /\b(what|which) (should|could|might) i (revisit|replay|rewatch|reread|go back to)\b|\bworth (revisiting|rewatching|replaying|rereading)\b|\b(revisit|replay|rewatch|reread|go back to)\b.*\b(games?|movies?|films?|shows?|anime|books?|manga)\b|\b(games?|movies?|films?|shows?|anime|books?|manga)\b.*\b(revisit|replay|rewatch|reread)\b/],
+  ["unfinished-aligned", /\bunfinished\b.*\b(interests?|taste|into lately|aligned?)\b|\b(align(ed)?|match(es)?) (with )?my (current )?interests\b/],
   ["saved-comparisons", /\b(saved|my) comparisons?\b/],
   ["hall-of-fame", /\bhall of fame\b|\ball[- ]time (greats|favou?rites list)\b|\binducted\b/],
   ["awards", /\b(awards?|nominees?|nominations?|winners?|(movie|film|anime|game|book|show|character|villain|soundtrack) of the year)\b/],

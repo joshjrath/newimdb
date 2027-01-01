@@ -3,7 +3,7 @@ import { mediaHref } from "../../domain/links";
 import { TYPE_LABEL, type MediaType } from "../../domain/types";
 import { progressFor } from "../../spoiler/shield";
 import { INVERSE, type Relation } from "../../repo/eco/franchises";
-import type { Duration, Evidence, Rec, RecMode, RecOptions, RecResult } from "../contracts";
+import type { Duration, Evidence, Forecast, Rec, RecMode, RecOptions, RecResult } from "../contracts";
 import { MIN_RATINGS } from "../dna";
 import { featureId, loadLibrary, type Feature, type LibItem } from "../dna/library";
 import { buildModel, featureWeight, loadAdjustments, loadPenalties, stars, type TasteModel } from "../dna/model";
@@ -75,7 +75,7 @@ function duration(c: Candidate, remainingMin?: number | null): Duration | undefi
 }
 
 /** The taste score and the features behind it. */
-function taste(m: TasteModel, c: Candidate) {
+export function taste(m: TasteModel, c: Candidate) {
   const parts: { f: Feature; w: number; n: number; top: { id: number; title: string; rating: number; type: string }[] }[] = [];
   let sum = 0;
   let known = 0;
@@ -92,6 +92,26 @@ function taste(m: TasteModel, c: Candidate) {
   const score = known ? sum / Math.sqrt(known) : 0;
   parts.sort((a, b) => Math.abs(b.w) - Math.abs(a.w));
   return { score, parts, known, hiddenHit };
+}
+
+/**
+ * Sprint 05: the taste score as a forecast on your own scale, with a range and a confidence that
+ * says why. `extra` adds other grounded adjustments (e.g. continuing a title you liked). A forecast
+ * is never saved as a rating.
+ */
+export function forecastFrom(m: TasteModel, t: ReturnType<typeof taste>, extra = 0): Forecast {
+  const mean = m.mean ?? 3.5;
+  const evidence = t.parts.reduce((a, p) => a + Math.min(p.n, 10), 0);
+  const confidence: Forecast["confidence"] = t.known >= 4 && evidence >= 20 && m.ratedCount >= 30 ? "high" : t.known >= 2 && evidence >= 6 ? "medium" : "low";
+  const sd = m.sd ?? 0.9;
+  const half = Math.max(0.25, Math.min(1.5, sd * (confidence === "high" ? 0.5 : confidence === "medium" ? 0.8 : 1.2)));
+  const clamp = (x: number) => Math.max(0.5, Math.min(5, x));
+  const stars = Math.round(clamp(mean + t.score + extra) * 10) / 10;
+  const why =
+    confidence === "high" ? `${t.known} of its traits have plenty of your ratings behind them (${evidence}+ data points).`
+    : confidence === "medium" ? `${t.known} trait${t.known === 1 ? "" : "s"} with some rating history (${evidence} data points); more ratings would narrow this.`
+    : t.known ? `Only ${t.known} trait${t.known === 1 ? "" : "s"} with little rating history behind ${t.known === 1 ? "it" : "them"}.` : "None of its traits have a rating history with you yet.";
+  return { stars, low: Math.round(clamp(stars - half) * 10) / 10, high: Math.round(clamp(stars + half) * 10) / 10, confidence, why };
 }
 
 const DIM_NAME: Record<Feature["dimension"], string> = { genre: "", theme: "", creator: "titles by ", franchise: "the ", period: "titles from the ", kind: "", character: "" };
@@ -366,6 +386,14 @@ export function recommend(mode: RecMode, opts: RecOptions = {}, db: DB = getDb()
     add(c, mean + t.score, tasteReasons(m, t).length ? tasteReasons(m, t) : [{ text: "No rating history that bears on this one" }]);
   }
 
+  // Sprint 05: each pick carries a labelled forecast when there's taste history behind it.
+  const forecastFor = (c: Candidate): { forecast?: Forecast } => {
+    if (m.ratedCount < MIN_RATINGS) return {};
+    const t = tasteOf(c);
+    if (!t.known) return {};
+    const fw = c.lib ? null : follows(c);
+    return { forecast: forecastFrom(m, t, fw?.rating != null ? Math.max(0, Math.min(0.5, (fw.rating - mean) / 2)) : 0) };
+  };
   const items: Rec[] = scored
     .filter((s) => opts.maxMinutes == null || mode === "short" || s.commitment?.minutes == null || s.commitment.minutes <= opts.maxMinutes)
     .sort((a, b) => b.score - a.score || a.c.title.localeCompare(b.c.title))
@@ -373,6 +401,7 @@ export function recommend(mode: RecMode, opts: RecOptions = {}, db: DB = getDb()
     .map((s) => ({
       key: s.c.key, ...(s.c.mediaId ? { mediaId: s.c.mediaId } : {}), type: s.c.type, title: s.c.title, year: s.c.year, posterUrl: s.c.posterUrl, href: s.c.href,
       origin: s.c.origin, ...(s.line ? { line: s.line } : {}), score: Math.round(s.score * 100) / 100, reasons: s.reasons.slice(0, 5), ...(s.commitment ? { commitment: s.commitment } : {}),
+      ...forecastFor(s.c),
     }));
   return {
     mode,

@@ -1,4 +1,5 @@
 import { deleteUndoable } from "./eco/exactDelete";
+import { noteRankChanges } from "../s5/history/hooks";
 import { getDb, nowIso, type DB } from "../db";
 import { RepoError } from "../errors";
 import { TIER_KEYS, type BoardSource, type BoardSummary, type BoardView, type RankItem, type Tier } from "../domain/rankings";
@@ -130,11 +131,14 @@ export function setBoardTop(id: number, mediaIds: number[], db = getDb()) {
   requireBoard(db, id);
   const ok = existing(db, mediaIds);
   db.transaction(() => {
+    const posOf = () => new Map((db.prepare(`SELECT media_id AS m, position FROM board_top WHERE board_id = ?`).all(id) as { m: number; position: number }[]).map((r) => [r.m, r.position]));
+    const before = posOf();
     const keep = new Set(hiddenOn(db, "board_top", id));
     db.prepare(`DELETE FROM board_top WHERE board_id = ?${keep.size ? ` AND media_id NOT IN (${[...keep].map(() => "?").join(",")})` : ""}`).run(id, ...keep);
     const ins = db.prepare(`INSERT OR REPLACE INTO board_top (board_id, media_id, position) VALUES (?, ?, ?)`);
     [...new Set(mediaIds)].filter((m) => ok.has(m)).forEach((m, i) => ins.run(id, m, i + 1));
     db.prepare(`UPDATE ranking_board SET updated_at = ? WHERE id = ?`).run(nowIso(), id);
+    noteRankChanges(db, (db.prepare(`SELECT name FROM ranking_board WHERE id = ?`).get(id) as { name: string } | undefined)?.name ?? "Board", before, posOf());
   })();
 }
 
