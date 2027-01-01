@@ -61,16 +61,18 @@ The stepped path uses git worktrees of each tag (`sprint01-complete` 41f34f1, `s
 
 ## Results (actually executed)
 
+These are the last full run, with `scripts/rehearse/run-all.sh` on the final merged code. Timings vary by a few hundred ms between runs.
+
 The files are in `docs/sprint05/verification/`.
 
 | # | Path | Rows compared | Result | File |
 |---|---|---|---|---|
-| 1 | v24 → v35 direct (Sprint 01 baseline) | 32 tables / 279 rows; 23 personal kinds | ALL PASS, 292 ms | `migration-v24-direct.txt` |
-| 2 | v24 → S01 → S02 → S03 → S04 → S05 (each sprint's final code) | 32 / 279; 5 verified snapshots (before 25, 26, 28, 30, 34) | ALL PASS, 938 ms | `migration-v24-stepped.txt` |
+| 1 | v24 → v35 direct (Sprint 01 baseline) | 32 tables / 279 rows; 23 personal kinds | ALL PASS, 168 ms | `migration-v24-direct.txt` |
+| 2 | v24 → S01 → S02 → S03 → S04 → S05 (each sprint's final code) | 32 / 279; 5 verified snapshots (before 25, 26, 28, 30, 34) | ALL PASS, 489 ms | `migration-v24-stepped.txt` |
 | 2b | Direct vs stepped result | schema definitions and all 147 tables row-by-row identical | ALL PASS | `migration-direct-vs-stepped.txt` |
-| 3 | v29 → v35 (Sprint 03 final, 56 uploads) | 80 / 556; 69 kinds; 56 uploads unchanged | ALL PASS, 289 ms | `migration-v29.txt` |
-| 4 | v33 → v35 (Sprint 04 demo) | 125 / 3,751; 119 kinds | ALL PASS, 231 ms | `migration-v33.txt` |
-| 4b | v33 → v35 large library (6,002 titles) | 125 / 280,626; 119 kinds | ALL PASS, 2.7 s | `migration-v33-large.txt` |
+| 3 | v29 → v35 (Sprint 03 final, 56 uploads) | 80 / 556; 69 kinds; 56 uploads unchanged | ALL PASS, 188 ms | `migration-v29.txt` |
+| 4 | v33 → v35 (Sprint 04 demo) | 125 / 3,751; 119 kinds | ALL PASS, 199 ms | `migration-v33.txt` |
+| 4b | v33 → v35 large library (6,002 titles) | 125 / 280,626; 119 kinds | ALL PASS, 2.5 s | `migration-v33-large.txt` |
 | 5 | Reopen and re-run at v35 (in every run above) | every table identical | PASS | (each file) |
 | 6 | Interrupted migration (below), from v33 and from v24 | | ALL PASS | `migration-interrupted.txt`, `migration-interrupted-v24.txt` |
 

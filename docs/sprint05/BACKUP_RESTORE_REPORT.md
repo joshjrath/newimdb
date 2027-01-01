@@ -142,6 +142,8 @@ and the SYNC worker's `tests/s5-sync.test.ts` check this. Receipts are never pru
 
 ## Rehearsal results (actually executed)
 
+These are the last full run, with `scripts/rehearse/run-all.sh` on the final merged code.
+
 The outputs are in `docs/sprint05/verification/`.
 
 | Rehearsal | Result | File |
@@ -151,8 +153,8 @@ The outputs are in `docs/sprint05/verification/`.
 | Logical JSON round trip of the v35 demo into a new library: 145 personal kinds identical, 31 per-title fingerprints, 58 uploads, Recently deleted verbatim, second merge changes nothing | ALL PASS | `restore-logical-v35-demo.txt` |
 | UI access on the logically restored copy (port 3261) | ALL PASS | `restore-ui-access-v35-demo-logical.txt` |
 | Logical round trip of the migrated v29 library (56 uploads) | ALL PASS (after two fixes, below) | `restore-logical-v29-migrated.txt` |
-| Large library (6,002 titles, v35): full backup 34.4 MB in 2.0 s, verify-backup, all 147 tables row-by-row identical | ALL PASS | `restore-full-large-v35.txt` |
-| Large library logical round trip: 65.6 MB JSON, export 4.5 s, replace 5.0 s, 145 kinds and 6,002 titles identical, 500 Recently deleted entries verbatim | ALL PASS | `restore-logical-large-v35.txt` |
+| Large library (6,002 titles, v35): full backup 34.4 MB in 1.9 s, verify-backup, all 147 tables row-by-row identical | ALL PASS | `restore-full-large-v35.txt` |
+| Large library logical round trip: 65.6 MB JSON, export 4.4 s, replace 3.8 s, 145 kinds and 6,002 titles identical, 500 Recently deleted entries verbatim | ALL PASS | `restore-logical-large-v35.txt` |
 | Rollback drill: v33 full backup → migrate to v35 → restore the pre-migration backup → open with `sprint04-complete` code → still v33, all 125 tables row-by-row identical | ALL PASS | `restore-rollback-v33.txt` |
 
 ### Problems the rehearsals found, and the fixes
@@ -160,7 +162,8 @@ The outputs are in `docs/sprint05/verification/`.
 1. **A backup could not be restored if a title had a year-only release date** (for example `"2022"`, stored by an older import). The backup schema used the stricter form validation and rejected it. This was a data-preservation bug. The backup schema now accepts `YYYY`, `YYYY-MM` and `YYYY-MM-DD`. Test: `tests/s5-data-backup.test.ts`.
 2. **External ids lost their original "added" time in a logical restore.** They are now restored, for rows the restore itself created only.
 3. **Inventory could not read a pre-v35 library's sync receipts.** The new columns were assumed to exist. It now reads them as NULL before v35, so migrations prove that receipts survive.
-4. **Orphaned ratings and other orphaned rows were dropped from logical backups.** This was a Sprint 04 bug, found while adding Sprint 05 coverage. They are now kept.
+4. **A restore recorded Time Machine events** for the records it re-created (for example, "rewatch logged"). That fabricated history. Restores now run with history recording suppressed (`withoutHistory` in `src/lib/s5/history/record.ts`). The backup's own history rows are restored as they were.
+5. **Orphaned ratings and other orphaned rows were dropped from logical backups.** This was a Sprint 04 bug, found while adding Sprint 05 coverage. They are now kept.
 
 ## Tests
 

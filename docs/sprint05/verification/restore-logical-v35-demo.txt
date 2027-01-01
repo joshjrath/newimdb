@@ -1,6 +1,6 @@
 Logical (JSON) backup rehearsal: <scratch>/s05/data/demo/watch.db
-Exported: 0.7 MB JSON in 52 ms (31 titles, 58 uploads referenced)
-Restored (replace) into a new empty library in 52 ms: {"created":31,"unresolved":{}}
+Exported: 0.7 MB JSON in 50 ms (31 titles, 58 uploads referenced)
+Restored (replace) into a new empty library in 46 ms: {"created":31,"unresolved":{}}
 PASS  personal fingerprints identical (145 kinds; 0 differ)
 PASS  per-title fingerprints identical (31 titles)
 PASS  uploads: 58 referenced, 0 missing, 0 changed

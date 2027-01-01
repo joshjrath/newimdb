@@ -1,4 +1,4 @@
-UI access check against <scratch>/s05/data/logical/demo/restored (next start on port 3261, PID 27702, background jobs off)
+UI access check against <scratch>/s05/data/logical/demo/restored (next start on port 3261, PID 1285, background jobs off)
 PASS  server started
 PASS  an uploaded file is private before signing in (HTTP 401)
 PASS  signed in as the owner (HTTP 200)
@@ -18,6 +18,6 @@ PASS  /studio/devices → HTTP 200
 PASS  every uploaded file a record uses is served to the owner byte-identical to the restored file (58/58)
 PASS  the unlisted profile link still opens after the restore (only its hash is stored) → HTTP 200
 PASS  a revoked profile link stays revoked → HTTP 404
-server (PID 27702) stopped
+server (PID 1285) stopped
 
 ALL CHECKS PASSED

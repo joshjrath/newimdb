@@ -1,6 +1,6 @@
 Logical (JSON) backup rehearsal: <scratch>/s05/data/mig/v33-large/watch.db
-Exported: 65.6 MB JSON in 4498 ms (6002 titles, 0 uploads referenced)
-Restored (replace) into a new empty library in 5028 ms: {"created":6002,"unresolved":{}}
+Exported: 65.6 MB JSON in 4355 ms (6002 titles, 0 uploads referenced)
+Restored (replace) into a new empty library in 3787 ms: {"created":6002,"unresolved":{}}
 PASS  personal fingerprints identical (145 kinds; 0 differ)
 PASS  per-title fingerprints identical (6002 titles)
 PASS  uploads: 0 referenced, 0 missing, 0 changed
