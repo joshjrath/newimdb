@@ -5,7 +5,7 @@ import { TYPE_LABEL, type MediaType } from "../../domain/types";
 import type { Forecast } from "../../intel/contracts";
 import { characterVisibility } from "../../s4/depth/reveal";
 import { franchiseTimeline } from "../history/profile";
-import { predictMany } from "./predict";
+import { bestPerGroup, predictMany } from "./predict";
 
 /**
  * Franchise and sequel intelligence, on Universe Explorer data (franchise_member order, media_relation).
@@ -77,7 +77,7 @@ export function franchiseInsights(franchiseId: number, db: DB = getDb()): Franch
   for (const e of entries) byFormatM.set(e.type, [...(byFormatM.get(e.type) ?? []), ...(e.rating != null ? [e.rating] : [])]);
   const byFormat = [...byFormatM].map(([type, xs]) => ({ type, label: TYPE_LABEL[type], n: xs.length, avg: xs.length >= 2 ? round2(xs.reduce((a, x) => a + x, 0) / xs.length) : null }));
   const eraM = new Map<string, number[]>();
-  for (const e of rated) if (e.year) eraM.set(`${Math.floor(e.year / 10) * 10}s`, [...(eraM.get(`${Math.floor(e.year / 10) * 10}s`) ?? []), e.rating!]);
+  for (const e of rated) if (e.year) { const arr = eraM.get(`${Math.floor(e.year / 10) * 10}s`); if (arr) arr.push(e.rating!); else eraM.set(`${Math.floor(e.year / 10) * 10}s`, [e.rating!]); }
   const byEra = [...eraM].sort().map(([decade, xs]) => ({ decade, n: xs.length, avg: xs.length >= 2 ? round2(xs.reduce((a, x) => a + x, 0) / xs.length) : null }));
   const chars = db.prepare(`SELECT DISTINCT c.id, c.name, c.rating, c.favorite FROM character c WHERE (c.franchise_id = ? OR c.id IN (SELECT cr.character_id FROM character_role cr JOIN franchise_member fm ON fm.media_id = cr.media_id WHERE fm.franchise_id = ?)) AND (c.rating IS NOT NULL OR c.favorite = 1) ORDER BY c.rating DESC`).all(franchiseId, franchiseId) as { id: number; name: string; rating: number | null; favorite: number }[];
   const vis = characterVisibility(chars.map((c) => c.id), db);
@@ -115,17 +115,16 @@ export function franchisesToExplore(db: DB = getDb(), limit = 5) {
     .all() as { fid: number; name: string; mid: number; exp: number; rating: number | null }[];
   const open = [...new Set(rows.filter((r) => !r.exp).map((r) => r.mid))];
   if (!open.length) return [];
-  const pred = new Map(predictMany(open, db).map((p) => [p.mediaId, p]));
+  const groups = new Map<number, number[]>();
+  for (const r of rows) if (!r.exp) { const arr = groups.get(r.fid); if (arr) arr.push(r.mid); else groups.set(r.fid, [r.mid]); }
+  // Full forecasts only for the most promising franchises (pre-scored with the taste model).
+  const best = bestPerGroup(groups, Math.max(limit * 3, 10), db);
   const by = new Map<number, { id: number; name: string; started: boolean; ratings: number[]; unexplored: number; best: ReturnType<typeof predictMany>[number] | null }>();
   for (const r of rows) {
-    const x = by.get(r.fid) ?? { id: r.fid, name: r.name, started: false, ratings: [], unexplored: 0, best: null };
+    const x = by.get(r.fid) ?? { id: r.fid, name: r.name, started: false, ratings: [], unexplored: 0, best: best.get(r.fid) ?? null };
     if (r.exp) x.started = true;
     if (r.rating != null) x.ratings.push(r.rating);
-    if (!r.exp) {
-      x.unexplored++;
-      const p = pred.get(r.mid);
-      if (p?.forecast && (!x.best || p.forecast.stars > x.best.forecast!.stars)) x.best = p;
-    }
+    if (!r.exp) x.unexplored++;
     by.set(r.fid, x);
   }
   return [...by.values()]

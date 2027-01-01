@@ -1,3 +1,4 @@
+import { memoByData } from "../history/memo";
 import { getDb, type DB } from "../../db";
 import { RepoError } from "../../errors";
 import { mediaHref } from "../../domain/links";
@@ -54,6 +55,9 @@ interface Ctx {
 }
 
 function context(db: DB): Ctx {
+  return memoByData(db, "predict.context", () => buildContext(db));
+}
+function buildContext(db: DB): Ctx {
   const lib = loadLibrary(db);
   const byId = new Map(lib.map((t) => [t.id, t]));
   const m = buildModel(lib, loadAdjustments(db), loadPenalties(db));
@@ -61,8 +65,8 @@ function context(db: DB): Ctx {
   for (const r of db.prepare(`SELECT from_media_id AS a, to_media_id AS b, relation FROM media_relation WHERE hidden = 0`).all() as { a: number; b: number; relation: string }[]) {
     const A = byId.get(r.a), B = byId.get(r.b);
     if (!A || !B) continue;
-    rel.set(r.a, [...(rel.get(r.a) ?? []), { other: B, relation: r.relation }]);
-    rel.set(r.b, [...(rel.get(r.b) ?? []), { other: A, relation: INVERSE[r.relation as Relation] ?? "related" }]);
+    { const arr = rel.get(r.a); if (arr) arr.push({ other: B, relation: r.relation }); else rel.set(r.a, [{ other: B, relation: r.relation }]); }
+    { const arr = rel.get(r.b); if (arr) arr.push({ other: A, relation: INVERSE[r.relation as Relation] ?? "related" }); else rel.set(r.b, [{ other: A, relation: INVERSE[r.relation as Relation] ?? "related" }]); }
   }
   const completion = new Map<string, { finished: number; dropped: number }>();
   for (const t of lib) {
@@ -170,6 +174,42 @@ export function predictEnjoyment(mediaId: number, db: DB = getDb()): Prediction 
 export function predictMany(ids: number[], db: DB = getDb()): Prediction[] {
   const c = context(db);
   return ids.filter((id) => c.byId.has(id)).map((id) => predictWith(c, db, id));
+}
+
+/**
+ * Best forecast per group (e.g. per franchise) without explaining every title: titles are
+ * pre-scored with the taste model, then only the top two per group, for the most promising
+ * groups, get a full forecast. One model build for the whole call.
+ */
+export function bestPerGroup(groups: Map<number, number[]>, maxGroups: number, db: DB = getDb()): Map<number, Prediction> {
+  const c = context(db);
+  const out = new Map<number, Prediction>();
+  if (c.m.ratedCount < MIN_RATINGS) return out;
+  const pre = new Map<number, number>();
+  const ranked = [...groups].map(([g, ids]) => {
+    const scored = ids
+      .filter((id) => c.byId.has(id))
+      .map((id) => {
+        if (!pre.has(id)) {
+          const s = taste(c.m, { features: c.byId.get(id)!.features } as Candidate);
+          pre.set(id, s.known >= 1 ? s.score : -Infinity);
+        }
+        return { id, s: pre.get(id)! };
+      })
+      .filter((x) => x.s > -Infinity)
+      .sort((a, b) => b.s - a.s);
+    return { g, top: scored.slice(0, 2), best: scored[0]?.s ?? -Infinity };
+  });
+  const done = new Map<number, Prediction>();
+  for (const r of ranked.filter((x) => x.top.length).sort((a, b) => b.best - a.best).slice(0, maxGroups)) {
+    for (const { id } of r.top) {
+      if (!done.has(id)) done.set(id, predictWith(c, db, id));
+      const p = done.get(id)!;
+      const cur = out.get(r.g);
+      if (p.forecast && (!cur?.forecast || p.forecast.stars > cur.forecast.stars)) out.set(r.g, p);
+    }
+  }
+  return out;
 }
 
 /** Titles you haven't experienced, best forecast first (optionally by format). */

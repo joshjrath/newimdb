@@ -222,7 +222,7 @@ export function upcomingFranchise(c: Ctx, research = false): Part {
     .all(c.today) as { fid: number; name: string; mid: number; title: string; type: MediaType; date: string | null; precision: string; kind: string; status: string; avg: number | null }[];
   if (!rows.length) return { state: "insufficient", text: "No upcoming release dates are recorded for titles in your franchises.", links: [{ label: "Calendar", href: "/calendar" }] };
   const byF = new Map<number, typeof rows>();
-  for (const r of rows) byF.set(r.fid, [...(byF.get(r.fid) ?? []), r]);
+  for (const r of rows) { const arr = byF.get(r.fid); if (arr) arr.push(r); else byF.set(r.fid, [r]); }
   const list = [...byF.values()].sort((a, b) => (research ? (b[0].avg ?? 0) - (a[0].avg ?? 0) : 0) || (a[0].date ?? "9999").localeCompare(b[0].date ?? "9999"));
   const when = (r: (typeof rows)[number]) => (r.date ? `${r.date}${r.precision !== "day" ? ` (${r.precision})` : ""}` : "date TBA");
   const base = {

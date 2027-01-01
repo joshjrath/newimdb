@@ -106,7 +106,7 @@ export function audienceView(db: DB = getDb(), libIn?: LibItem[]): AudienceView 
     const t = byId.get(s.mediaId);
     if (!t || t.rating == null) continue;
     const minePct = round1((t.rating / 5) * 100);
-    pairsBy.set(s.provider, [...(pairsBy.get(s.provider) ?? []), { id: t.id, title: t.title, type: t.type, href: mediaHref(t), posterUrl: t.posterUrl, mine: t.rating, minePct, audience: s, gap: round1(minePct - s.pct) }]);
+    { const arr = pairsBy.get(s.provider); if (arr) arr.push({ id: t.id, title: t.title, type: t.type, href: mediaHref(t), posterUrl: t.posterUrl, mine: t.rating, minePct, audience: s, gap: round1(minePct - s.pct) }); else pairsBy.set(s.provider, [{ id: t.id, title: t.title, type: t.type, href: mediaHref(t), posterUrl: t.posterUrl, mine: t.rating, minePct, audience: s, gap: round1(minePct - s.pct) }]); }
   }
   const providers: ProviderSummary[] = [];
   const byProvider: AudienceView["byProvider"] = {};
@@ -121,7 +121,7 @@ export function audienceView(db: DB = getDb(), libIn?: LibItem[]): AudienceView 
     const gen = new Map<string, number[]>();
     const fr = new Map<string, { name: string; gaps: number[] }>();
     for (const p of pairs) for (const f of byId.get(p.id)!.features) {
-      if (f.dimension === "genre") gen.set(f.label, [...(gen.get(f.label) ?? []), p.gap]);
+      if (f.dimension === "genre") { const arr = gen.get(f.label); if (arr) arr.push(p.gap); else gen.set(f.label, [p.gap]); }
       if (f.dimension === "franchise") fr.set(f.key, { name: f.label, gaps: [...(fr.get(f.key)?.gaps ?? []), p.gap] });
     }
     const avg = (xs: number[]) => round1(xs.reduce((a, x) => a + x, 0) / xs.length);

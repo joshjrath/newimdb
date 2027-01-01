@@ -65,7 +65,7 @@ export function nostalgia(db: DB = getDb(), opts: { today?: string } = {}): Nost
   }
   const rec = recordedRatings(db, tz);
   const byMedia = new Map<number, RecordedRating[]>();
-  for (const r of rec) byMedia.set(r.mediaId, [...(byMedia.get(r.mediaId) ?? []), r]);
+  for (const r of rec) { const arr = byMedia.get(r.mediaId); if (arr) arr.push(r); else byMedia.set(r.mediaId, [r]); }
   const changeIds = [...byMedia].filter(([, xs]) => new Set(xs.map((x) => x.day)).size >= 2 && xs[0].rating !== xs[xs.length - 1].rating).map(([id]) => id);
   const led = ledger(db, tz).filter((e) => e.day);
   const span = new Map<number, { first: string; last: string; rew: number }>();
@@ -104,7 +104,7 @@ export function nostalgia(db: DB = getDb(), opts: { today?: string } = {}): Nost
     .slice(0, 12);
 
   const sig = new Map<number, string[]>();
-  const push = (id: number, s: string) => sig.set(id, [...(sig.get(id) ?? []), s]);
+  const push = (id: number, s: string) => { const arr = sig.get(id); if (arr) arr.push(s); else sig.set(id, [s]); }
   for (const r of ranks) push(r.id, `#${r.position} in your top ${r.kind} list`);
   for (const h of hall) push(h.id, `Hall of Fame (${h.category})`);
   for (const [id, n] of inSnaps) if (n >= 2) push(id, `in ${n} monthly snapshots`);

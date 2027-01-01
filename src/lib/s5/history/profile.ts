@@ -6,6 +6,7 @@ import { summarize, type Facts } from "../../analytics/facts";
 import { addDays, localDay, todayIn } from "../../analytics/time";
 import { loadLibrary, featureId, type LibItem } from "../../intel/dna/library";
 import { buildModel, loadAdjustments } from "../../intel/dna/model";
+import { memoByData } from "./memo";
 import { timelineEntries, type Range, type TimelineEntry } from "./timeline";
 
 /**
@@ -104,7 +105,7 @@ export interface PeriodProfile {
 }
 
 function libById(db: DB) {
-  return new Map(loadLibrary(db).map((t) => [t.id, t]));
+  return memoByData(db, "libById", () => new Map(loadLibrary(db).map((t) => [t.id, t])));
 }
 
 function entriesIn(led: LedgerEntry[], r: Range) {
@@ -188,7 +189,7 @@ export function periodProfile(range: Range, db: DB = getDb(), cache: { lib?: Map
     const rows = db.prepare(`SELECT m.id, COALESCE(NULLIF(d.subtype, ''), c.format) AS f FROM media m LEFT JOIN media_detail d ON d.media_id = m.id LEFT JOIN anime_catalog c ON c.anilist_id = m.anilist_id WHERE m.id IN (${animeIds.map(() => "?").join(",")})`).all(...animeIds) as { id: number; f: string | null }[];
     for (const r of rows) {
       const k = r.f ? r.f.replace(/_/g, " ") : "format not recorded";
-      fm.set(k, [...(fm.get(k) ?? []), r.id]);
+      { const arr = fm.get(k); if (arr) arr.push(r.id); else fm.set(k, [r.id]); }
     }
     for (const [format, ids] of fm) {
       const rs = ids.map((id) => lib.get(id)?.rating).filter((x): x is number => x != null);
@@ -197,8 +198,8 @@ export function periodProfile(range: Range, db: DB = getDb(), cache: { lib?: Map
     animeFormats.sort((a, b) => b.titles - a.titles);
   }
   const curRated = titles.filter((t) => t.currentRating != null);
-  const milestones = timelineEntries({ range, cats: ["completed", "season", "franchise", "achievement", "challenge", "award", "tournament"], tz }, db).slice(0, 12);
-  const memories = timelineEntries({ range, cats: ["memory", "moment", "journal"], tz }, db).slice(0, 12);
+  const milestones = timelineEntries({ range, cats: ["completed", "season", "franchise", "achievement", "challenge", "award", "tournament"], tz, limit: 12 }, db);
+  const memories = timelineEntries({ range, cats: ["memory", "moment", "journal"], tz, limit: 12 }, db);
   const first = led.reduce<string | null>((m, e) => (e.day && (!m || e.day < m) ? e.day : m), null);
   return {
     range, facts, titles: titles.slice(0, 60), defining, byType, franchises, genres, animeFormats,
@@ -234,10 +235,10 @@ export function thisTimeInPastYears(db: DB = getDb(), opts: { today?: string; ye
     const center = `${Number(today.slice(0, 4)) - y}${today.slice(4)}`.replace(/-02-29$/, "-02-28");
     const range = { from: addDays(center, -w), to: addDays(center, w), label: `${y === 1 ? "A year" : `${y} years`} ago` };
     if (first && range.to < first) break;
-    const entries = timelineEntries({ range, tz }, db);
+    const entries = timelineEntries({ range, tz, limit: 20 }, db);
     if (!entries.length) continue;
     const p = periodProfile(range, db, { lib, rated });
-    out.push({ yearsAgo: y, range, entries: entries.slice(0, 20), titles: p.titles.slice(0, 8) });
+    out.push({ yearsAgo: y, range, entries, titles: p.titles.slice(0, 8) });
   }
   return out;
 }
@@ -282,7 +283,9 @@ export function tasteEvolution(db: DB = getDb(), opts: { today?: string } = {}):
   const byMonth = new Map<string, number>();
   for (const e of led) {
     const y = e.day!.slice(0, 4);
-    byYear.set(y, [...(byYear.get(y) ?? []), e]);
+    const arr = byYear.get(y);
+    if (arr) arr.push(e);
+    else byYear.set(y, [e]);
     byMonth.set(e.day!.slice(0, 7), (byMonth.get(e.day!.slice(0, 7)) ?? 0) + 1);
   }
   const years: YearRow[] = [];

@@ -158,6 +158,23 @@ describe("accuracy labels and coverage", () => {
   });
 });
 
+describe("drafts and tournaments (recorded by the play area)", () => {
+  it("renders draft_completed and tournament_completed with links, once each", () => {
+    const at = "2026-03-03T18:00:00.000Z";
+    db.prepare(`INSERT INTO tournament (id, uid, name, status, created_at, updated_at, completed_at) VALUES (7, 't7', 'Best Rival', 'complete', ?, ?, ?)`).run(at, at, at);
+    recordHistory({ kind: "tournament_completed", subject: "tournament", subjectId: 7, after: { name: "Best Rival" }, note: "Best Rival", occurredAt: at });
+    recordHistory({ kind: "draft_completed", subject: "draft", subjectId: 99, after: { name: "Gone Draft" }, note: "Gone Draft", occurredAt: at });
+    const es = timelineEntries({ range: { from: "2026-03-01", to: "2026-03-31", label: "March" }, cats: ["tournament"] }, db);
+    const t = es.filter((e) => e.title === "Best Rival");
+    expect(t).toHaveLength(1); // the tournament table and the history event don't double up
+    expect(t[0].href).toBe("/arena/tournaments/7");
+    const d = es.find((e) => e.title === "Gone Draft")!;
+    expect(d.detail).toBe("Draft completed");
+    expect(d.href).toBeUndefined(); // deleted: no dead link
+    expect(d.labels).toContain("since deleted");
+  });
+});
+
 describe("periods, evolution and comparisons", () => {
   it("compares two periods with the same rules and says when data is thin", () => {
     film("A1", { rating: 4, watchedOn: "2024-02-01", genres: ["Drama"] });

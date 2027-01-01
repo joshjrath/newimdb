@@ -157,7 +157,49 @@ export interface BuildOpts {
  * Every timeline entry in a range (unpaged). Grouped per title per day where a day holds many
  * records of one kind (episodes, chapters, sessions), so a binge reads as one line.
  */
-export function timelineEntries(opts: BuildOpts, db: DB = getDb()): TimelineEntry[] {
+/** Moment rows whose visibility is settled in `finalize` (only for the entries actually shown). */
+type PendingMoment = { id: number; mediaId: number; episodeId: number | null; unitId: number | null; title: string; spoiler: "none" | "auto" | "minor" | "major" };
+const pendingMoments = new WeakMap<TimelineEntry, PendingMoment>();
+
+export function timelineEntries(opts: BuildOpts & { limit?: number }, db: DB = getDb()): TimelineEntry[] {
+  const all = buildEntries(opts, db);
+  return finalize(opts.limit != null ? all.slice(0, opts.limit) : all, db);
+}
+
+/**
+ * Titles, posters, links and moment visibility for the given entries. Until this runs, a moment
+ * entry carries only the hidden placeholder, so nothing beyond your progress can leak.
+ */
+function finalize(entries: TimelineEntry[], db: DB): TimelineEntry[] {
+  const moments = entries.filter((e) => pendingMoments.has(e));
+  if (moments.length) {
+    const rows = moments.map((e) => pendingMoments.get(e)!);
+    const mask = visibleMask(rows.map((m) => ({ mediaId: m.mediaId, episodeId: m.episodeId, unitId: m.unitId, spoiler: m.spoiler })), db);
+    moments.forEach((e, i) => {
+      const m = rows[i];
+      if (mask[i]) {
+        e.detail = `Saved a moment: ${m.title}`;
+        e.href = `/moments?m=${m.id}#moment-${m.id}`;
+      }
+      pendingMoments.delete(e);
+    });
+  }
+  const mm = mediaMap(db, entries.filter((e) => e.mediaId).map((e) => e.mediaId!));
+  for (const e of entries) {
+    if (!e.mediaId) continue;
+    const m = mm.get(e.mediaId);
+    if (!m) continue;
+    if (!e.title) e.title = m.title;
+    e.mediaType = m.type;
+    e.posterUrl = m.poster;
+    e.href ??= mediaHref(m);
+  }
+  return entries;
+}
+
+const byTime = (a: TimelineEntry, b: TimelineEntry) => (a.at < b.at ? 1 : a.at > b.at ? -1 : a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
+
+function buildEntries(opts: BuildOpts, db: DB = getDb()): TimelineEntry[] {
   const tz = opts.tz ?? timeZoneOf(db);
   const r = opts.range;
   const want = (c: TimelineCategory) => !opts.cats?.length || opts.cats.includes(c);
@@ -283,6 +325,7 @@ export function timelineEntries(opts: BuildOpts, db: DB = getDb()): TimelineEntr
 
   // ---- 5. Rating Lab history (recorded from Sprint 04) and Sprint 05 history events ---------
   const seenRating = new Set<string>();
+  const tournamentsSeen = new Set<number>();
   {
     const hist = has(db, "history_event")
       ? (db.prepare(`SELECT id, occurred_at AS at, recorded_at AS rec, kind, subject, subject_id AS sid, media_id AS mediaId, before_json AS b, after_json AS a, source, note FROM history_event WHERE occurred_at BETWEEN ? AND ? ORDER BY occurred_at`).all(lo, hi) as {
@@ -300,6 +343,12 @@ export function timelineEntries(opts: BuildOpts, db: DB = getDb()): TimelineEntr
     const charNames = new Map<number, string>();
     const charIds = hist.filter((h) => h.subject === "character" && h.sid).map((h) => h.sid!);
     if (charIds.length) for (const c of db.prepare(`SELECT id, name FROM character WHERE id IN (${[...new Set(charIds)].map(() => "?").join(",")})`).all(...new Set(charIds)) as { id: number; name: string }[]) charNames.set(c.id, c.name);
+    const goneCache = new Map<string, boolean>();
+    const playGone = (t: "tournament" | "draft", id: number) => {
+      const k = `${t}:${id}`;
+      if (!goneCache.has(k)) goneCache.set(k, !has(db, t) || !db.prepare(`SELECT 1 FROM ${t} WHERE id = ? AND deleted_at IS NULL`).get(id));
+      return goneCache.get(k)!;
+    };
     for (const h of hist) {
       // Tables below are authoritative for these (no double entries).
       if (h.kind === "journal_written" || h.kind === "moment_recorded" || h.kind === "award_finalized" || h.kind === "rewatch_logged") continue;
@@ -344,6 +393,8 @@ export function timelineEntries(opts: BuildOpts, db: DB = getDb()): TimelineEntr
         }
         case "franchise_milestone": cat = "franchise"; detail = h.note || "Franchise milestone"; break;
         case "challenge_completed": cat = "challenge"; detail = h.note || "Challenge completed"; break;
+        case "tournament_completed": cat = "tournament"; detail = "Tournament completed (results never change your ratings)"; if (h.sid) tournamentsSeen.add(h.sid); break;
+        case "draft_completed": cat = "tournament"; detail = "Draft completed"; break;
       }
       if (!want(cat)) continue;
       if (h.mediaId) mediaIds.push(h.mediaId);
@@ -351,7 +402,11 @@ export function timelineEntries(opts: BuildOpts, db: DB = getDb()): TimelineEntr
       const labels: string[] = [];
       if (h.source === "correction") labels.push("later correction");
       if (h.source === "retrospective") labels.push(`entered ${h.rec.slice(0, 10)}`);
-      out.push({ key: `h:${h.id}`, day, at: h.at, precision: "time", category: cat, title: h.subject === "character" ? name : "", detail, href: h.subject === "character" && h.sid ? `/characters/${h.sid}` : undefined, mediaId: h.mediaId ?? undefined, basis, labels, count: 1 });
+      const play = h.subject === "tournament" || h.subject === "draft";
+      const gone = play && h.sid ? playGone(h.subject as "tournament" | "draft", h.sid) : false;
+      if (gone) labels.push("since deleted");
+      const href = h.subject === "character" && h.sid ? `/characters/${h.sid}` : play && h.sid && !gone ? `/arena/${h.subject}s/${h.sid}` : undefined;
+      out.push({ key: `h:${h.id}`, day, at: h.at, precision: "time", category: cat, title: h.subject === "character" ? name : play ? h.note || (h.subject === "draft" ? "Draft" : "Tournament") : "", detail, href, mediaId: h.mediaId ?? undefined, basis, labels, count: 1 });
     }
   }
   if (want("rating") || want("character")) {
@@ -361,7 +416,7 @@ export function timelineEntries(opts: BuildOpts, db: DB = getDb()): TimelineEntr
     for (const x of rows) {
       if (x.subject !== "media" && x.subject !== "character") continue;
       const k = `${x.subject}:${x.sid}:${x.at.slice(0, 16)}`;
-      byKey.set(k, [...(byKey.get(k) ?? []), x]);
+      { const arr = byKey.get(k); if (arr) arr.push(x); else byKey.set(k, [x]); }
     }
     const charIds = [...new Set(rows.filter((x) => x.subject === "character").map((x) => x.sid))];
     const names = new Map<number, string>();
@@ -406,6 +461,7 @@ export function timelineEntries(opts: BuildOpts, db: DB = getDb()): TimelineEntr
   if (want("tournament") && has(db, "tournament")) {
     for (const t of db.prepare(`SELECT id, name, completed_at AS at FROM tournament WHERE deleted_at IS NULL AND completed_at BETWEEN ? AND ?`).all(lo, hi) as { id: number; name: string; at: string }[]) {
       const day = localDay(t.at, tz);
+      if (tournamentsSeen.has(t.id)) continue; // already shown from its history event
       if (inR(day)) out.push({ key: `tour:${t.id}`, day, at: t.at, precision: "time", category: "tournament", title: t.name, detail: "Tournament completed (results never change your ratings)", href: `/arena/tournaments/${t.id}`, basis: "recorded", labels: [], count: 1 });
     }
   }
@@ -424,13 +480,13 @@ export function timelineEntries(opts: BuildOpts, db: DB = getDb()): TimelineEntr
     // A moment's title can give the story away: shown only when the Spoiler Shield rule (the same
     // visibleMask the Moments page uses) says it's within your progress.
     const rows = db.prepare(`SELECT id, media_id AS mediaId, episode_id AS episodeId, unit_id AS unitId, title, spoiler, favorite, created_at AS at FROM moment WHERE created_at BETWEEN ? AND ?`).all(lo, hi) as { id: number; mediaId: number; episodeId: number | null; unitId: number | null; title: string; spoiler: "none" | "auto" | "minor" | "major"; favorite: number; at: string }[];
-    const inRange = rows.filter((m) => inR(localDay(m.at, tz)));
-    const mask = visibleMask(inRange.map((m) => ({ mediaId: m.mediaId, episodeId: m.episodeId, unitId: m.unitId, spoiler: m.spoiler })), db);
-    inRange.forEach((m, i) => {
-      const day = localDay(m.at, tz)!;
-      mediaIds.push(m.mediaId);
-      out.push({ key: `mo:${m.id}`, day, at: m.at, precision: "time", category: "moment", title: "", detail: mask[i] ? `Saved a moment: ${m.title}` : "Saved a moment (hidden: beyond your progress)", href: mask[i] ? `/moments?m=${m.id}#moment-${m.id}` : undefined, mediaId: m.mediaId, basis: "recorded", labels: m.favorite ? ["favourite"] : [], count: 1 });
-    });
+    for (const m of rows) {
+      const day = localDay(m.at, tz);
+      if (!inR(day)) continue;
+      const e: TimelineEntry = { key: `mo:${m.id}`, day, at: m.at, precision: "time", category: "moment", title: "", detail: "Saved a moment (hidden: beyond your progress)", mediaId: m.mediaId, basis: "recorded", labels: m.favorite ? ["favourite"] : [], count: 1 };
+      pendingMoments.set(e, { id: m.id, mediaId: m.mediaId, episodeId: m.episodeId, unitId: m.unitId, title: m.title, spoiler: m.spoiler });
+      out.push(e);
+    }
   }
   if (want("journal") && has(db, "journal_entry")) {
     for (const j of db.prepare(`SELECT id, title, entry_date AS d, date_precision AS p, created_at AS c FROM journal_entry WHERE deleted_at IS NULL AND COALESCE(entry_date, created_at) BETWEEN ? AND ?`).all(lo.slice(0, 10), hi) as { id: number; title: string; d: string | null; p: string; c: string }[]) {
@@ -464,18 +520,8 @@ export function timelineEntries(opts: BuildOpts, db: DB = getDb()): TimelineEntr
     }
   }
 
-  // Attach titles, posters and links.
-  const mm = mediaMap(db, mediaIds);
-  for (const e of out) {
-    if (!e.mediaId) continue;
-    const m = mm.get(e.mediaId);
-    if (!m) continue;
-    if (!e.title) e.title = m.title;
-    e.mediaType = m.type;
-    e.posterUrl = m.poster;
-    e.href ??= mediaHref(m);
-  }
-  return out.sort((a, b) => b.at.localeCompare(a.at) || a.key.localeCompare(b.key));
+  void mediaIds;
+  return out.sort(byTime);
 }
 
 export interface Bucket {
@@ -544,7 +590,8 @@ export function timeline(input: { zoom?: Zoom; anchor?: string; from?: string; t
   const anchor = validDay(input.anchor) ? input.anchor! : today;
   const range = rangeFor(zoom, anchor, { from: input.from, to: input.to });
   const group = CATEGORY_GROUPS.find((g) => g.key === input.group) ?? CATEGORY_GROUPS[0];
-  const entries = timelineEntries({ range, cats: group.cats, tz }, db);
+  // Build everything cheaply, but resolve titles and spoiler checks only for the page shown.
+  const entries = buildEntries({ range, cats: group.cats, tz }, db);
   const span = range ? (Date.parse(range.to) - Date.parse(range.from)) / 86_400_000 : Infinity;
   const bucketUnit: TimelineView["bucketUnit"] = span <= 62 ? "day" : span <= 366 * 3 ? "month" : "year";
   const bmap = new Map<string, Bucket>();
@@ -571,7 +618,7 @@ export function timeline(input: { zoom?: Zoom; anchor?: string; from?: string; t
   const pageSize = Math.max(10, Math.min(200, input.pageSize ?? 60));
   const pages = Math.max(1, Math.ceil(entries.length / pageSize));
   const page = Math.max(1, Math.min(pages, input.page ?? 1));
-  const slice = entries.slice((page - 1) * pageSize, page * pageSize);
+  const slice = finalize(entries.slice((page - 1) * pageSize, page * pageSize), db);
   const days: TimelineView["days"] = [];
   for (const e of slice) {
     const last = days[days.length - 1];
