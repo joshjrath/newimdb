@@ -10,6 +10,10 @@ import "./system.css";
 import "./eco-hub.css";
 import "./eco-plan.css";
 import "./eco-social.css";
+import "./intel-assistant.css";
+import "./intel-taste.css";
+import "./intel-life.css";
+import "./intel-visual.css";
 import { ToastProvider } from "@/components/Toasts";
 
 // Everything is private and per-request; nothing is ever statically generated.

@@ -9,6 +9,8 @@ import { genreState } from "@/lib/genres/state";
 import { getSettings, listSavedFilters } from "@/lib/repo/eco/prefs";
 import { catalogStatus } from "@/lib/providers/catalog";
 import { DisplaySettings } from "@/components/eco/social/DisplaySettings";
+import { AssistantSettings } from "@/components/intel/assistant/AssistantSettings";
+import { NotificationSettings } from "@/components/intel/notify/NotificationSettings";
 
 export const metadata = { title: "Settings" };
 
@@ -24,6 +26,8 @@ export default async function SettingsPage() {
       </header>
       <div className="stack">
         <DisplaySettings initial={getSettings()} filters={listSavedFilters()} catalog={catalogStatus()} fixtures={process.env.CATALOG_FIXTURES === "1"} />
+        <NotificationSettings />
+        <AssistantSettings />
         <PeopleSettings initial={listPeople()} />
         <GenreSettings initial={genreState()} />
         <EpisodeSyncSettings />

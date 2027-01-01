@@ -1,4 +1,5 @@
 import { Fragment } from "react";
+import { AskBox } from "@/components/intel/assistant/AskBox";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { loadOwnerMedia, requireOwnerPage } from "@/lib/guard";
@@ -95,6 +96,7 @@ export default async function DetailPage({ params, searchParams }: { params: Par
                 {r.featured && <span>Featured</span>}
               </div>
               {r.ratingLabel && <span className="label-text">{r.ratingLabel}</span>}
+              <AskBox context={{ kind: "title", mediaId: m.id }} compact />
               {m.imdb && (
                 <a className="imdb-badge big" href={m.imdbId ? `https://www.imdb.com/title/${m.imdbId}/` : undefined} target="_blank" rel="noopener noreferrer" title={m.imdb.votes ? `${m.imdb.votes.toLocaleString("en-GB")} votes on IMDb` : "IMDb rating"}>
                   <b>IMDb</b> {m.imdb.rating.toFixed(1)}

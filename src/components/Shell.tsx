@@ -9,8 +9,9 @@ import { TouchDrag } from "./TouchDrag";
 import { CommandPalette, SearchTrigger } from "./ui/CommandPalette";
 import { updatesSummary } from "@/lib/repo/releases";
 import { Icon } from "./ui/Icon";
+import { NotificationBell } from "./intel/notify/NotificationBell";
 
-export type ShellActive = Category | "all" | "home" | "studio" | "new" | "import" | "settings" | "stats" | "recommended" | "discover" | "lists" | "rankings" | "calendar" | "health" | "queue" | "together" | "diary" | "services" | "ratings";
+export type ShellActive = Category | "all" | "home" | "studio" | "new" | "import" | "settings" | "stats" | "recommended" | "discover" | "lists" | "rankings" | "calendar" | "health" | "queue" | "together" | "diary" | "services" | "ratings" | "assistant" | "dna" | "arena" | "wrapped" | "notifications";
 
 const CATEGORIES = Object.keys(CATEGORY_TO_TYPE) as Category[];
 const STUDIO: { key: ShellActive; href: string; label: string }[] = [
@@ -31,7 +32,11 @@ function deptOf(active?: ShellActive): DeptKey {
     case "together": return "together";
     case "diary": return "diary";
     case "services": return "services";
-    case "recommended": case "discover": return "discover";
+    case "recommended": case "discover": case "dna": return "discover";
+    case "assistant": return "assistant";
+    case "arena": return "rankings";
+    case "wrapped": return "insights";
+    case "notifications": return "home";
     case "calendar": return "calendar";
     case "lists": return "collections";
     case "rankings": return "rankings";
@@ -134,6 +139,7 @@ export function Shell({ children, active, category }: { children: React.ReactNod
             <Icon d="M12 5v14 M5 12h14" size={16} />
             <span>Add</span>
           </Link>
+          <NotificationBell />
           <UpdateBell initial={updates} />
         </div>
         {updates.storage.warning && (

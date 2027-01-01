@@ -22,11 +22,8 @@ import { getDb } from "../db";
  * The route wraps them in the owner-only API policy; undo actions take exactly what the
  * original action returned as "before".
  */
-const id = z.number().int().positive();
-const star = z.number().min(0.5).max(5).multipleOf(0.5);
-const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
-const txt = (n: number) => z.string().max(n);
-const kind = z.enum(["movie", "tv", "anime", "game", "book", "manga", "comic"]);
+import { id, star, day, txt, kind, def, type Def } from "./actionKit";
+import { INTEL_ACTIONS } from "../intel/actions";
 
 const runInput = z.object({ editionId: id.nullable(), label: txt(100).nullable(), startedOn: day.nullable(), finishedOn: day.nullable(), outcome: z.enum(runs.RUN_OUTCOMES), percent: z.number().min(0).max(100).nullable(), position: z.number().min(0).max(1e7).nullable(), positionUnit: z.enum(runs.POSITION_UNITS).nullable(), note: txt(4000) }).partial().strict();
 const runSnap = z.object({ id, editionId: id.nullable(), label: z.string().nullable(), startedOn: z.string().nullable(), finishedOn: z.string().nullable(), outcome: z.enum(runs.RUN_OUTCOMES), percent: z.number().nullable(), position: z.number().nullable(), positionUnit: z.enum(runs.POSITION_UNITS).nullable(), note: z.string(), updatedAt: z.string() }).passthrough();
@@ -36,8 +33,6 @@ const planSnap = z.object({ id, uid: z.string(), mediaId: id.nullable(), title: 
 const layout = z.object({ lanes: z.object({ up_next: z.array(id), high: z.array(id), normal: z.array(id), someday: z.array(id) }).partial() });
 const smartRules = z.object({ types: z.array(kind).max(7), statuses: z.array(z.string().max(20)).max(6), minRating: star, maxRating: star, genres: z.array(txt(60)).max(20), tags: z.array(txt(60)).max(20), yearFrom: z.number().int(), yearTo: z.number().int(), franchiseId: id, unrated: z.boolean(), limit: z.number().int().min(1).max(2000) }).partial().strict();
 
-type Def<S extends z.ZodTypeAny> = { schema: S; run: (a: z.infer<S>) => unknown };
-const def = <S extends z.ZodTypeAny>(schema: S, run: (a: z.infer<S>) => unknown): Def<S> => ({ schema, run });
 
 export const ACTIONS = {
   // works
@@ -138,6 +133,8 @@ export const ACTIONS = {
   "collection.smart": def(z.object({ name: txt(80), description: txt(2000).optional(), rules: smartRules }), (a) => ({ id: createSmartList(a) })),
   "collection.meta": def(z.object({ id, patch: z.object({ rules: smartRules, coverUrl: z.string().url().max(2000).nullable(), favorite: z.boolean(), note: txt(4000) }).partial().strict() }), (a) => setListMeta(a.id, a.patch)),
   "collection.itemNote": def(z.object({ id, mediaId: id, note: txt(2000) }), (a) => setListItemNote(a.id, a.mediaId, a.note)),
+  // Sprint 03 intelligence (each area registers its own actions in src/lib/intel/actions/*).
+  ...INTEL_ACTIONS,
 } as const;
 
 export type ActionName = keyof typeof ACTIONS;
