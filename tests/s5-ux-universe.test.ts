@@ -4,7 +4,7 @@ import { openDatabase, setDbForTests, type DB } from "@/lib/db";
 import { createMedia } from "@/lib/repo/media";
 import { addCharacter, setFirstAppearance, updateCharacter } from "@/lib/repo/eco/ratings";
 import { createFranchise } from "@/lib/repo/eco/franchises";
-import { franchisePersonal, franchiseInsightsSlot, registerFranchiseInsights } from "@/lib/s5/ux/universe";
+import { franchisePersonal, franchiseInsightsSlot, registerFranchiseInsights, defaultFranchiseInsights } from "@/lib/s5/ux/universe";
 import { setSpoilerPrefs } from "@/lib/spoiler/prefs";
 
 // ALL DATA IS FICTIONAL.
@@ -83,8 +83,14 @@ describe("Universe Explorer: you and this universe", () => {
     expect(p.arena.map((a) => [a.kind, a.name]).sort()).toEqual([["draft", "Anime fantasy draft"], ["tournament", "Best universes bracket"]]);
   });
 
-  it("franchiseInsights slot: empty until the History area registers, never throws", () => {
-    const { f } = world();
+  it("franchiseInsights slot: wired to the intel area by default, replaceable, never throws", () => {
+    const { f, show, film } = world();
+    db.prepare(`UPDATE review SET rating = 4 WHERE media_id = ?`).run(show.id);
+    db.prepare(`INSERT INTO review (media_id, rating, status, created_at, updated_at) VALUES (?, 5, 'completed', ?, ?) ON CONFLICT(media_id) DO UPDATE SET rating = 5`).run(film.id, NOW, NOW);
+    const def = franchiseInsightsSlot(f.id, db);
+    expect(def.find((i) => i.label === "Your average here")?.value).toBe("4.5★");
+    expect(def.find((i) => i.label === "Not yet explored")?.value).toBe("1 title");
+    registerFranchiseInsights(null);
     expect(franchiseInsightsSlot(f.id, db)).toEqual([]);
     registerFranchiseInsights((id) => [{ label: "Rating trend", value: `universe ${id}` }]);
     expect(franchiseInsightsSlot(f.id, db)).toEqual([{ label: "Rating trend", value: `universe ${f.id}` }]);
@@ -92,6 +98,6 @@ describe("Universe Explorer: you and this universe", () => {
       throw new Error("boom");
     });
     expect(franchiseInsightsSlot(f.id, db)).toEqual([]);
-    registerFranchiseInsights(null);
+    registerFranchiseInsights(defaultFranchiseInsights);
   });
 });

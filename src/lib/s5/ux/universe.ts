@@ -2,6 +2,7 @@ import { getDb, type DB } from "../../db";
 import { mediaHref } from "../../domain/links";
 import { TYPE_LABEL, type MediaType } from "../../domain/types";
 import { characterVisibility } from "../../s4/depth/reveal";
+import { franchiseInsights } from "../intel/franchise";
 
 /**
  * Universe Explorer, your side of a franchise (Sprint 05): what YOU did in it, your favourite
@@ -120,11 +121,25 @@ export function franchisePersonal(franchiseId: number, db: DB = getDb()): Franch
 }
 
 /**
- * INTEGRATION POINT (History area): `franchiseInsights(franchiseId)` — how your view of this
- * franchise changed over time. Registered by the History area; until then the slot is empty.
+ * INTEGRATION POINT (History/Intel area): `franchiseInsights(franchiseId)`, summarised for the
+ * "You and this universe" header. Wired by default; replaceable (or switched off with null).
  */
 export interface FranchiseInsight { label: string; value: string; href?: string | null }
-let insightsProvider: ((franchiseId: number, db: DB) => FranchiseInsight[]) | null = null;
+/** Default provider: the History/Intel area's `franchiseInsights` (src/lib/s5/intel/franchise.ts). */
+export function defaultFranchiseInsights(franchiseId: number, db: DB): FranchiseInsight[] {
+  const x = franchiseInsights(franchiseId, db);
+  if (x.state === "empty") return [];
+  const out: FranchiseInsight[] = [];
+  if (x.avg != null) out.push({ label: "Your average here", value: `${x.avg}★` });
+  if (x.trajectory.trend !== "not enough data") out.push({ label: "Along the series", value: x.trajectory.trend === "rising" ? "Rising" : x.trajectory.trend === "declining" ? "Declining" : "Steady" });
+  const best = x.byFormat.filter((f) => f.avg != null).sort((a, b) => b.avg! - a.avg!)[0];
+  if (best && x.byFormat.filter((f) => f.avg != null).length >= 2) out.push({ label: "Best format for you", value: `${best.label} · ${best.avg}★` });
+  const next = x.mayEnjoy[0];
+  if (next?.forecast?.stars != null) out.push({ label: "You may enjoy next (forecast)", value: `${next.title} · ~${next.forecast.stars}★`, href: next.href });
+  if (x.unexplored.length) out.push({ label: "Not yet explored", value: `${x.unexplored.length} title${x.unexplored.length === 1 ? "" : "s"}` });
+  return out;
+}
+let insightsProvider: ((franchiseId: number, db: DB) => FranchiseInsight[]) | null = defaultFranchiseInsights;
 export function registerFranchiseInsights(fn: ((franchiseId: number, db: DB) => FranchiseInsight[]) | null) {
   insightsProvider = fn;
 }
