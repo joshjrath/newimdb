@@ -174,3 +174,6 @@ a.rx-title:hover { text-decoration: underline; }
   .dna-table { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; }
   .dna-table tbody th { min-width: 96px; }
 }
+/* Screen-reader-only labels (.tx-sr) inside the scrolling tables are absolutely positioned: keep their containing
+   block inside the scroll box, or they escape it and widen the whole page on phones. */
+.dna-scroll, .dna-more, .dna-table { position: relative; }
