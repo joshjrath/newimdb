@@ -23,12 +23,37 @@ function rememberFilters(req: NextRequest): NextResponse {
 }
 
 /**
+ * The ONLY public pages besides sign-in and shared lists: the Entertainment Profile when you chose
+ * to share it. Exact shapes only — /u, its robots check and images, and /p/<43-char token> with its
+ * images. Everything else (including /profile, /journal and every /api route) stays owner-only.
+ * Access is decided server-side by the pages themselves (profile visibility, link revocation).
+ */
+const PUBLIC_PROFILE = /^\/(?:u(?:\/robots|\/img\/(?:avatar|banner|poster))?|p\/[A-Za-z0-9_-]{43}(?:\/img\/(?:avatar|banner|poster))?)$/;
+export const isPublicProfilePath = (pathname: string) => PUBLIC_PROFILE.test(pathname);
+
+/** /u may be indexed only when public AND you allowed indexing; anything uncertain → noindex. */
+async function publicProfile(req: NextRequest): Promise<NextResponse> {
+  const res = NextResponse.next();
+  if (req.nextUrl.pathname !== "/u") return res;
+  let index = false;
+  try {
+    const r = await fetch(new URL("/u/robots", req.nextUrl.origin), { cache: "no-store", signal: AbortSignal.timeout(1500) });
+    index = r.ok && (await r.json()).index === true;
+  } catch {
+    index = false;
+  }
+  res.headers.set("X-Robots-Tag", index ? "all" : "noindex, nofollow");
+  return res;
+}
+
+/**
  * UX only: bounce visitors without a session cookie to /login early.
  * This is NOT the security boundary — every page and API handler validates the
  * session server-side against the database.
  */
-export function middleware(req: NextRequest) {
+export function middleware(req: NextRequest): NextResponse | Promise<NextResponse> {
   const { pathname, search } = req.nextUrl;
+  if (isPublicProfilePath(pathname)) return publicProfile(req);
   if (req.cookies.get(SESSION_COOKIE)?.value) return rememberFilters(req);
   if (pathname.startsWith("/api/")) {
     return NextResponse.json({ error: "Sign in required." }, { status: 401, headers: { "Cache-Control": "no-store" } });
