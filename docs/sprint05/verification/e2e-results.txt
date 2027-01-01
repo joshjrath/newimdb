@@ -91,3 +91,6 @@ ok 89 - phone and tablet layouts don't scroll sideways
 # pass 88
 # fail 0
 # skipped 1
+
+# Added after the full run (new file, run on its own against the same build):
+ok 1 - e2e/s5-workflows.test.mjs: C. anime franchise: explore, record progress, discover a spoiler-safe character, rate it, add a moment and a journal entry

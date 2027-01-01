@@ -1,0 +1,71 @@
+
+ RUN  v5.1.0 <repo>
+
+ ✓ tests/s5-bridge-net.test.ts > contract: real HTTP delivery to a synthetic counterpart on localhost > delivers a signed event and records the acknowledgement 123ms
+ ✓ tests/s5-bridge-net.test.ts > contract: real HTTP delivery to a synthetic counterpart on localhost > redirects are refused (never followed) 90ms
+ ✓ tests/s5-bridge-net.test.ts > contract: real HTTP delivery to a synthetic counterpart on localhost > oversize responses are cut off and refused 97ms
+ ✓ tests/s4-bridge.test.ts > protocol basics (PROVISIONAL v0.1) > negotiates versions and says it is provisional 100ms
+ ✓ tests/s4-bridge.test.ts > protocol basics (PROVISIONAL v0.1) > stores only the token hash; shows the token once 90ms
+ ✓ tests/s5-bridge.test.ts > 1.2 permission enforcement — Workflow I: revocation with pending events > revoking a scope cancels its queued events; they are never sent 114ms
+ ✓ tests/s5-bridge.test.ts > 1.2 permission enforcement — Workflow I: revocation with pending events > permissions are rechecked in the claim transaction, even if a revoke bypassed the normal path 87ms
+ ✓ tests/s5-bridge-net.test.ts > contract: real HTTP delivery to a synthetic counterpart on localhost > slow servers time out 386ms
+ ✓ tests/s4-bridge.test.ts > protocol basics (PROVISIONAL v0.1) > enforces the permission matrix: Specular HQ can never get memories, Ash HQ never research 88ms
+ ✓ tests/s4-bridge.test.ts > protocol basics (PROVISIONAL v0.1) > encrypts outbound tokens at rest and refuses without a key 85ms
+ ✓ tests/s5-bridge.test.ts > 1.2 permission enforcement — Workflow I: revocation with pending events > pausing suspends; resuming releases (or cancels if the scope went meanwhile) 90ms
+ ✓ tests/s5-bridge.test.ts > 1.2 permission enforcement — Workflow I: revocation with pending events > disconnect cancels everything queued and the connection never syncs again 95ms
+ ✓ tests/s5-bridge-net.test.ts > SSRF: approved host only, public addresses only, pinned against DNS rebinding > refuses a host other than the approved one, and connections with no approved host 93ms
+ ✓ tests/s5-bridge-net.test.ts > SSRF: approved host only, public addresses only, pinned against DNS rebinding > refuses plain HTTP, private, loopback, link-local, metadata, CGNAT and mixed answers 91ms
+ ✓ tests/s5-bridge-net.test.ts > SSRF: approved host only, public addresses only, pinned against DNS rebinding > DNS rebinding: the name is resolved once and the request goes to the validated address 97ms
+ ✓ tests/s4-bridge.test.ts > authorization > scope enforcement: no scope → 403; granted → 200; revoked scope → 403 again 98ms
+ ✓ tests/s4-bridge.test.ts > authorization > revocation, rotation, pausing and expiry take effect on the very next request 93ms
+ ✓ tests/s5-bridge.test.ts > 1.2 imported copies: actively authorised vs retained historical > revoking one scope withdraws only its copies, immediately; retention decides what stays 92ms
+ ✓ tests/s5-bridge.test.ts > 1.2 imported copies: actively authorised vs retained historical > re-granting doesn't reactivate withdrawn copies until the other app sends them again; paused connections' copies aren't used 89ms
+ ✓ tests/s4-bridge.test.ts > authorization > rate limits per connection 95ms
+ ✓ tests/s5-bridge.test.ts > 1.2 imported copies: actively authorised vs retained historical > even a copy whose flag is stale is refused by the live scope check 87ms
+ ✓ tests/s5-bridge.test.ts > 1.3 acknowledgements: a 2xx or 409 is not delivery > bare200 → failed with a retry scheduled 95ms
+ ✓ tests/s4-bridge.test.ts > signed events: replay, idempotency, loops, conflicts, validation > applies Ash HQ fixture events into separate imported copies only 98ms
+ ✓ tests/s4-bridge.test.ts > signed events: replay, idempotency, loops, conflicts, validation > rejects forbidden resources and unexpected fields (imports are untrusted) 88ms
+ ✓ tests/s5-bridge.test.ts > 1.3 acknowledgements: a 2xx or 409 is not delivery > bare409 → failed with a retry scheduled 87ms
+ ✓ tests/s5-bridge.test.ts > 1.3 acknowledgements: a 2xx or 409 is not delivery > wrong-hash → failed with a retry scheduled 86ms
+ ✓ tests/s4-bridge.test.ts > signed events: replay, idempotency, loops, conflicts, validation > replay is rejected; stale timestamps and bad signatures too 87ms
+ ✓ tests/s4-bridge.test.ts > signed events: replay, idempotency, loops, conflicts, validation > idempotent re-delivery and stale-version conflicts 87ms
+ ✓ tests/s5-bridge.test.ts > 1.3 acknowledgements: a 2xx or 409 is not delivery > wrong-id → failed with a retry scheduled 86ms
+ ✓ tests/s5-bridge.test.ts > 1.3 acknowledgements: a 2xx or 409 is not delivery > error500 → failed with a retry scheduled 97ms
+ ✓ tests/s4-bridge.test.ts > signed events: replay, idempotency, loops, conflicts, validation > loop prevention: events that already passed through this app are dropped 99ms
+ ✓ tests/s4-bridge.test.ts > signed events: replay, idempotency, loops, conflicts, validation > an app can't relay another app's data or use scopes it lacks 87ms
+ ✓ tests/s5-bridge.test.ts > 1.3 acknowledgements: a 2xx or 409 is not delivery > rejected and conflict outcomes are final (not retried), and visible 87ms
+ ✓ tests/s5-bridge.test.ts > 1.3 acknowledgements: a 2xx or 409 is not delivery > a crash after sending is safe: the retry is acknowledged as already_applied, processed once 86ms
+ ✓ tests/s4-bridge.test.ts > workflow: memory approved for sharing with Ash > exports only approved memories, with minimal fields, and tombstones un-approval 90ms
+ ✓ tests/s4-bridge.test.ts > workflow: memory approved for sharing with Ash > never exports review text, ratings or shared-space sessions 96ms
+ ✓ tests/s5-bridge.test.ts > 1.3 acknowledgements: a 2xx or 409 is not delivery > gives up after the maximum attempts and says so 87ms
+ ✓ tests/s5-bridge.test.ts > 1.3 event-id reuse and inbound acknowledgements > inbound: same id + same content = already_applied; same id + different content = rejected 97ms
+ ✓ tests/s4-bridge.test.ts > workflow: memory approved for sharing with Ash > watchlists are exported only when you select them; cursors paginate 100ms
+ ✓ tests/s4-bridge.test.ts > workflow: franchise release → research suggestion with no assignment > suggests research and never assigns, schedules or notifies 91ms
+ ✓ tests/s5-bridge.test.ts > 1.3 event-id reuse and inbound acknowledgements > a single-event POST carries its acknowledgement at the top level 87ms
+ ✓ tests/s5-bridge.test.ts > 1.3 event-id reuse and inbound acknowledgements > outbound: the counterpart detects reuse of an event id with different content 87ms
+ ✓ tests/s4-bridge.test.ts > SSRF and outbound delivery > rejects non-HTTPS, private, metadata and credentialed URLs 91ms
+ ✓ tests/s5-bridge.test.ts > 1.3 event-id reuse and inbound acknowledgements > inbound rate limiting applies to events too 125ms
+ ✓ tests/s4-bridge.test.ts > SSRF and outbound delivery > outbound is honestly unconfigured without a key, and delivers signed webhooks when configured 115ms
+ ✓ tests/s4-bridge.test.ts > disconnect and history > disconnect: you choose to keep or remove imported copies; your records untouched 88ms
+ ✓ tests/s5-bridge.test.ts > 1.3 change-log feeds — Workflow H: interruption, resume, old edits, removals, reorders > watchlist: snapshot interrupted → resumed; reorder, removal and a renamed old title sync once each 219ms
+ ✓ tests/s4-bridge.test.ts > disconnect and history > the other app can disconnect from its side (signed), and it's in the history 90ms
+ ✓ tests/s4-bridge.test.ts > disconnect and history > synthetic counterpart run is labelled mock and goes through the real handlers 101ms
+ ✓ tests/s5-bridge.test.ts > 1.3 change-log feeds — Workflow H: interruption, resume, old edits, removals, reorders > unsharing a watchlist sends removals only for that connection, never revealing unshared lists 97ms
+ ✓ tests/s4-bridge.test.ts > disconnect and history > owner actions work through the action registry 105ms
+ ✓ tests/s5-bridge.test.ts > 1.3 change-log feeds — Workflow H: interruption, resume, old edits, removals, reorders > memories and journal excerpts: withdrawn approval → tombstone; only the excerpt ever leaves 127ms
+ ✓ tests/s5-bridge.test.ts > 1.3 change-log feeds — Workflow H: interruption, resume, old edits, removals, reorders > journal (real JOURNAL functions): delete → tombstone; restore from Recently Deleted → excerpt returns 164ms
+ ✓ tests/s5-bridge.test.ts > 1.3 change-log feeds — Workflow H: interruption, resume, old edits, removals, reorders > completions: an old record edited today syncs today; un-completing becomes a tombstone 99ms
+ ✓ tests/s5-bridge.test.ts > 1.3 change-log feeds — Workflow H: interruption, resume, old edits, removals, reorders > cursors and checkpoints: bound to the connection, tamper-evident, short-lived; since=acked 98ms
+ ✓ tests/s5-bridge.test.ts > 1.3 change-log feeds — Workflow H: interruption, resume, old edits, removals, reorders > goals are a snapshot-only feed; mode must be valid 95ms
+ ✓ tests/s5-bridge.test.ts > No implicit relay (Ash HQ ↔ Specular HQ) > nothing received from Ash HQ reaches Specular HQ, by feed or by event 93ms
+ ✓ tests/s5-bridge.test.ts > Workflow F: authorised Ash HQ leisure windows shape planner suggestions; revoking stops it > a short window suggests an episode, a long one a film; nothing is written 91ms
+ ✓ tests/s5-bridge.test.ts > Workflow F: authorised Ash HQ leisure windows shape planner suggestions; revoking stops it > long window → film; Ash time constraint clamps it 98ms
+ ✓ tests/s5-bridge.test.ts > Workflow F: authorised Ash HQ leisure windows shape planner suggestions; revoking stops it > revoking the scope stops its influence immediately; stale windows are ignored 90ms
+ ✓ tests/s5-bridge.test.ts > Workflow F: authorised Ash HQ leisure windows shape planner suggestions; revoking stops it > time zones: a window in another zone is placed correctly 86ms
+ ✓ tests/s5-bridge.test.ts > Workflow G: approved research → Specular HQ, suggestions only > approve → signed notice acknowledged by the synthetic counterpart; no assignment, nothing created here 88ms
+
+ Test Files  3 passed (3)
+      Tests  62 passed (62)
+   Start at  18:33:34
+   Duration  3.81s (tests 86%, import 7%, transform 7%)
+

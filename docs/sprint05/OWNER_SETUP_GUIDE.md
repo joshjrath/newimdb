@@ -1,5 +1,67 @@
 # Owner setup guide — Sprint 05
 
+This covers what to set up after the Sprint 05 update: hosting variables, passkeys, your profile
+and sharing, the journal, spoiler settings, Library health and offline devices. The Ecosystem
+Bridge comes last. **None of this is done for you, and nothing here requires the bridge.**
+
+## Hosting variables
+| Variable | Needed? | What it does |
+|---|---|---|
+| `OWNER_PASSWORD` or `OWNER_PASSWORD_HASH` | Required (unchanged) | Password sign-in. It always works, even if every passkey is lost. |
+| `DATA_DIR` | Unchanged | Database, uploads and backups (the Railway volume). |
+| `PORT` | Railway sets it | The public profile's robots check calls the app on `127.0.0.1:$PORT`. |
+| `WEBAUTHN_RP_ID`, `WEBAUTHN_ORIGIN` | Recommended | The production host name and `https://` origin. Passkeys are then tied to that host and never to a request header. |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Optional | Web Push. Without them, reminders stay in the app. |
+| `BRIDGE_SECRET_KEY` | Only for outbound bridge notices | Encrypts outbound bridge tokens. Leave it unset until you enable a live connection. |
+| `BACKGROUND_JOBS=off`, `DATA_FREEZE=on` | Only during a migration window | Stop scheduled jobs, and block every write, during the backup and rehearsal steps in `DEPLOYMENT_CHECKLIST.md`. |
+
+## Passkeys (optional)
+*Studio → Devices*. Add a passkey (this asks for your password), name it, and revoke it at any
+time (also asks for your password). You can add several. Password sign-in is never removed. On
+iPhone, Safari's passkey sheet is untested here; please try it once with the checklist in
+`IOS_COMPATIBILITY_REPORT.md`.
+
+## Offline devices
+- On a phone, *Quick Capture* works offline. Changes are saved on the device and sent when you're
+  back online.
+- The chip in the header shows what is still only on the device.
+- *Studio → Devices* shows each change as applied, rejected (with the reason) or conflicted (with
+  a choice). Nothing is discarded without your confirmation.
+- Signing out with unsynced changes warns you and offers an export first.
+
+## Profile and sharing
+- *Profile* (`/profile`) is **private** by default.
+- Choose exactly which items, ratings, rankings and images appear; the preview shows exactly what
+  a visitor would see.
+- **Unlisted link:** create it, copy it (it's shown once) and revoke it at any time. Revoking takes
+  effect immediately, images included.
+- **Public mode** adds `/u`. It stays `noindex` unless you turn on "allow search engines".
+- Journal entries, private notes and attachments are never shared.
+
+## Journal
+- *Journal* (`/journal`) is private.
+- Link entries to titles, characters, moments and franchises. Dates can be exact, a month, a year
+  or unknown; nothing is back-dated for you.
+- Every edit keeps a revision.
+- To show an excerpt in Ash HQ, you approve that specific excerpt on the entry page. You can
+  withdraw it, and it's only sent if the bridge is connected and permitted.
+
+## Spoiler settings
+*Studio → Settings → Spoilers*:
+- **Show characters I've rated:** on by default.
+- **Let progress carry across adaptations:** off by default; it only applies to exact mappings.
+- **I finished this:** offered on completed titles whose episode marks have gaps. It treats every
+  episode as seen for spoiler purposes only. It never marks episodes watched or adds dates.
+
+## Library health
+*Studio → Library health* (`/studio/health`) runs 9 checks (orphans, missing artwork, duplicates
+and others).
+- It **never deletes anything**.
+- You can dismiss a finding, or reattach an orphaned record to the right title (with undo).
+- The first visit after the update is a good time to review what the Sprint 04 JSON backup bug may
+  have left.
+
+
 ## Ecosystem Bridge
 
 **Nothing connects on its own.** Connected apps stay off until you create a connection, grant permissions and — for
