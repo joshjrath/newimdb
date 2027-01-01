@@ -1,4 +1,5 @@
 import { getDb, nowIso, type DB } from "../../db";
+import { memoryShareChanged } from "../bridge/outbox";
 import { RepoError } from "../../errors";
 import { newUid } from "../../repo/eco/util";
 import { deleteUndoable, type Undoable } from "../../repo/eco/exactDelete";
@@ -162,15 +163,21 @@ export function updateMemory(p: MemoryPatch, db: DB = getDb()): MemoryView {
  */
 export function setMemoryShare(id: number, approved: boolean, confirm: boolean, db: DB = getDb()) {
   if (approved && !confirm) throw new RepoError("needs_confirmation", "Approving shares this memory with Ash HQ once it's connected. Confirm to continue.");
-  const r = db.prepare(`UPDATE memory SET share_ash = ?, updated_at = ? WHERE id = ?`).run(approved ? 1 : 0, nowIso(), id);
-  if (!r.changes) throw new RepoError("not_found", "That memory no longer exists.");
+  const before = db.prepare(`SELECT uid, share_ash FROM memory WHERE id = ?`).get(id) as { uid: string; share_ash: number } | undefined;
+  if (!before) throw new RepoError("not_found", "That memory no longer exists.");
+  db.transaction(() => {
+    db.prepare(`UPDATE memory SET share_ash = ?, updated_at = ? WHERE id = ?`).run(approved ? 1 : 0, nowIso(), id);
+    // Tell connected apps (Ash HQ) only when the approval actually changes: withdrawing sends a deletion.
+    if (Boolean(before.share_ash) !== approved) memoryShareChanged(db, before.uid, approved);
+  })();
   return getMemory(id, db)!;
 }
 
 export function deleteMemory(id: number, db: DB = getDb()): Undoable {
-  const m = db.prepare(`SELECT title FROM memory WHERE id = ?`).get(id) as { title: string } | undefined;
+  const m = db.prepare(`SELECT uid, title, share_ash FROM memory WHERE id = ?`).get(id) as { uid: string; title: string; share_ash: number } | undefined;
   if (!m) throw new RepoError("not_found", "That memory no longer exists.");
   const r = deleteUndoable(db, "memory", { id }, `Memory “${m.title}”`);
+  if (m.share_ash) memoryShareChanged(db, m.uid, false);
   removeFromIndex(db, "memory", id);
   return r;
 }

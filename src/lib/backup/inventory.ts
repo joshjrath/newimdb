@@ -299,7 +299,7 @@ export function buildInventory(db: DB, opts: { bytes?: number } = {}): Inventory
     ["push_subscription", "pushSubscriptions", `SELECT endpoint, label, created_at, revoked_at FROM push_subscription`, (r) => String(r.endpoint), false],
     ["bridge_connection", "connectedApps", `SELECT uid AS connection, app, label, base_url, status, protocol_version, created_at, revoked_at FROM bridge_connection`, (r) => String(r.connection), false],
     ["bridge_scope", "connectedAppScopes", `SELECT ${UID("bridge_connection", "x.connection_id")} AS connection, scope, direction, granted_at, revoked_at FROM bridge_scope x`, (r) => `${r.connection}|${r.scope}|${r.direction}`, false],
-    ["bridge_event", "syncHistory", `SELECT event_id, ${UID("bridge_connection", "x.connection_id")} AS connection, direction, type, resource, resource_id, origin_app, lineage, payload_hash, created_at FROM bridge_event x`, (r) => String(r.event_id), false],
+    ["bridge_event", "syncHistory", `SELECT event_id, ${UID("bridge_connection", "x.connection_id")} AS connection, direction, type, resource, resource_id, origin_app, lineage, payload_hash, created_at FROM bridge_event x WHERE type <> 'feed.pull'`, (r) => String(r.event_id), false],
     ["bridge_record", "importedAppRecords", `SELECT origin_app, origin_id, kind, data, version, received_at, deleted_at FROM bridge_record`, (r) => `${r.origin_app}|${r.origin_id}|${r.kind}`, false],
   ];
   for (const [table, name, sql, key, perTitle] of S4) if (has(table)) domain(name, q(db, sql), key, perTitle ? (r) => (r.uid ? String(r.uid) : null) : undefined);
