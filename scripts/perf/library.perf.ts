@@ -95,6 +95,38 @@ it("measures the large library", async () => {
       rows.push({ name, medianMs: -1, maxMs: -1, runs: 0, note: `not measured: ${(e as Error).message.slice(0, 80)}` });
     }
   }
+  // Sprint 04 areas.
+  const longAnime = (db.prepare(`SELECT s.media_id id, COUNT(*) n FROM episode e JOIN segment s ON s.id = e.segment_id GROUP BY s.media_id ORDER BY n DESC LIMIT 1`).get() as { id: number; n: number } | undefined) ?? { id: 0, n: 0 };
+  const bigFranchise = (db.prepare(`SELECT franchise_id id FROM franchise_member GROUP BY franchise_id ORDER BY COUNT(*) DESC LIMIT 1`).get() as { id: number } | undefined)?.id ?? 0;
+  const ceremony = (db.prepare(`SELECT id FROM award_ceremony ORDER BY id LIMIT 1`).get() as { id: number } | undefined)?.id ?? 0;
+  const s4: [string, string, (m: Record<string, (...a: unknown[]) => unknown>) => unknown][] = [
+    ["Search 2.0: 'amber' (all kinds)", "@/lib/s4/search", (m) => m.search("amber", { limit: 30 }, db)],
+    ["Search 2.0: 'the' (common word)", "@/lib/s4/search", (m) => m.search("the", { limit: 30 }, db)],
+    [`Anime: episode page 1 of the longest title (${longAnime.n} episodes)`, "@/lib/s4/anime/episodes", (m) => m.episodePage({ mediaId: longAnime.id, page: 1, pageSize: 100 }, db)],
+    ["Anime: episode page 10 of the longest title", "@/lib/s4/anime/episodes", (m) => m.episodePage({ mediaId: longAnime.id, page: 10, pageSize: 100 }, db)],
+    ["Anime: seasonal browse (2024)", "@/lib/s4/anime/season", (m) => m.seasonBrowse({ year: 2024 }, db)],
+    ["Universe Explorer: largest franchise", "@/lib/s4/anime/universe", (m) => m.universeView(bigFranchise, db)],
+    ["Characters: first page (20,000 characters)", "@/lib/s4/depth/characters", (m) => m.listCharacterItems({}, db)],
+    ["Characters: search 'a'", "@/lib/s4/depth/characters", (m) => m.listCharacterItems({ q: "a" }, db)],
+    ["Lore: all", "@/lib/s4/depth/lore", (m) => m.listLore({}, db)],
+    ["Awards: ceremony view", "@/lib/s4/depth/awards", (m) => m.ceremonyView(ceremony, db)],
+    ["Moments: first page (5,000)", "@/lib/s4/memory/moments", (m) => m.listMoments({}, db)],
+    ["Wiki: first page (3,000 notes)", "@/lib/s4/memory/wiki", (m) => m.listWikiNotes({}, db)],
+    ["Memory Vault: first page (1,500)", "@/lib/s4/memory/memories", (m) => m.listMemories({}, db)],
+    ["Metadata review queue", "@/lib/s4/memory/review", (m) => m.reviewQueue({ limit: 50 }, db)],
+    ["Collection: first page", "@/lib/s4/track/collection", (m) => m.listCollection({}, db)],
+    ["Collection: totals", "@/lib/s4/track/collection", (m) => m.collectionTotals(db)],
+    ["Challenges", "@/lib/s4/track/challenges", (m) => m.listChallenges(db)],
+  ];
+  for (const [name, mod, call] of s4) {
+    try {
+      const m = (await import(/* @vite-ignore */ mod)) as Record<string, (...a: unknown[]) => unknown>;
+      rows.push(time(name, () => call(m), 3));
+    } catch (e) {
+      rows.push({ name, medianMs: -1, maxMs: -1, runs: 0, note: `not measured: ${(e as Error).message.slice(0, 80)}` });
+    }
+  }
+
   try {
     const mod = "@/lib/intel/assistant";
     const a = (await import(/* @vite-ignore */ mod)) as Record<string, (...a: unknown[]) => unknown>;
