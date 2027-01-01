@@ -1,0 +1,23 @@
+Migration rehearsal: v33 → v35 large library (6,002 titles, synthetic)
+Source:  <scratch>/s04/rehearse-large/src/watch.db
+Source SHA-256: watch.db:7b2411e6ff4df9c194ab32473f3fcdd0329c9df4f6ae106b39b3acc9b4399611 watch.db-wal:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+Copy:    <scratch>/s05/data/mig/v33-large/watch.db (schema v33, 6002 titles, 126 tables, 280626 rows, 0 uploads referenced)
+PASS  source copy: integrity ok, foreign-key violations 0
+Steps:   sprint05 (this checkout)
+  sprint05 (this checkout): schema v35
+PASS  schema after migration: v35 (expected v35), 2664 ms
+PASS  migrated: integrity ok, foreign-key violations 0
+PASS  every pre-existing table row-by-row identical on its pre-existing columns (ids and values): 125 tables, 280626 rows
+      new tables (22): bridge_change, draft, draft_participant, draft_pick, external_rating, health_dismissal, history_event, journal_attachment, journal_entry, journal_link, journal_prompt_dismissal, journal_revision, matchup, profile, profile_item, profile_link, rating_reflection, taste_snapshot, tournament, tournament_entrant, tournament_log, tournament_match
+      new columns (13): bridge_connection.allowed_host, bridge_connection.retention, bridge_connection.last_sync_at, bridge_connection.last_error, bridge_cursor.snapshot_complete, bridge_event.scope, bridge_event.ack, bridge_event.next_attempt_at, bridge_record.scope, bridge_record.authorized, sync_receipt.resolved_at, sync_receipt.resolution, sync_receipt.media_id
+PASS  personal fingerprints identical (119 kinds before; 0 differ)
+      kinds that only exist in the newer schema (empty or new): syncDelivery
+PASS  uploads: 0 referenced, 0 missing, 0 changed
+      soft-deleted rows kept: 0 (compared with every other value above)
+PASS  pre-migration snapshots written: watch-2027-01-01T17-40-34-888Z-auto-before-schema-34.db
+PASS  first pre-migration snapshot is schema v33, integrity ok, 0 FK violations, row-for-row identical to the pre-migration copy
+PASS  reopened and re-ran migrations (opened with agent-a72c6a102b0883da7: schema v35): every table identical (147 tables)
+PASS  source database unchanged (SHA-256 identical after the rehearsal)
+Summary after: {"titles":6002,"types":{"anime":702,"book":700,"comic":250,"game":800,"manga":350,"movie":2500,"tv":700}}
+
+ALL CHECKS PASSED

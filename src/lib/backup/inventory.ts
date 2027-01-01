@@ -349,6 +349,7 @@ export function buildInventory(db: DB, opts: { bytes?: number; uploadsDir?: stri
           WHEN 'custom' THEN NULL
           ELSE ${SUBJ(kind, id)} END`;
   const ENTRANT = (id: string) => `(SELECT t.uid || '|' || e.seed FROM tournament_entrant e JOIN tournament t ON t.id = e.tournament_id WHERE e.id = ${id})`;
+  const hasColS5 = (t: string, c: string) => has(t) && q(db, `PRAGMA table_info(${t})`).some((x) => x.name === c);
   const S5: [string, string, string, ((r: Row) => string), boolean][] = [
     ["history_event", "historyEvents", `SELECT uid AS event, occurred_at, recorded_at, kind, subject, CASE WHEN x.subject_id IS NULL THEN NULL ELSE ${S5SUBJ("x.subject", "x.subject_id")} END AS ref, ${M("x")} AS uid, before_json, after_json, source, note FROM history_event x`, (r) => String(r.event), true],
     ["taste_snapshot", "tasteSnapshots", `SELECT period_key, taken_at, data FROM taste_snapshot`, (r) => String(r.period_key), false],
@@ -372,7 +373,8 @@ export function buildInventory(db: DB, opts: { bytes?: number; uploadsDir?: stri
     ["profile_link", "profileLinks", `SELECT token_hash, label, created_at, revoked_at, last_viewed_at FROM profile_link`, (r) => String(r.token_hash), false],
     ["bridge_change", "bridgeChanges", `SELECT seq, resource, resource_id, op, changed_at FROM bridge_change`, (r) => String(r.seq), false],
     ["health_dismissal", "healthDismissals", `SELECT check_key, subject_id, dismissed_at, note FROM health_dismissal`, (r) => `${r.check_key}|${r.subject_id}`, false],
-    ["sync_receipt", "syncReceipts", `SELECT op_id, device_id, action, args_hash, status, result, received_at, resolved_at, resolution, ${M("x")} AS uid FROM sync_receipt x`, (r) => String(r.op_id), false],
+    // Receipts exist since Sprint 04; the resolution columns and the title link arrive in v35 (NULL before), so an older library compares equal.
+    ["sync_receipt", "syncReceipts", `SELECT op_id, device_id, action, args_hash, status, result, received_at, ${hasColS5("sync_receipt", "resolved_at") ? "resolved_at, resolution" : "NULL AS resolved_at, NULL AS resolution"}, ${hasColS5("sync_receipt", "media_id") ? M("x") : "NULL"} AS uid FROM sync_receipt x`, (r) => String(r.op_id), false],
   ];
   // Ids inside JSON (tournament log details, matchup story positions) are compared by stable reference.
   const S5_JSON: Record<string, (r: Row) => Row> = {

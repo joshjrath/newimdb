@@ -1,0 +1,7 @@
+A: <scratch>/s05/data/mig/v24-direct/watch.db
+B: <scratch>/s05/data/mig/v24-step/watch.db
+PASS  schema definitions identical (tables, columns, indexes, triggers)
+PASS  every table row-by-row identical (147 tables)
+PASS  personal fingerprints identical (0 differ)
+
+ALL CHECKS PASSED

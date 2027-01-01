@@ -1,0 +1,22 @@
+Migration rehearsal: v29 → v35 (Sprint 03 final, with uploads)
+Source:  <scratch>/s03/final/via27/watch.db
+Source SHA-256: watch.db:89bd1633ed3c2044cee8828bab9ef500790ad60b9503a9608171d28f78145c7d watch.db-wal:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+Copy:    <scratch>/s05/data/mig/v29/watch.db (schema v29, 28 titles, 81 tables, 556 rows, 56 uploads referenced)
+PASS  source copy: integrity ok, foreign-key violations 0
+Steps:   sprint05 (this checkout)
+  sprint05 (this checkout): schema v35
+PASS  schema after migration: v35 (expected v35), 289 ms
+PASS  migrated: integrity ok, foreign-key violations 0
+PASS  every pre-existing table row-by-row identical on its pre-existing columns (ids and values): 80 tables, 556 rows
+      new tables (67): adaptation_map, award_category, award_ceremony, award_nominee, bridge_change, bridge_connection, bridge_cursor, bridge_event, bridge_nonce, bridge_record, bridge_scope, character_relation, credit, draft, draft_participant, draft_pick, episode_meta, episode_review, episode_rewatch, external_rating, game_item, hall_of_fame, health_dismissal, history_event, import_batch, journal_attachment, journal_entry, journal_link, journal_prompt_dismissal, journal_revision, lore_entity, lore_link, matchup, media_pref, memory, memory_link, moment, moment_character, moment_list, moment_list_item, passkey, profile, profile_item, profile_link, push_subscription, rating_history, rating_reflection, rating_template, review_dismissal, run_detail, story_part, story_part_range, subject_rating, subject_score, sync_receipt, taste_snapshot, theme_song, tournament, tournament_entrant, tournament_log, tournament_match, viewing_order, viewing_order_item, webauthn_challenge, wiki_link, wiki_note, wiki_revision
+      new columns (32): character.aliases, character.version_label, character.version_of, character.franchise_id, character_role.first_segment_id, character_role.first_episode_id, character_role.first_unit_id, character_role.first_certainty, character_role.continuity, goal.title, goal.kind, goal.ref, goal.starts_on, goal.ends_on, goal.completed_at, goal.archived_at, goal.note, import_record.batch_id, import_record.fields, media_access.condition, media_access.price_cents, media_access.currency, media_access.acquired_on, media_access.wishlist, media_access.collector, media_access.shelf, media_detail.subtype, media_detail.track_template, rating_criterion.description, undo_entry.entity, undo_entry.entity_id, undo_entry.expires_at
+PASS  personal fingerprints identical (69 kinds before; 0 differ)
+PASS  uploads: 56 referenced, 0 missing, 0 changed
+      soft-deleted rows kept: 0 (compared with every other value above)
+PASS  pre-migration snapshots written: watch-2027-01-01T17-40-30-974Z-auto-before-schema-30.db
+PASS  first pre-migration snapshot is schema v29, integrity ok, 0 FK violations, row-for-row identical to the pre-migration copy
+PASS  reopened and re-ran migrations (opened with agent-a72c6a102b0883da7: schema v35): every table identical (147 tables)
+PASS  source database unchanged (SHA-256 identical after the rehearsal)
+Summary after: {"titles":28,"types":{"anime":6,"book":3,"comic":2,"game":3,"manga":2,"movie":11,"tv":1}}
+
+ALL CHECKS PASSED
