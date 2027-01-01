@@ -13,6 +13,7 @@
  * lacks, afterwards.
  */
 import { nowIso, type DB } from "../db";
+import { matchupFactorsIn, matchupFactorsOut, tournamentDetailIn, tournamentDetailOut } from "../backup/jsonRefs";
 
 type Row = Record<string, unknown>;
 type Ref =
@@ -59,6 +60,13 @@ interface Spec {
    * in place from the library's own stable references (see repointEco).
    */
   repoint?: { key: string[]; cols: string[] };
+  /**
+   * Sprint 05: plain-id links (no foreign key) that may legitimately point at a row that no longer
+   * exists (a tournament match deleted by a redraw). Unresolved, they are kept as an orphan marker and
+   * restored with the old id when no row has it, else -old: never NULL (which would change their
+   * meaning), never another row's id.
+   */
+  orphanKeep?: string[];
 }
 /** In dependency order: a row's references are always restored before it. */
 export const ECO_TABLES: Spec[] = [
@@ -164,7 +172,7 @@ export const ECO_TABLES: Spec[] = [
   { table: "tournament", cols: ["uid", "name", "entrant_kind", "format", "seeding", "status", "draft_id", "rules", "created_at", "updated_at", "completed_at", "deleted_at"], refs: { draft_id: "draft" }, optional: ["draft_id"], deferred: { champion_id: "entrant" } },
   { table: "tournament_entrant", cols: ["tournament_id", "seed", "entity", "entity_id", "custom_label", "group_label"], refs: { tournament_id: "tournament" }, manualKey: ["tournament_id", "seed"], repoint: { key: ["tournament_id", "seed"], cols: ["entity_id"] } },
   { table: "tournament_match", cols: ["tournament_id", "stage", "round", "slot", "a_id", "b_id", "winner_id", "tiebreak", "note", "decided_at"], refs: { tournament_id: "tournament", a_id: "entrant", b_id: "entrant", winner_id: "entrant" }, optional: ["a_id", "b_id", "winner_id"], relink: ["a_id", "b_id", "winner_id"], manualKey: ["tournament_id", "stage", "round", "slot"] },
-  { table: "tournament_log", cols: ["tournament_id", "match_id", "action", "winner_id", "detail", "at"], refs: { tournament_id: "tournament", match_id: "tournament_match", winner_id: "entrant" }, optional: ["match_id", "winner_id"], soft: ["match_id", "winner_id"], manualKey: ["tournament_id", "at", "action", "match_id", "winner_id", "detail"] },
+  { table: "tournament_log", cols: ["tournament_id", "match_id", "action", "winner_id", "detail", "at"], refs: { tournament_id: "tournament", match_id: "tournament_match", winner_id: "entrant" }, optional: ["match_id", "winner_id"], orphanKeep: ["match_id", "winner_id"], manualKey: ["tournament_id", "at", "action", "match_id", "winner_id", "detail"] },
   { table: "matchup", cols: ["uid", "title", "a_character_id", "b_character_id", "a_version", "b_version", "conditions", "factors", "conclusion", "winner", "created_at", "updated_at", "deleted_at"], refs: { a_character_id: "character", b_character_id: "character" }, optional: ["a_character_id", "b_character_id"], soft: ["a_character_id", "b_character_id"], relink: ["a_character_id", "b_character_id"] },
   { table: "journal_entry", cols: ["uid", "title", "body", "entry_date", "date_precision", "moods", "favourite", "share_excerpt", "share_approved_at", "prompt_key", "created_at", "updated_at", "deleted_at"] },
   { table: "journal_revision", cols: ["entry_id", "title", "body", "saved_at"], refs: { entry_id: "journal" }, manualKey: ["entry_id", "saved_at", "title", "body"] },
@@ -316,6 +324,7 @@ export function exportEco(db: DB): EcoBackup {
       for (const [c, ref] of Object.entries(t.refs ?? {})) {
         const v = enc(ref, r[c]);
         if (v === undefined) {
+          if (t.orphanKeep?.includes(c)) { o[c] = `${ORPHAN}${Math.abs(Number(r[c]))}`; continue; }
           if (t.soft?.includes(c)) { o[c] = null; continue; } // history keeps the row, without the dead link
           continue rows; // dangling reference: nothing to keep
         }
@@ -343,6 +352,9 @@ export function exportEco(db: DB): EcoBackup {
           }
         }
       }
+      // Ids inside JSON columns, by stable reference (src/lib/backup/jsonRefs.ts).
+      if (t.table === "tournament_log") o.detail = tournamentDetailOut(db, Number(r.tournament_id), r.detail);
+      if (t.table === "matchup") o.factors = matchupFactorsOut(db, r.factors);
       out.push(o);
     }
     if (t.table === "app_setting")
@@ -429,6 +441,12 @@ export function importEco(db: DB, eco: EcoBackup, result: EcoImportResult = { in
       for (const [c, ref] of Object.entries(t.refs ?? {})) {
         if (t.table === "reading_unit" && c === "parent_id") continue;
         if (r[c] == null) continue;
+        if (t.orphanKeep?.includes(c) && typeof r[c] === "string" && (r[c] as string).startsWith(ORPHAN)) {
+          const old = Number((r[c] as string).slice(ORPHAN.length));
+          const target = REF_TABLE[ref];
+          o[c] = target && db.prepare(`SELECT 1 FROM ${target} WHERE id = ?`).get(old) ? -old : old; // never another row's id
+          continue;
+        }
         const id = dec(ref, r[c]);
         if (id == null) {
           // A missing optional link (edition, run, space on a session…) is dropped, not the row.
@@ -466,6 +484,8 @@ export function importEco(db: DB, eco: EcoBackup, result: EcoImportResult = { in
         bump(result.unresolved, t.table);
         continue;
       }
+      if (t.table === "tournament_log" && o.tournament_id != null) o.detail = tournamentDetailIn(db, Number(o.tournament_id), o.detail);
+      if (t.table === "matchup") o.factors = matchupFactorsIn(db, o.factors);
       const relink = () => {
         const key = t.cols.includes("uid") ? ["uid"] : t.manualKey;
         if (key && t.relink) for (const c of t.relink) if (o[c] != null) db.prepare(`UPDATE ${t.table} SET ${c} = ? WHERE ${key.map((k) => `${k} IS ?`).join(" AND ")} AND ${c} IS NULL`).run(o[c], ...key.map((k) => o[k]));
@@ -590,7 +610,23 @@ export function repointEco(db: DB, libraryEco: EcoBackup): number {
       }
     }
   }
+  // Matchup story positions (ids inside JSON): re-resolved only when every position still resolves.
+  if (hasTable(db, "matchup"))
+    for (const r of libraryEco.tables.matchup ?? []) {
+      const next = matchupFactorsIn(db, r.factors);
+      if (typeof next !== "string" || typeof r.factors !== "string" || positionCount(next) !== positionCount(r.factors)) continue;
+      changed += db.prepare(`UPDATE matchup SET factors = ? WHERE uid = ? AND factors IS NOT ?`).run(next, r.uid, next).changes;
+    }
   return changed;
+}
+
+/** Positions in a matchup's factors JSON that are set (either form). */
+function positionCount(json: string): number {
+  try {
+    const d = JSON.parse(json) as { aPos?: unknown; bPos?: unknown; factors?: { position?: unknown }[] };
+    const set = (p: unknown) => (p && typeof p === "object" && ((p as { mediaId?: unknown }).mediaId != null || (p as { media?: unknown }).media != null) ? 1 : 0);
+    return set(d.aPos) + set(d.bPos) + (Array.isArray(d.factors) ? d.factors.reduce((n, f) => n + set(f?.position), 0) : 0);
+  } catch { return -1; }
 }
 
 /** Only the given tables of an ecosystem export (the other parts are left empty). */

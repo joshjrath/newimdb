@@ -44,7 +44,14 @@ export function sprint05Library(db: DB) {
   x(`INSERT INTO tournament_log (tournament_id, match_id, action, winner_id, at) VALUES (?, ?, 'pick', ?, ?)`, tn, m2, e3, "2026-12-01T10:00:01.000Z");
   x(`INSERT INTO tournament_log (tournament_id, match_id, action, winner_id, detail, at) VALUES (?, ?, 'undo', NULL, '{"was":"b"}', ?)`, tn, m2, "2026-12-01T10:00:02.000Z");
   x(`INSERT INTO tournament_log (tournament_id, action, at) VALUES (?, 'complete', ?)`, tn, "2026-12-01T10:00:03.000Z");
+  // Plain ids inside log details (entrants), and a log row whose match was deleted by a redraw.
+  x(`INSERT INTO tournament_log (tournament_id, match_id, action, winner_id, detail, at) VALUES (?, ?, 'correct', ?, ?, ?)`, tn, m2, e2, JSON.stringify({ from: e3, to: e2, tiebreak: null }), "2026-12-01T10:00:04.000Z");
+  x(`INSERT INTO tournament_log (tournament_id, match_id, action, detail, at) VALUES (?, 987654, 'undo', ?, ?)`, tn, JSON.stringify({ previousWinner: e4, bracketCleared: true, matches: [{ round: 1, slot: 1, a: e1, b: e4, winner: e4 }], order: [e1, e2, e3, e4] }), "2026-12-01T10:00:05.000Z");
   x(`INSERT INTO matchup (uid, title, a_character_id, b_character_id, factors, winner, created_at, updated_at) VALUES ('mu1', 'Aster vs Vex', ?, ?, '[{"label":"speed","kind":"documented"}]', 'a', ?, ?)`, hero.id, rival.id, T, T);
+  // A matchup tied to story positions (title / episode ids inside its JSON).
+  const ep = db.prepare(`SELECT e.id FROM episode e JOIN segment s ON s.id = e.segment_id WHERE s.media_id = ? ORDER BY e.id LIMIT 1`).get(show.id) as { id: number } | undefined;
+  x(`INSERT INTO matchup (uid, title, a_character_id, b_character_id, factors, winner, created_at, updated_at) VALUES ('mu2', 'Aster vs Vex, later', ?, ?, ?, 'b', ?, ?)`, hero.id, rival.id,
+    JSON.stringify({ v: 1, aPos: { mediaId: show.id, episodeId: ep?.id ?? null }, bPos: { mediaId: game.id }, factors: [{ id: "f1", key: "speed", label: "Speed", a: "x", b: "y", edge: "a", basis: "documented", position: { mediaId: show.id, episodeId: ep?.id ?? null } }] }), T, T);
 
   // Journal
   const j1 = x(`INSERT INTO journal_entry (uid, title, body, entry_date, moods, favourite, share_excerpt, share_approved_at, created_at, updated_at) VALUES ('je1', 'Finale night', 'It landed.', '2026-11-30', '["elated"]', 1, 'It landed.', ?, ?, ?)`, T, T, T);

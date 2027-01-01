@@ -16,6 +16,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import type Database from "better-sqlite3";
+import { matchupFactorsOut, tournamentDetailOut } from "./jsonRefs.ts";
 
 type DB = Database.Database;
 type Row = Record<string, unknown>;
@@ -359,7 +360,7 @@ export function buildInventory(db: DB, opts: { bytes?: number; uploadsDir?: stri
     ["tournament", "tournaments", `SELECT uid AS tournament, name, entrant_kind, format, seeding, status, ${UID("draft", "x.draft_id")} AS draft, rules, ${ENTRANT("x.champion_id")} AS champion, created_at, updated_at, completed_at, deleted_at FROM tournament x`, (r) => String(r.tournament), false],
     ["tournament_entrant", "tournamentEntrants", `SELECT ${UID("tournament", "x.tournament_id")} AS tournament, seed, entity, ${S5SUBJ("x.entity", "x.entity_id")} AS ref, custom_label, group_label FROM tournament_entrant x`, (r) => `${r.tournament}|${r.seed}`, false],
     ["tournament_match", "tournamentMatches", `SELECT ${UID("tournament", "x.tournament_id")} AS tournament, stage, round, slot, ${ENTRANT("x.a_id")} AS a, ${ENTRANT("x.b_id")} AS b, ${ENTRANT("x.winner_id")} AS winner, tiebreak, note, decided_at FROM tournament_match x`, (r) => `${r.tournament}|${r.stage}|${r.round}|${r.slot}`, false],
-    ["tournament_log", "tournamentLog", `SELECT ${UID("tournament", "x.tournament_id")} AS tournament, (SELECT t.uid || '|' || m.stage || '|' || m.round || '|' || m.slot FROM tournament_match m JOIN tournament t ON t.id = m.tournament_id WHERE m.id = x.match_id) AS match, action, ${ENTRANT("x.winner_id")} AS winner, detail, at FROM tournament_log x`, (r) => `${r.tournament}|${r.at}|${r.action}|${r.match ?? ""}`, false],
+    ["tournament_log", "tournamentLog", `SELECT ${UID("tournament", "x.tournament_id")} AS tournament, (SELECT t.uid || '|' || m.stage || '|' || m.round || '|' || m.slot FROM tournament_match m JOIN tournament t ON t.id = m.tournament_id WHERE m.id = x.match_id) AS match, action, ${ENTRANT("x.winner_id")} AS winner, detail, at, x.tournament_id AS tid FROM tournament_log x`, (r) => `${r.tournament}|${r.at}|${r.action}|${r.match ?? ""}`, false],
     ["matchup", "matchups", `SELECT uid AS matchup, title, ${UID("character", "x.a_character_id")} AS a_character, ${UID("character", "x.b_character_id")} AS b_character, a_version, b_version, conditions, factors, conclusion, winner, created_at, updated_at, deleted_at FROM matchup x`, (r) => String(r.matchup), false],
     ["journal_entry", "journalEntries", `SELECT uid AS entry, title, body, entry_date, date_precision, moods, favourite, share_excerpt, share_approved_at, prompt_key, created_at, updated_at, deleted_at FROM journal_entry`, (r) => String(r.entry), false],
     ["journal_link", "journalLinks", `SELECT ${UID("journal_entry", "x.entry_id")} AS entry, subject, ${S5SUBJ("x.subject", "x.subject_id")} AS ref FROM journal_link x`, (r) => `${r.entry}|${r.subject}|${r.ref}`, false],
@@ -373,7 +374,12 @@ export function buildInventory(db: DB, opts: { bytes?: number; uploadsDir?: stri
     ["health_dismissal", "healthDismissals", `SELECT check_key, subject_id, dismissed_at, note FROM health_dismissal`, (r) => `${r.check_key}|${r.subject_id}`, false],
     ["sync_receipt", "syncReceipts", `SELECT op_id, device_id, action, args_hash, status, result, received_at, resolved_at, resolution, ${M("x")} AS uid FROM sync_receipt x`, (r) => String(r.op_id), false],
   ];
-  for (const [table, name, sql, key, perTitle] of S5) if (has(table)) domain(name, q(db, sql), key, perTitle ? (r) => (r.uid ? String(r.uid) : null) : undefined);
+  // Ids inside JSON (tournament log details, matchup story positions) are compared by stable reference.
+  const S5_JSON: Record<string, (r: Row) => Row> = {
+    tournamentLog: ({ tid, ...r }) => ({ ...r, detail: tournamentDetailOut(db, Number(tid), r.detail) }),
+    matchups: (r) => ({ ...r, factors: matchupFactorsOut(db, r.factors) }),
+  };
+  for (const [table, name, sql, key, perTitle] of S5) if (has(table)) domain(name, S5_JSON[name] ? q(db, sql).map(S5_JSON[name]) : q(db, sql), key, perTitle ? (r) => (r.uid ? String(r.uid) : null) : undefined);
   // Recently deleted, still recoverable (undo snapshots). Listed as personal so a migration or a
   // full-backup restore proves they survived; a logical (JSON) backup can't carry them (they restore by
   // row id), which BACKUP_RESTORE_REPORT.md documents.

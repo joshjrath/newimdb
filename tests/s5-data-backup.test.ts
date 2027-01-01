@@ -71,6 +71,20 @@ describe("Sprint 05 records: backup and restore", () => {
     expect(db.prepare(`SELECT e.seed, e.entity FROM tournament t JOIN tournament_entrant e ON e.id = t.champion_id`).get()).toEqual({ seed: 1, entity: "media" });
     expect(db.prepare(`SELECT COUNT(*) n FROM tournament_match WHERE winner_id IS NOT NULL`).get()).toEqual({ n: 3 });
     expect(db.prepare(`SELECT d.uid FROM draft c JOIN draft d ON d.id = c.copied_from WHERE c.uid = 'dr2'`).get()).toEqual({ uid: "dr1" });
+    // ids inside JSON follow their records: log details name the same entrants (by seed), a match
+    // deleted by a redraw stays a dangling plain id (negated, never NULL or another match), and
+    // matchup story positions point at the same title and episode
+    const seedOf = (id: unknown) => (db.prepare(`SELECT seed FROM tournament_entrant WHERE id = ?`).get(id) as { seed: number }).seed;
+    const corr = JSON.parse((db.prepare(`SELECT detail FROM tournament_log WHERE action = 'correct'`).get() as { detail: string }).detail);
+    expect([seedOf(corr.from), seedOf(corr.to)]).toEqual([3, 2]);
+    const clr = db.prepare(`SELECT match_id, detail FROM tournament_log WHERE detail LIKE '%bracketCleared%'`).get() as { match_id: number; detail: string };
+    expect(clr.match_id).toBe(987654);
+    expect(db.prepare(`SELECT 1 FROM tournament_match WHERE id = 987654`).get()).toBeUndefined();
+    expect(JSON.parse(clr.detail).order.map(seedOf)).toEqual([1, 2, 3, 4]);
+    const mu = JSON.parse((db.prepare(`SELECT factors FROM matchup WHERE uid = 'mu2'`).get() as { factors: string }).factors);
+    const uidOf = (id: number) => (db.prepare(`SELECT uid FROM media WHERE id = ?`).get(id) as { uid: string }).uid;
+    expect(uidOf(mu.aPos.mediaId)).toBe(uidOf(mu.factors[0].position.mediaId));
+    expect(mu.bPos.mediaId).toBeGreaterThan(0);
     // bridge checkpoints keep their sequence numbers; profile links keep working (hash kept)
     expect(db.prepare(`SELECT seq FROM bridge_change ORDER BY seq`).all()).toEqual([{ seq: 7 }, { seq: 12 }]);
     expect(db.prepare(`SELECT token_hash, revoked_at IS NOT NULL r FROM profile_link ORDER BY token_hash`).all()).toEqual([{ token_hash: "fixture-token-hash", r: 0 }, { token_hash: "fixture-token-hash-2", r: 1 }]);
@@ -104,6 +118,10 @@ describe("Sprint 05 records: backup and restore", () => {
     expect(getDb().prepare(`SELECT media_id FROM history_event WHERE uid = 'he1'`).get()).toEqual({ media_id: newShow });
     expect(getDb().prepare(`SELECT entity_id FROM tournament_entrant WHERE seed = 1`).get()).toEqual({ entity_id: newShow });
     expect(getDb().prepare(`SELECT media_id FROM sync_receipt WHERE op_id = 'op-applied'`).get()).toEqual({ media_id: newShow });
+    const mu = JSON.parse((getDb().prepare(`SELECT factors FROM matchup WHERE uid = 'mu2'`).get() as { factors: string }).factors);
+    expect(mu.aPos.mediaId).toBe(newShow);
+    expect(mu.factors[0].position.mediaId).toBe(newShow);
+    if (mu.aPos.episodeId != null) expect(getDb().prepare(`SELECT s.media_id FROM episode e JOIN segment s ON s.id = e.segment_id WHERE e.id = ?`).get(mu.aPos.episodeId)).toEqual({ media_id: newShow });
   });
 
   it("a Sprint 04 backup (no Sprint 05 tables) never empties Sprint 05 records on a replace restore", async () => {
