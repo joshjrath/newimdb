@@ -503,3 +503,12 @@ main { padding: 16px 28px 96px 20px; }
    the "on" colour, so 4.5 looked like 5). Display stars were already right. */
 .star-input .star-half > svg { color: rgba(255, 255, 255, 0.16); }
 .star-input .star-half-fill { color: var(--yellow); }
+
+/* Background job outcomes (Data health). */
+.job-outcome { display: inline-flex; align-items: center; gap: 6px; margin: 0 8px; font-size: 12px; font-weight: 600; color: var(--ink2); white-space: nowrap; }
+.job-outcome::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.job-outcome.o-ok, .job-outcome.o-nothing_to_do { color: var(--ok); }
+.job-outcome.o-failed, .job-outcome.o-stalled { color: var(--warn); }
+.job-outcome.o-running::before { animation: job-pulse 1.2s ease-in-out infinite; }
+@keyframes job-pulse { 50% { opacity: 0.25; } }
+@media (prefers-reduced-motion: reduce) { .job-outcome.o-running::before { animation: none; } }

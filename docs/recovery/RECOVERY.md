@@ -220,3 +220,52 @@ Merge restore carries every existing link to a replaced title across, including 
 - **Merges and folds** move every relationship. Differing values are kept on the surviving title and recorded for review, never discarded.
 - **Clean-up** never deletes an episode or season you marked (watched, skipped, rated, filler, favourite, solo/together, dated) or one that a folded title points at.
 - **Automatic status** never overrides a status you picked, even at 100%.
+
+## 10. Sprint 02 changes that affect recovery
+
+**Migrations now fail closed.** Before any schema change the app copies the database
+(`backups/…-auto-before-schema-N.db`) and *verifies the copy* (integrity check, schema version,
+table list and row counts). If the copy can't be made or doesn't verify (e.g. the disk is full),
+the app refuses to start on the old schema with "Not updating the library from schema N… Nothing
+was changed" — the database is left exactly as it was. Free space (or fix permissions) and start
+again. A database from a *newer* app version is refused instead of being modified.
+
+**Schema v26 (table rebuild, identity preserving).** `media` and `ranking_item` are rebuilt to
+widen their CHECK constraints to games, books, manga and comics. The rebuild runs in one
+transaction with foreign keys checked, keeps every row id, index and trigger, and compares a
+digest of every table before and after; any difference rolls it back. Tested, including a process
+killed mid-rebuild (`tests/migrationSafety.test.ts`).
+
+**Schema v27 (additive).** New tables for the ecosystem (editions, access, runs, sessions,
+milestones, reading units/marks, collected issues, rating criteria and scores, characters,
+board entries, franchises, relations, queue, plans, release events, spaces and shared marks,
+services, availability, saved filters, goals, settings, history corrections, job status,
+provider cache), new columns with defaults on `arc`, `ranking_board`, `list` and `list_item`,
+and triggers that keep `media_external_id` in step with the id columns.
+
+**Rolling back the code after v26/v27.** The Sprint 01 code can read a v27 database (it ignores
+the new tables), but it must not see game/book/manga/comic titles: its pages assume the three
+screen kinds. The safe rollback is to restore the verified `auto-before-schema-26` copy (or the
+pre-deploy backup) rather than running old code on a migrated database. Anything logged after the
+migration would then need re-entering; take a JSON backup (v3) first so it can be merged back.
+
+**JSON backup v3.** Adds every new record with stable references (titles by uid, units by
+title/kind/continuity/number, episodes by title/season position/number). Restore rules:
+- older v1/v2 files still restore;
+- *merge* restore never silently overwrites a title you changed after the backup was made — those
+  are skipped and reported unless you tick "replace them too";
+- when a title is rebuilt from the backup, the library's own records for it (sessions, marks,
+  plans…) that the backup lacks are put back afterwards;
+- *replace* only clears standalone records (services, spaces, characters, franchises, plans,
+  goals, settings, criteria, saved filters, history corrections) when the backup contains its own copy.
+
+**Background job switches (semantic change).** `BACKGROUND_JOBS=off` stops the whole scheduler.
+`EPISODE_SYNC=off` now stops **only** the episode-title sync; it no longer stops every job. If you
+relied on `EPISODE_SYNC=off` to keep all automation off, set `BACKGROUND_JOBS=off` as well before
+deploying. The data freeze (`DATA_FREEZE`, on unless set to `off`) still blocks every destructive
+job, even when run by hand.
+
+**Catalogue providers.** Games (IGDB), books (Open Library), manga (AniList) and comics (Comic Vine)
+are searched only with the words you type; IGDB and Comic Vine need keys
+(`IGDB_CLIENT_ID`/`IGDB_CLIENT_SECRET`, `COMICVINE_API_KEY`) and say so when missing. Sample
+results exist only with `CATALOG_FIXTURES=1` and are labelled "Sample data (not live)".
