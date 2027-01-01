@@ -120,8 +120,6 @@ h3 { font-family: var(--ui); letter-spacing: -0.01em; }
 .rail nav a[aria-current="page"] { background: var(--glass-2); color: var(--ink); }
 .rail nav a[aria-current="page"] .dot { background: var(--cat); }
 .rail h3 { color: var(--dim); margin: 22px 0 6px; font-size: 10.5px; }
-.rail nav.studio a { padding: 8px 12px; font-size: var(--t-sm); border-radius: 10px; color: var(--ink3); min-height: 36px; }
-.rail nav.studio a[aria-current="page"] { background: var(--glass-2); color: var(--ink); }
 .rail .live { background: var(--glass); border: 1px solid var(--glass-line); }
 
 main { padding: 16px 28px 96px 20px; }

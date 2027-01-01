@@ -84,7 +84,7 @@ export function RailNav({ depts, kinds, total, fallback }: { depts: NavDept[]; k
         ))}
       </nav>
       {studio && (
-        <nav className="dept-nav dept-nav-studio" aria-label="Studio">
+        <nav className="dept-nav dept-nav-studio studio" aria-label="Studio">
           <div className="dept-group">
             <Link className="dept dept-studio" href={studio.href} aria-current={here === "studio" ? (path === studio.href ? "page" : "true") : undefined}>
               <Icon d={studio.icon} />

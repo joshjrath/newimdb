@@ -227,3 +227,10 @@ main.ux-bare .ux-error { min-height: 0; width: 100%; }
 .ux-nextup.compact { margin: 6px 0 0; }
 .ux-nextup.compact .ux-nextup-btn { width: 100%; padding: 0 10px; font-size: 13px; justify-content: center; }
 .ux-nextup.compact .ux-nextup-done { width: 100%; justify-content: center; font-size: 13px; }
+
+/* Phones: anything scrolled into view (keyboard focus, "jump to", find-in-page, scrollIntoView)
+   lands clear of the fixed top bar and the tab bar instead of underneath them. */
+@media (max-width: 860px) {
+  html { scroll-padding-top: calc(64px + env(safe-area-inset-top)); scroll-padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+}
+@media (min-width: 861px) { html { scroll-padding-top: 24px; scroll-padding-bottom: 24px; } }
