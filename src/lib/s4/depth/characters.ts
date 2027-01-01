@@ -66,16 +66,25 @@ export function listCharacterItems(
   // Search only ever matches what you're allowed to see (a hidden name can't be probed by searching).
   const visibleAll = rows.filter((r) => vis.get(Number(r.id))?.visible !== false);
   const hiddenRows = rows.length - visibleAll.length;
-  const allApps = visibleAll.length
-    ? all<{ character_id: number; media_id: number; title: string; type: MediaType; role: Role }>(db, `SELECT r.character_id, r.media_id, m.title, m.type, r.role FROM character_role r JOIN media m ON m.id = r.media_id WHERE r.character_id IN (SELECT value FROM json_each(?)) ORDER BY m.year, m.title`, JSON.stringify(visibleAll.map((r) => Number(r.id))))
-    : [];
-  const apps = allApps.filter((x) => revealedOn(vis.get(x.character_id), x.media_id));
-  const appsOf = (id: number) => apps.filter((x) => x.character_id === id);
-  const visible = visibleAll.filter((r) => (!opts.role || appsOf(Number(r.id)).some((x) => x.role === opts.role)) && (!opts.kind || appsOf(Number(r.id)).some((x) => x.type === opts.kind)));
-  const matched = term ? visible.filter((r) => String(r.name).toLowerCase().includes(term) || parseList(r.aliases).some((a) => a.toLowerCase().includes(term))) : visible;
+  // Appearances: for every visible character only when a role/format filter needs them, otherwise
+  // just for the page being shown. Grouped by character (no per-character scans).
+  type App = { character_id: number; media_id: number; title: string; type: MediaType; role: Role };
+  const loadApps = (ids: number[]) => {
+    const m = new Map<number, App[]>();
+    if (!ids.length) return m;
+    for (const x of all<App>(db, `SELECT r.character_id, r.media_id, m.title, m.type, r.role FROM character_role r JOIN media m ON m.id = r.media_id WHERE r.character_id IN (SELECT value FROM json_each(?)) ORDER BY m.year, m.title`, JSON.stringify(ids)))
+      if (revealedOn(vis.get(x.character_id), x.media_id)) m.set(x.character_id, [...(m.get(x.character_id) ?? []), x]);
+    return m;
+  };
+  const needAll = !!(opts.role || opts.kind);
+  const byName = term ? visibleAll.filter((r) => String(r.name).toLowerCase().includes(term) || parseList(r.aliases).some((a) => a.toLowerCase().includes(term))) : visibleAll;
+  let appMap = needAll ? loadApps(byName.map((r) => Number(r.id))) : new Map<number, App[]>();
+  const appsOf = (id: number) => appMap.get(id) ?? [];
+  const matched = needAll ? byName.filter((r) => (!opts.role || appsOf(Number(r.id)).some((x) => x.role === opts.role)) && (!opts.kind || appsOf(Number(r.id)).some((x) => x.type === opts.kind))) : byName;
   // With a role/format filter, hidden characters are counted without checking the filter (a count never names anyone).
   const hidden = hiddenRows;
   const slice = matched.slice((page - 1) * pageSize, page * pageSize);
+  if (!needAll) appMap = loadApps(slice.map((r) => Number(r.id)));
   return {
     items: slice.map((r) => {
       const a = appsOf(Number(r.id));
