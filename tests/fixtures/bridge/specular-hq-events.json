@@ -1,0 +1,7 @@
+{
+  "_comment": "FICTIONAL contract fixtures for the PROVISIONAL Ecosystem Bridge v0.1 (synthetic Specular HQ).",
+  "events": [
+    { "protocol": "0.1", "event_id": "shq-evt-00000001", "type": "upsert", "resource": "research_priority", "resource_id": "shq-rp-100", "origin_app": "specular_hq", "lineage": ["specular_hq"], "occurred_at": "2027-01-01T10:00:00Z", "schema_version": "1", "version": "2027-01-01T10:00:00Z", "data": { "topic": "Starfall", "priority": "high" } },
+    { "protocol": "0.1", "event_id": "shq-evt-00000002", "type": "upsert", "resource": "availability", "resource_id": "shq-av-100", "origin_app": "specular_hq", "lineage": ["specular_hq"], "occurred_at": "2027-01-01T10:00:00Z", "schema_version": "1", "version": "2027-01-01T10:00:00Z", "data": { "from": "2027-02-01T09:00:00Z", "to": "2027-02-01T12:00:00Z" } }
+  ]
+}

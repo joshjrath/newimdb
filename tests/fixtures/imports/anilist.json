@@ -1,0 +1,10 @@
+{"data":{"MediaListCollection":{"lists":[
+{"name":"Completed","entries":[
+{"status":"COMPLETED","score":8.5,"progress":24,"notes":"Fictional notes.","completedAt":{"year":2026,"month":3,"day":9},
+ "media":{"id":990001,"idMal":880001,"type":"ANIME","format":"TV","title":{"english":"Starlit Vanguard","romaji":"Hoshiakari Senpei"},"startDate":{"year":2024}}},
+{"status":"CURRENT","score":0,"progress":112,
+ "media":{"id":990002,"idMal":null,"type":"MANGA","format":"MANGA","title":{"romaji":"Kagerou Forge"},"startDate":{"year":2019}}}
+]},
+{"name":"Planning","entries":[
+{"status":"PLANNING","score":0,"progress":0,"media":{"id":990003,"type":"ANIME","format":"TV","title":{"english":"Paper Moon Courier"},"startDate":{"year":2027}}}
+]}]}}}
