@@ -19,7 +19,8 @@ export const ACTIONS_S4_BRIDGE: Record<string, Def<z.ZodTypeAny>> = {
   "import.sources": def(z.object({}).strict(), () => sourceStatuses()),
   "import.list": def(z.object({}).strict(), () => listBatches()),
   /** Dry run: nothing in your library changes. */
-  "import.preview": def(z.object({ source: z.enum(IMPORT_SOURCES), text: z.string().min(1).max(25_000_000), fileName: txt(200).nullable().optional() }).strict(), (a) => previewImport(a.source, a.text, { fileName: a.fileName ?? null })),
+  /** provenance (Sprint 05): "file" = your own export (default), "fixture" = test/sample file, "mock" = synthetic data. Live only comes from a live fetch. */
+  "import.preview": def(z.object({ source: z.enum(IMPORT_SOURCES), text: z.string().min(1).max(25_000_000), fileName: txt(200).nullable().optional(), provenance: z.enum(["file", "fixture", "mock"]).optional() }).strict(), (a) => previewImport(a.source, a.text, { fileName: a.fileName ?? null, sourceStatus: a.provenance ?? "file" })),
   "import.page": def(z.object({ batchId: id, page: z.number().int().min(1).max(100000).optional(), filter: z.enum(["all", "create", "link", "skip", "conflicts", "review"]).optional() }).strict(), (a) => batchPage(a.batchId, { page: a.page, filter: a.filter })),
   "import.apply": def(
     z.object({ batchId: id, decisions: z.array(z.object({ n: z.number().int().min(0), action: z.enum(["create", "link", "skip"]), fill: z.array(field).max(4).optional() }).strict()).max(10000) }).strict(),
@@ -36,7 +37,7 @@ export const ACTIONS_S4_BRIDGE: Record<string, Def<z.ZodTypeAny>> = {
   "bridge.baseUrl": def(z.object({ id, baseUrl: z.string().max(300).nullable() }).strict(), (a) => setBaseUrl(a.id, a.baseUrl)),
   "bridge.outboundToken": def(z.object({ id, token: z.string().min(20).max(500).nullable() }).strict(), (a) => setOutboundToken(a.id, a.token)),
   /** Revoke now; you choose whether copies received from that app are kept or removed. */
-  "bridge.disconnect": def(z.object({ id, keepImported: z.boolean() }).strict(), (a) => disconnect(a.id, a.keepImported)),
+  "bridge.disconnect": def(z.object({ id, keepImported: z.boolean().optional(), retention: z.enum(["keep", "hide", "delete"]).optional() }).strict().refine((a) => a.keepImported !== undefined || a.retention !== undefined, "Choose what happens to received copies."), (a) => disconnect(a.id, a.retention ?? a.keepImported!)),
   "bridge.watchlists": def(z.object({ id, queue: z.boolean().optional(), lists: z.array(id).max(200).optional() }).strict(), (a) => {
     if (a.queue === undefined && a.lists === undefined) return getWatchlistSelection(a.id);
     const cur = getWatchlistSelection(a.id);

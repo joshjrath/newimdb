@@ -6,6 +6,7 @@ import { useToast } from "@/components/Toasts";
 import { TYPE_LABEL, type MediaType } from "@/lib/domain/types";
 import type { LifePlan, LifePlanStep } from "@/lib/intel/planner";
 import type { ApproveResult } from "@/lib/intel/planner/approve";
+import { LeisureHintCard } from "@/components/s4/bridge/LeisureHintCard";
 
 const BASIS: Record<string, string> = { verified: "Runtime on record", user: "Your estimate", assumed: "Typical length (assumed)", unknown: "No length on record" };
 export const fmtMin = (m: number) => {
@@ -134,12 +135,14 @@ export function PlanResult({ plan, mode, onChanged }: { plan: LifePlan; mode: st
       <div className="lp-empty" role="status">
         <p>{plan.note}</p>
         {plan.basis && <p className="hint">Looked at: {plan.basis}.</p>}
+        <LeisureHintCard hint={plan.ecosystem} />
       </div>
     );
 
   return (
     <div className="lp-result">
       <p className="lp-note">{plan.note}</p>
+      <LeisureHintCard hint={plan.ecosystem} />
       <p className="hint">
         {fmtMin(plan.totals.knownMin)} with a known length
         {plan.totals.unknownSteps ? ` · ${plan.totals.unknownSteps} open session${plan.totals.unknownSteps === 1 ? "" : "s"} with no length on record` : ""}

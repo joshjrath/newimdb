@@ -31,10 +31,11 @@ export function AppSwitcher() {
             <li key={a.key}>
               <span className={`bx-app-badge app-${a.key}`} aria-hidden="true">{a.initials}</span>
               <span><strong>{a.name}</strong><span className="hint"> · {a.blurb}</span></span>
-              {href ? <a className="btn small" href={href} rel="noopener noreferrer">Open ↗</a> : <Link className="btn small ghost" href="/studio/connections">{c ? (c.status === "paused" ? "Paused" : "No address") : "Not connected"}</Link>}
+              {href ? <a className="btn small" href={href} rel="noopener noreferrer" aria-label={`Open ${a.name} (separate sign-in)`}>Open ↗</a> : <Link className="btn small ghost" href="/studio/connections">{c ? (c.status === "paused" ? "Paused" : "No address") : "Not connected"}</Link>}
             </li>
           );
         })}
+        <li className="app-switcher-foot"><span className="hint">Separate apps, separate sign-ins. Nothing is shared unless you allow it in Connected apps.</span></li>
       </ul>
     </details>
   );

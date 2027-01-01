@@ -1,28 +1,26 @@
 import { getDb, type DB } from "../../db";
+import { authorizedBridgeRecords } from "../../s5/bridge/permissions";
 
 /**
  * Suggestions built from copies other apps sent. Read-only: nothing here writes to your plans,
  * queue, goals, notifications or calendar. You act on a suggestion yourself, if you want to.
  */
-type Rec = { origin_app: string; origin_id: string; kind: string; data: string; updated_at: string; connection_id: number | null; status: string | null };
-function records(db: DB, kind: string): (Rec & { parsed: Record<string, unknown>; fromDisconnected: boolean })[] {
-  return (db.prepare(`SELECT r.origin_app, r.origin_id, r.kind, r.data, r.updated_at, r.connection_id, c.status FROM bridge_record r LEFT JOIN bridge_connection c ON c.id = r.connection_id WHERE r.kind = ? AND r.deleted_at IS NULL ORDER BY r.updated_at DESC LIMIT 500`).all(kind) as Rec[]).flatMap((r) => {
-    try {
-      return [{ ...r, parsed: JSON.parse(r.data) as Record<string, unknown>, fromDisconnected: r.status !== "active" }];
-    } catch {
-      return [];
-    }
-  });
-}
-
+/**
+ * Sprint 05: only ACTIVELY AUTHORISED copies (connection active, scope granted right now) are used.
+ * Withdrawn copies (retained historical or hidden) never influence suggestions.
+ */
 export function leisureWindows(db: DB = getDb()) {
-  return records(db, "leisure_window").filter((r) => !r.fromDisconnected).map((r) => ({ id: r.origin_id, origin: r.origin_app, ...(r.parsed as { weekday?: number | null; date?: string | null; start: string; end: string; tz: string; note?: string }) }));
+  return authorizedBridgeRecords<{ weekday?: number | null; date?: string | null; start: string; end: string; tz: string; note?: string; valid_until?: string }>("leisure_window", db).map((r) => ({ id: r.originId, origin: r.originApp, provenance: r.provenance, ...r.data }));
 }
 export function vacations(db: DB = getDb()) {
-  return records(db, "vacation").filter((r) => !r.fromDisconnected).map((r) => ({ id: r.origin_id, origin: r.origin_app, ...(r.parsed as { from: string; to: string; label?: string }) }));
+  return authorizedBridgeRecords<{ from: string; to: string; label?: string }>("vacation", db).map((r) => ({ id: r.originId, origin: r.originApp, provenance: r.provenance, ...r.data }));
 }
 export function researchPriorities(db: DB = getDb()) {
-  return records(db, "research_priority").filter((r) => !r.fromDisconnected).map((r) => ({ id: r.origin_id, origin: r.origin_app, ...(r.parsed as { topic: string; priority?: string; note?: string }) }));
+  return authorizedBridgeRecords<{ topic: string; priority?: string; note?: string }>("research_priority", db).map((r) => ({ id: r.originId, origin: r.originApp, provenance: r.provenance, ...r.data }));
+}
+/** Specular HQ research requests (work items): topics also count for research suggestions. */
+function researchRequestTopics(db: DB) {
+  return authorizedBridgeRecords<{ topic: string; franchise?: string }>("research_request", db).map((r) => (r.data.franchise || r.data.topic).toLowerCase());
 }
 
 export interface ResearchSuggestion {
@@ -41,7 +39,7 @@ export interface ResearchSuggestion {
  * against Specular HQ's research topics and franchises you linked to business-relevant notes.
  */
 export function researchSuggestions(db: DB = getDb()): ResearchSuggestion[] {
-  const topics = researchPriorities(db).map((t) => t.topic.toLowerCase());
+  const topics = [...researchPriorities(db).map((t) => t.topic.toLowerCase()), ...researchRequestTopics(db)];
   const hasWiki = !!db.prepare(`SELECT 1 FROM sqlite_master WHERE type='table' AND name='wiki_note'`).get();
   const rows = db.prepare(`
     SELECT e.uid, e.date, e.precision, m.title, f.name AS franchise, f.id AS fid

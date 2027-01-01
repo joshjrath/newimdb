@@ -8,6 +8,7 @@ import type { Duration, Evidence, PlanMode, PlanOptions, PlanStep, PlanSuggestio
 import { formatMinutes, getEstimate, labelled, remainingByEstimate, unitDuration, type Estimate } from "./duration";
 import { hhmm, nextSlot } from "../together/slots";
 import { dayCapacity, fromMin, getAvailability, toMin } from "./availability";
+import { leisureHint, type LeisureHint } from "../../s5/bridge/leisure";
 
 /** Minutes past local midnight now, in the library's time zone. */
 function nowMinutes(tz: string): number {
@@ -46,6 +47,8 @@ export interface LifePlan extends PlanSuggestion {
   range: { from: string; to: string };
   /** Plain statement of what the plan is based on. */
   basis: string;
+  /** Sprint 05 (bridge): an optional hint from AUTHORISED Ash HQ leisure windows. Never written anywhere. */
+  ecosystem?: LeisureHint;
 }
 
 type Source = "queue" | "active" | "backlog" | "space" | "franchise" | "catch-up";
@@ -321,7 +324,21 @@ function weekendDays(today: string): string[] {
 
 // ---- the planner ------------------------------------------------------------------------------
 
-export function plan(mode: PlanMode, opts: PlanOptions = {}, db: DB = getDb(), clock: { nowMin?: number } = {}): LifePlan {
+/** Personal modes that may carry an Ash HQ leisure hint (only while that permission is granted). */
+const ECO_MODES: ReadonlySet<PlanMode> = new Set(["tonight", "short-break", "long-session", "weekend", "week"]);
+export function plan(mode: PlanMode, opts: PlanOptions = {}, db: DB = getDb(), clock: { nowMin?: number; now?: Date } = {}): LifePlan {
+  const p = planCore(mode, opts, db, clock);
+  if (!ECO_MODES.has(mode)) return p;
+  let hint: LeisureHint | null = null;
+  try {
+    hint = leisureHint(clock.now ?? new Date(), db);
+  } catch {
+    hint = null; // a hint is optional; the plan never depends on it
+  }
+  return hint ? { ...p, ecosystem: hint } : p;
+}
+
+function planCore(mode: PlanMode, opts: PlanOptions = {}, db: DB = getDb(), clock: { nowMin?: number } = {}): LifePlan {
   const tz = timeZoneOf(db);
   const nowMin = clock.nowMin ?? nowMinutes(tz);
   const avail = getAvailability(db);
