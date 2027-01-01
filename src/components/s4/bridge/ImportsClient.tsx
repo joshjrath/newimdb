@@ -256,7 +256,7 @@ export function ImportsClient({ sources, initialBatches }: { sources: Source[]; 
                   </div>
                 </div>
                 <div className="bx-row">
-                  <button type="button" className="btn small" onClick={() => { setDecisions({}); setFilter("all"); setPageNo(1); setActive(b.id); }}>Open</button>
+                  <button type="button" className="btn small" onClick={() => { setDecisions({}); setFilter("all"); setPageNo(1); setActive(b.id); if (sources.some((s) => s.source === b.source)) setSource(b.source); }}>Open</button>
                   {b.status === "applied" && <button type="button" className="btn small danger" onClick={() => setConfirm({ rollback: b.id })}>Roll back…</button>}
                 </div>
               </li>
