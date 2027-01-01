@@ -89,8 +89,9 @@ test("wrapped shows only real records and links back to them", async () => {
   const year = today.slice(0, 4);
   const { p, ctx, errors } = await page(`/wrapped?year=${year}`);
   assert.ok(await p.getByText("Paper Harbor").first().isVisible());
-  assert.ok(await p.getByText(/Recorded/i).first().isVisible());
-  assert.ok(await p.getByText(/Estimated/i).first().isVisible());
+  // The time card keeps recorded and estimated apart (the export dialog's labels are hidden until opened).
+  assert.ok(await p.locator(".wr-k", { hasText: /^Recorded$/ }).first().isVisible());
+  assert.ok(await p.locator(".wr-k", { hasText: /^Estimated$/ }).first().isVisible());
   assert.equal(await p.getByText("Glass Orchard").count(), 0, "unfinished titles never appear");
   const empty = await page("/wrapped?year=1990");
   assert.ok(await empty.p.getByRole("heading", { name: /Nothing recorded/ }).isVisible());

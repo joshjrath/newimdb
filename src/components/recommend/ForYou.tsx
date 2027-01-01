@@ -111,7 +111,7 @@ export function ForYou({ modes, initial, saved }: { modes: ModeInfo[]; initial: 
         <div className="empty-state rx-empty">
           <b>{data.state === "insufficient" ? "Not enough to go on yet" : data.state === "unavailable" ? "Unavailable right now" : "Nothing here right now"}</b>
           <p>{data.basis}</p>
-          {data.state === "insufficient" ? <Link className="btn small" href="/library">Rate a few titles</Link> : null}
+          {data.state === "insufficient" ? <Link className="btn small" href="/watch/all">Rate a few titles</Link> : null}
         </div>
       ) : (
         <ol className={`rx-list${loading ? " is-loading" : ""}`}>

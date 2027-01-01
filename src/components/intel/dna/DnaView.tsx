@@ -110,7 +110,7 @@ export function DnaView({ d }: { d: DnaDashboard }) {
       <div className="empty-state">
         <b>No profile yet</b>
         <p>{dna.basis} Log or rate a few things and your Entertainment DNA will start to take shape.</p>
-        <Link className="btn small" href="/library">Go to your library</Link>
+        <Link className="btn small" href="/watch/all">Go to your library</Link>
       </div>
     );
   return (
