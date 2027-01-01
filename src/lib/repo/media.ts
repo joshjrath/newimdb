@@ -12,6 +12,8 @@ import { setMediaTags, tagsFor, tagsForMany } from "./tags";
 import { applyGenres, genresForMany, setMediaGenre, setMediaGenres } from "./genres";
 import { applyAutoStatus, markStatusManual } from "./autoStatus";
 import { addPersonTo, peopleFor, peopleForMany, removePersonFrom, requirePerson, setMediaPeople } from "./people";
+import { MEDIA_TYPES } from "../domain/types";
+const MEDIA_TYPE_COUNT = MEDIA_TYPES.length;
 
 export { RepoError };
 
@@ -287,10 +289,24 @@ export interface ListQuery {
   dir?: SortDir;
   page?: number;
   pageSize?: number;
+  /** Games: how far the latest run got (full / main_story / finished / abandoned / active), or "none" for no run yet. */
+  completion?: "full" | "main_story" | "finished" | "abandoned" | "active" | "none";
+  /** Games: an edition or a way of access on this platform (case-insensitive). */
+  platform?: string;
+  /** Reading: "in_progress" (an active run or a read unit without being finished), "units" (chapters/issues tracked), "no_units". */
+  reading?: "in_progress" | "units" | "no_units";
 }
 
+/** Progress in the kind's own unit, only from what was recorded (nothing is estimated). */
+export interface KindProgress {
+  /** 0–100 when a real fraction is known, else null (e.g. chapters read with no known total). */
+  percent: number | null;
+  label: string;
+}
 export interface ListItem extends MediaView {
   progress: Progress | null;
+  /** Games, books, manga and comics: see KindProgress. */
+  kindProgress?: KindProgress | null;
   /** Times rewatched (the title itself is still one entry). */
   rewatches: number;
 }
@@ -301,7 +317,7 @@ export function listMedia(query: ListQuery, db = getDb()): { items: ListItem[]; 
   if (query.type) {
     where.push(`m.type = ?`);
     params.push(query.type);
-  } else if (query.types?.length && query.types.length < 3) {
+  } else if (query.types?.length && query.types.length < MEDIA_TYPE_COUNT) {
     where.push(`m.type IN (${placeholders(query.types.length)})`);
     params.push(...query.types);
   }
@@ -340,6 +356,23 @@ export function listMedia(query: ListQuery, db = getDb()): { items: ListItem[]; 
     const like = `%${query.q.trim().replace(/[\\%_]/g, (c) => "\\" + c)}%`;
     params.push(like, like, like);
   }
+  if (query.completion) {
+    if (query.completion === "none") where.push(`m.type = 'game' AND NOT EXISTS (SELECT 1 FROM run ru WHERE ru.media_id = m.id)`);
+    else {
+      where.push(`m.type = 'game' AND (SELECT ru.outcome FROM run ru WHERE ru.media_id = m.id ORDER BY ru.number DESC LIMIT 1) ${query.completion === "active" ? "IN ('active','paused')" : "= ?"}`);
+      if (query.completion !== "active") params.push(query.completion);
+    }
+  }
+  if (query.platform) {
+    where.push(`(EXISTS (SELECT 1 FROM edition ed WHERE ed.media_id = m.id AND ed.platform = ? COLLATE NOCASE) OR EXISTS (SELECT 1 FROM media_access ma WHERE ma.media_id = m.id AND ma.platform = ? COLLATE NOCASE))`);
+    params.push(query.platform, query.platform);
+  }
+  if (query.reading === "in_progress")
+    where.push(
+      `m.type IN ('book','manga','comic') AND COALESCE(r.status, '') NOT IN ('completed','dropped') AND (EXISTS (SELECT 1 FROM run ru WHERE ru.media_id = m.id AND ru.outcome IN ('active','paused')) OR EXISTS (SELECT 1 FROM reading_unit u JOIN reading_mark k ON k.unit_id = u.id WHERE u.media_id = m.id AND k.state = 'read') OR r.status = 'watching')`,
+    );
+  else if (query.reading === "units") where.push(`m.type IN ('book','manga','comic') AND EXISTS (SELECT 1 FROM reading_unit u WHERE u.media_id = m.id)`);
+  else if (query.reading === "no_units") where.push(`m.type IN ('book','manga','comic') AND NOT EXISTS (SELECT 1 FROM reading_unit u WHERE u.media_id = m.id)`);
   // Sorting by progress lists shows you haven't finished (100% ones are left out).
   if (query.sort === "progress") where.push(`m.type IN ('tv', 'anime') AND COALESCE(${PERCENT_SQL}, 0) < 100`);
   const whereSql = where.length ? `WHERE ${where.join(" AND ")}` : "";
@@ -364,12 +397,86 @@ export function listMedia(query: ListQuery, db = getDb()): { items: ListItem[]; 
       ? (db.prepare(`SELECT media_id, COUNT(*) n FROM watch_log WHERE media_id IN (${placeholders(ids.length)}) GROUP BY media_id`).all(...ids) as { media_id: number; n: number }[]).map((r) => [r.media_id, r.n])
       : [],
   );
+  const kindProgress = kindProgressFor(db, rows.filter((r) => !["movie", "tv", "anime"].includes(String(r.type))).map((r) => ({ id: r.id, type: String(r.type) })));
   const items = rows.map((row) => ({
     ...mapMedia(row, { ...row, created_at: row.r_created_at, updated_at: row.r_updated_at }, tags.get(row.id) ?? [], people.get(row.id) ?? [], genres.get(row.id) ?? []),
     progress: progress.get(row.id) ?? null,
+    kindProgress: kindProgress.get(row.id) ?? null,
     rewatches: rewatches.get(row.id) ?? 0,
   }));
   return { items, total, page, pageSize };
+}
+
+/**
+ * Batch progress for games and reading, in each kind's own unit, from recorded data only:
+ * games → the latest run's percent (playtime is never turned into a percent);
+ * books → page reached of the edition's (or title's) page count, or a percent you set;
+ * manga/comics → chapters or issues read (of the known total when there is one).
+ */
+/** Platforms recorded on game editions or access, with how many games each. */
+export function gamePlatforms(db = getDb()): { name: string; n: number }[] {
+  return db
+    .prepare(
+      `SELECT MIN(name) AS name, COUNT(DISTINCT media_id) AS n FROM (
+         SELECT ed.platform AS name, ed.media_id FROM edition ed JOIN media m ON m.id = ed.media_id WHERE m.type = 'game' AND TRIM(COALESCE(ed.platform, '')) <> ''
+         UNION SELECT ma.platform, ma.media_id FROM media_access ma JOIN media m ON m.id = ma.media_id WHERE m.type = 'game' AND TRIM(COALESCE(ma.platform, '')) <> ''
+       ) GROUP BY name COLLATE NOCASE ORDER BY n DESC, name`,
+    )
+    .all() as { name: string; n: number }[];
+}
+
+export function kindProgressFor(db: DB, items: { id: number; type: string }[]): Map<number, KindProgress> {
+  const out = new Map<number, KindProgress>();
+  if (!items.length) return out;
+  const ids = items.map((i) => i.id);
+  const ph = placeholders(ids.length);
+  const runs = db
+    .prepare(
+      `SELECT ru.media_id, ru.outcome, ru.percent, ru.position, ru.position_unit, e.page_count AS ed_pages, d.page_count AS pages
+         FROM run ru LEFT JOIN edition e ON e.id = ru.edition_id LEFT JOIN media_detail d ON d.media_id = ru.media_id
+        WHERE ru.media_id IN (${ph}) AND ru.number = (SELECT MAX(number) FROM run x WHERE x.media_id = ru.media_id)`,
+    )
+    .all(...ids) as { media_id: number; outcome: string; percent: number | null; position: number | null; position_unit: string | null; ed_pages: number | null; pages: number | null }[];
+  const runBy = new Map(runs.map((r) => [r.media_id, r]));
+  const units = db
+    .prepare(
+      `SELECT u.media_id, u.kind, COUNT(*) total, SUM(k.state = 'read') done, SUM(k.state = 'skipped') skipped FROM reading_unit u LEFT JOIN reading_mark k ON k.unit_id = u.id
+        WHERE u.media_id IN (${ph}) AND u.kind IN ('chapter','issue','volume') GROUP BY u.media_id, u.kind`,
+    )
+    .all(...ids) as { media_id: number; kind: string; total: number; done: number | null; skipped: number | null }[];
+  const details = new Map(
+    (db.prepare(`SELECT media_id, total_chapters FROM media_detail WHERE media_id IN (${ph})`).all(...ids) as { media_id: number; total_chapters: number | null }[]).map((d) => [d.media_id, d.total_chapters]),
+  );
+  const clamp = (n: number) => Math.max(0, Math.min(100, Math.round(n)));
+  for (const { id, type } of items) {
+    const run = runBy.get(id);
+    if (type === "game") {
+      if (!run) continue;
+      if (run.outcome === "full") out.set(id, { percent: 100, label: "Completed 100%" });
+      else if (run.outcome === "main_story") out.set(id, { percent: run.percent != null ? clamp(run.percent) : null, label: `Main story done${run.percent != null ? ` · ${clamp(run.percent)}%` : ""}` });
+      else if (run.percent != null) out.set(id, { percent: clamp(run.percent), label: `Run ${clamp(run.percent)}%` });
+      continue;
+    }
+    if (type === "book") {
+      if (!run || run.position == null) continue;
+      if (run.position_unit === "percent") out.set(id, { percent: clamp(run.position), label: `${clamp(run.position)}% read` });
+      else if (run.position_unit === "page") {
+        const total = run.ed_pages ?? run.pages;
+        out.set(id, total ? { percent: clamp((run.position / total) * 100), label: `Page ${Math.round(run.position)} of ${total}` } : { percent: null, label: `Page ${Math.round(run.position)}` });
+      }
+      continue;
+    }
+    // manga / comic: the finest unit tracked (chapters or issues, else volumes)
+    const mine = units.filter((u) => u.media_id === id);
+    const fine = mine.find((u) => u.kind === "chapter" || u.kind === "issue") ?? mine.find((u) => u.kind === "volume");
+    if (!fine) continue;
+    const done = fine.done ?? 0;
+    const word = fine.kind === "issue" ? "issues" : fine.kind === "volume" ? "volumes" : "chapters";
+    const known = fine.kind === "chapter" ? (details.get(id) ?? null) : null;
+    const total = Math.max(known ?? 0, fine.total) - (fine.skipped ?? 0);
+    out.set(id, { percent: total > 0 ? clamp((done / total) * 100) : null, label: `${done} of ${total} ${word} read` });
+  }
+  return out;
 }
 
 function progressFor(db: DB, ids: number[]): Map<number, Progress> {

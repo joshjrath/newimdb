@@ -11,6 +11,8 @@ import { TYPE_LABEL } from "@/lib/domain/types";
 import { segmentCode, type Returning } from "@/lib/domain/progress";
 import { CardActions } from "./hub/CardActions";
 
+const DONE_WORD: Partial<Record<string, string>> = { game: "Played", book: "Read", manga: "Read", comic: "Read" };
+
 export function LibraryCard({ m, returning, showType }: { m: ListItem; returning?: Returning; /** All Media: say what kind it is. */ showType?: boolean }) {
   const r = m.review;
   return (
@@ -50,9 +52,19 @@ export function LibraryCard({ m, returning, showType }: { m: ListItem; returning
             <p className="card-excerpt">{excerpt(r.body, 70)}</p>
           ))}
         {m.progress && <ProgressBar p={m.progress} />}
+        {m.kindProgress && (
+          <div className={`kind-progress t-${m.type}`} title={m.kindProgress.label}>
+            {m.kindProgress.percent != null && (
+              <span className="kp-track" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={m.kindProgress.percent} aria-label={m.kindProgress.label}>
+                <span className="kp-fill" style={{ width: `${m.kindProgress.percent}%` }} />
+              </span>
+            )}
+            <span className="kp-label">{m.kindProgress.label}</span>
+          </div>
+        )}
         <div className="card-meta">
           {r.watchedIn && <span className={`where-badge ${r.watchedIn}`}>{r.watchedIn === "theater" ? "🎬 Theater" : "📺 Streaming"}</span>}
-          {r.watchedOn && <span>Watched {formatDate(r.watchedOn)}</span>}
+          {r.watchedOn && <span>{DONE_WORD[m.type] ?? "Watched"} {formatDate(r.watchedOn)}</span>}
           {m.rewatches > 0 && (
             <span className="rewatch-badge" title={`Watched ${m.rewatches + 1} times`}>
               ↻ {m.rewatches}

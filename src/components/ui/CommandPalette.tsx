@@ -15,13 +15,21 @@ type Row =
 
 const OPEN_EVENT = "palette:open";
 const ACTIONS: { label: string; sub: string; href: string; icon: string; words: string }[] = [
-  { label: "Add a title", sub: "Movie, show or anime, from IMDb/TMDB or by hand", href: "/studio/new", icon: "M12 5v14 M5 12h14", words: "add new create log" },
+  { label: "Add a title", sub: "Movie, show, anime, game, book, manga or comic", href: "/studio/new", icon: "M12 5v14 M5 12h14", words: "add new create log" },
   { label: "Import & backup", sub: "Letterboxd, IMDb, JSON backup, full backup", href: "/studio/import", icon: "M12 4v12 M7 11l5 5 5-5 M5 20h14", words: "import export backup restore letterboxd imdb" },
   { label: "Data health", sub: "Merges, duplicates and conflicts to review", href: "/studio/health", icon: "M3 12h4l3-7 4 14 3-7h4", words: "duplicates merge conflicts health" },
   { label: "Settings", sub: "Background jobs, password, appearance", href: "/studio/settings", icon: "M12 8a4 4 0 100 8 4 4 0 000-8z", words: "settings jobs preferences" },
   { label: "Movies", sub: "Library", href: "/watch/movies", icon: "M4 5h16v14H4z", words: "movies films library" },
   { label: "TV Shows", sub: "Library", href: "/watch/tv", icon: "M3 7h18v12H3z", words: "tv shows series library" },
   { label: "Anime", sub: "Library", href: "/watch/anime", icon: "M12 3l2.2 5.6L20 9.3l-4.4 3.9L17 19l-5-3-5 3 1.4-5.8L4 9.3l5.8-.7z", words: "anime library" },
+  { label: "Games", sub: "Library", href: "/watch/games", icon: "M6 9h12a4 4 0 014 4v1a3 3 0 01-5.4 1.8L15 14H9l-1.6 1.8A3 3 0 012 14v-1a4 4 0 014-4z", words: "games video games playing library" },
+  { label: "Books", sub: "Library", href: "/watch/books", icon: "M4 5a2 2 0 012-2h13v16H6a2 2 0 00-2 2z", words: "books reading novels library" },
+  { label: "Manga", sub: "Library", href: "/watch/manga", icon: "M5 4h14v16H5z M9 4v16", words: "manga chapters volumes reading library" },
+  { label: "Comics", sub: "Library", href: "/watch/comics", icon: "M4 4h16v16H4z M4 12h16 M12 4v8", words: "comics issues graphic novels reading library" },
+  { label: "All media", sub: "Every kind in one library", href: "/watch/all", icon: "M4 4h7v7H4z M13 4h7v7h-7z M4 13h7v7H4z M13 13h7v7h-7z", words: "all media everything library" },
+  { label: "Queue", sub: "What's next, and what to do tonight", href: "/queue", icon: "M4 6h16 M4 12h16 M4 18h10", words: "queue up next tonight backlog travel" },
+  { label: "Calendar", sub: "Releases, your plans and what you did", href: "/calendar", icon: "M4 6h16v14H4z M4 10h16 M8 3v4 M16 3v4", words: "calendar releases plans schedule ics" },
+  { label: "Diary", sub: "Everything you logged, day by day", href: "/diary", icon: "M6 3h12v18H6z M9 8h6 M9 12h6", words: "diary log history journal" },
 ];
 
 /** Opens the palette from anywhere. */
@@ -116,6 +124,7 @@ export function CommandPalette({ departments }: { departments: DeptLite[] }) {
       ...departments.map((d) => ({ label: d.label, sub: d.blurb, href: d.href, icon: d.icon, words: `${d.label} ${d.blurb}`.toLowerCase() })),
       ...ACTIONS,
     ]
+      .filter((a, i, xs) => xs.findIndex((b) => b.href === a.href) === i)
       .filter((a) => !term || a.label.toLowerCase().includes(term) || a.words.includes(term))
       .slice(0, term ? 6 : 8)
       .map((a) => ({ kind: "go" as const, id: `g${a.href}`, label: a.label, sub: a.sub, href: a.href, icon: a.icon }));
