@@ -213,6 +213,12 @@ export default async function LibraryPage({ params, searchParams }: { params: Pr
               </Link>
             ))}
         </div>
+        {(genres.length > 0 || people.length > 0 || aloneCount > 0 || tags.length > 0) && (
+          <details className="more-filters" open={Boolean(genre || withPeople.length || alone || tag) || undefined}>
+            <summary>
+              More filters
+              <span className="hint">{[genres.length && "genre", (people.length || aloneCount) && "watched with", tags.length && "tags"].filter(Boolean).join(" · ")}</span>
+            </summary>
         {genres.length > 0 && (
           <div className="chips with-chips" aria-label="Filter by genre">
             <span className="label" style={{ alignSelf: "center", marginRight: 2 }}>Genre</span>
@@ -255,13 +261,32 @@ export default async function LibraryPage({ params, searchParams }: { params: Pr
             ))}
           </div>
         )}
+          </details>
+        )}
         </FilterSheet>
       </div>
 
-      <p className="count-line">
-        {filtered ? `${plural(total, "match", "matches")}` : plural(total, "entry", "entries")}
-        {filtered && <> · <Link href={`/watch/${cat}?filters=none`}>Clear filters</Link></>}
-      </p>
+      <div className="count-line active-filters" aria-live="polite">
+        <span>{filtered ? `${plural(total, "match", "matches")}` : plural(total, "entry", "entries")}</span>
+        {filtered && (
+          <ul className="filter-pills" aria-label="Active filters">
+            {q && <li><Link scroll={false} href={href({ q: undefined })} aria-label={`Remove search ${q}`}>“{q}” <span aria-hidden="true">×</span></Link></li>}
+            {picked.map((s) => (
+              <li key={s}><Link scroll={false} href={href({ status: toggleStatus(s) })} aria-label={`Remove ${STATUS_LABEL[s as WatchStatus] ?? s}`}>{STATUS_LABEL[s as WatchStatus] ?? s} <span aria-hidden="true">×</span></Link></li>
+            ))}
+            {featured && <li><Link scroll={false} href={href({ featured: undefined })}>Featured <span aria-hidden="true">×</span></Link></li>}
+            {genre && <li><Link scroll={false} href={href({ genre: undefined })}>{genres.find((g) => g.id === genre)?.name ?? "Genre"} <span aria-hidden="true">×</span></Link></li>}
+            {alone && <li><Link scroll={false} href={href({ with: undefined })}>Alone <span aria-hidden="true">×</span></Link></li>}
+            {withPeople.map((id) => (
+              <li key={id}><Link scroll={false} href={href({ with: withPeople.filter((x) => x !== id).join(",") || undefined })}>With {people.find((p) => p.id === id)?.name ?? "someone"} <span aria-hidden="true">×</span></Link></li>
+            ))}
+            {tag && <li><Link scroll={false} href={href({ tag: undefined })}>#{tag} <span aria-hidden="true">×</span></Link></li>}
+            {minImdb && <li><Link scroll={false} href={href({ imdb: undefined })}>IMDb ≥ {minImdb} <span aria-hidden="true">×</span></Link></li>}
+            {watchedIn && <li><Link scroll={false} href={href({ where: undefined })}>{watchedIn === "theater" ? "In theaters" : "Streaming"} <span aria-hidden="true">×</span></Link></li>}
+            <li className="clear"><Link href={`/watch/${cat}?filters=none`}>Clear all</Link></li>
+          </ul>
+        )}
+      </div>
 
       {items.length ? (
         <SelectableGrid

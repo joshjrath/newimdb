@@ -42,7 +42,7 @@ async function ownerPage() {
   await page.goto(`${BASE}/login`);
   await page.fill("input[name=password]", PASSWORD);
   await page.click("button[type=submit]");
-  await page.waitForURL("**/watch/movies");
+  await page.waitForURL(`${BASE}/`);
   return { ctx, page };
 }
 
@@ -226,13 +226,91 @@ test("library works on a phone without horizontal scroll", async () => {
   await page.goto(`${BASE}/login`);
   await page.fill("input[name=password]", PASSWORD);
   await page.click("button[type=submit]");
-  await page.waitForURL("**/watch/movies");
+  await page.waitForURL(`${BASE}/`);
   const first = await page.evaluate(async () => (await (await fetch("/api/media?type=tv")).json()).items[0]);
-  for (const u of ["/watch/movies", "/watch/tv", "/studio", "/studio/import", "/studio/new", `/studio/${first.id}`, `/watch/tv/${first.id}`]) {
+  for (const u of ["/", "/stats", "/studio/health", "/rankings", "/lists", "/calendar", "/watch/movies", "/watch/tv", "/studio", "/studio/import", "/studio/new", `/studio/${first.id}`, `/watch/tv/${first.id}`]) {
     await page.goto(BASE + u);
     await page.waitForLoadState("networkidle");
     const sw = await page.evaluate(() => document.documentElement.scrollWidth);
     assert.ok(sw <= 375, `${u} scrollWidth ${sw}`);
   }
+  await ctx.close();
+});
+
+test("sign-in never redirects to another site", async () => {
+  for (const next of ["/\\evil.example", "//evil.example", "https://evil.example", "/%5Cevil.example"]) {
+    const ctx = await browser.newContext();
+    const page = await ctx.newPage();
+    await page.goto(`${BASE}/login?next=${encodeURIComponent(next)}`);
+    await page.fill("input[name=password]", PASSWORD);
+    await page.click("button[type=submit]");
+    await page.waitForLoadState("load");
+    await page.waitForTimeout(300);
+    assert.equal(new URL(page.url()).origin, BASE, `next=${next} left the site: ${page.url()}`);
+    await ctx.close();
+  }
+});
+
+test("home: log the next episode, then undo restores it exactly", async () => {
+  const cookie = await login();
+  const m = await apiCall(cookie, "POST", "/api/media", {
+    type: "tv",
+    metadata: { title: "Home Log Show" },
+    review: { status: "watching" },
+    segments: [{ kind: "season", label: "Season 1", seasonNumber: 1, courNumber: null, episodeCount: 3 }],
+  });
+  const id = m.body.media.id;
+  const first = (await apiCall(cookie, "GET", `/api/media/${id}`)).body.media.segments[0].episodes[0].id;
+  await apiCall(cookie, "PATCH", `/api/media/${id}/episodes/${first}`, { state: "watched", rating: 4 });
+  const { ctx, page } = await ownerPage();
+  const card = page.locator(".cw-card", { hasText: "Home Log Show" });
+  await Promise.all([page.waitForResponse((r) => r.url().includes("/episodes/") && r.request().method() === "PATCH"), card.locator(".cw-log").click()]);
+  let d = await apiCall(cookie, "GET", `/api/media/${id}`);
+  assert.equal(d.body.media.segments[0].episodes[1].state, "watched");
+  await Promise.all([page.waitForResponse((r) => r.url().includes("/episodes/") && r.request().method() === "PATCH"), page.click(".toast-action")]);
+  d = await apiCall(cookie, "GET", `/api/media/${id}`);
+  const e2 = d.body.media.segments[0].episodes[1];
+  assert.equal(e2.state, "unwatched");
+  assert.equal(e2.watchedAt, null);
+  assert.equal(d.body.media.segments[0].episodes[0].rating, 4, "the earlier episode is untouched");
+  await ctx.close();
+});
+
+test("title page: rate inline, undo puts the old rating back", async () => {
+  const cookie = await login();
+  const m = await apiCall(cookie, "POST", "/api/media", { type: "movie", metadata: { title: "Inline Film" }, review: { rating: 3.5, status: "completed", watchedOn: "2024-05-05" } });
+  const id = m.body.media.id;
+  const { ctx, page } = await ownerPage();
+  await page.goto(`${BASE}/watch/movies/${id}-inline-film`);
+  const slider = page.locator(".quick-edit [role=slider]");
+  await slider.focus();
+  await Promise.all([page.waitForResponse((r) => r.url().endsWith(`/api/media/${id}`) && r.request().method() === "PATCH"), page.keyboard.press("ArrowRight")]);
+  let d = await apiCall(cookie, "GET", `/api/media/${id}`);
+  assert.equal(d.body.media.review.rating, 4);
+  await Promise.all([page.waitForResponse((r) => r.url().endsWith(`/api/media/${id}`) && r.request().method() === "PATCH"), page.click(".toast-action")]);
+  d = await apiCall(cookie, "GET", `/api/media/${id}`);
+  assert.equal(d.body.media.review.rating, 3.5);
+  assert.equal(d.body.media.review.watchedOn, "2024-05-05", "other fields untouched");
+  await ctx.close();
+});
+
+test("command palette finds a title by keyboard", async () => {
+  const cookie = await login();
+  await apiCall(cookie, "POST", "/api/media", { type: "movie", metadata: { title: "Palette Target" } });
+  const { ctx, page } = await ownerPage();
+  await page.keyboard.press("Control+k");
+  await page.waitForSelector("dialog.palette[open]");
+  await page.keyboard.type("Palette Tar");
+  await page.waitForSelector(".palette-row:has-text('Palette Target')");
+  await page.keyboard.press("Enter");
+  await page.waitForURL(/\/watch\/movies\/\d+-palette-target/);
+  await ctx.close();
+});
+
+test("data health page lists jobs with the freeze on", async () => {
+  const { ctx, page } = await ownerPage();
+  await page.goto(`${BASE}/studio/health`);
+  await page.waitForSelector("text=Data freeze is on");
+  assert.ok((await page.locator(".jobs-table tbody tr").count()) >= 10);
   await ctx.close();
 });

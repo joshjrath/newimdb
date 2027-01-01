@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { requireOwnerPage } from "@/lib/guard";
 import { Shell } from "@/components/Shell";
+import { PERIODS, periodSummary, type PeriodKey } from "@/lib/repo/periods";
 import { Poster } from "@/components/Poster";
 import { Ring } from "@/components/Ring";
 import { formatMinutes, getInsights, getStats, type TheaterVisit } from "@/lib/repo/stats";
@@ -13,7 +14,7 @@ import { countRewatches } from "@/lib/repo/rewatches";
 import { anticipationStats, listAnticipated } from "@/lib/repo/calendar";
 import { isoDay } from "@/lib/domain/releases";
 
-export const metadata = { title: "Statistics" };
+export const metadata = { title: "Insights" };
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const monthLabel = (k: string) => `${MONTHS[Number(k.slice(5, 7)) - 1]} ${k.slice(0, 4)}`;
@@ -49,8 +50,11 @@ function theaterSummary(all: TheaterVisit[], today: string) {
   };
 }
 
-export default async function StatsPage() {
+export default async function StatsPage({ searchParams }: { searchParams: Promise<{ period?: string }> }) {
   await requireOwnerPage("/stats");
+  const wanted = (await searchParams).period;
+  const periodKey = (PERIODS.find((p) => p.key === wanted)?.key ?? "90d") as PeriodKey;
+  const period = periodSummary(periodKey);
   const today = isoDay(new Date());
   const s = getStats();
   const rewatches = countRewatches("movie");
@@ -85,10 +89,62 @@ export default async function StatsPage() {
     <Shell active="stats">
       <header className="page-head">
         <div>
-          <h1>Statistics</h1>
-          <p className="sub">Everything you&apos;ve watched, in numbers.</p>
+          <h1>Insights</h1>
+          <p className="sub">Your viewing, in numbers and pictures. Only from your own records.</p>
         </div>
       </header>
+
+      <section className="period" aria-labelledby="period-h">
+        <div className="period-head">
+          <h2 id="period-h">In {period.label}</h2>
+          <nav className="seg" aria-label="Time range">
+            {PERIODS.map((p) => (
+              <Link key={p.key} href={`/stats?period=${p.key}`} scroll={false} aria-current={p.key === periodKey ? "page" : undefined}>
+                {p.label}
+              </Link>
+            ))}
+          </nav>
+        </div>
+        {period.titles + period.rewatches === 0 ? (
+          <p className="muted">Nothing logged in {period.label}. Pick a longer range.</p>
+        ) : (
+          <>
+            <p className="period-sentence">
+              You spent <b>{formatMinutes(period.minutes)}</b> watching across <b>{plural(period.activeDays, "day", "days")}</b>:{" "}
+              {[
+                period.movies && plural(period.movies, "film", "films") + (period.theater ? ` (${period.theater} in a cinema)` : ""),
+                period.episodes && plural(period.episodes, "episode", "episodes"),
+                period.rewatches && plural(period.rewatches, "rewatch", "rewatches"),
+              ].filter(Boolean).join(", ")}.
+              {period.topShow && <> Most of it was <Link href={period.topShow.href}>{period.topShow.title}</Link> ({plural(period.topShow.episodes, "episode", "episodes")}).</>}
+              {period.busiestDay && period.busiestDay.episodes > 2 && <> Your biggest day was {formatDate(period.busiestDay.date)}, with {period.busiestDay.episodes} episodes.</>}
+            </p>
+            <dl className="period-kpis">
+              <div><dt>Films</dt><dd>{period.movies}</dd></div>
+              <div><dt>Episodes</dt><dd>{period.episodes.toLocaleString("en-GB")}</dd></div>
+              <div><dt>Hours</dt><dd>{Math.round(period.minutes / 60).toLocaleString("en-GB")}</dd></div>
+              <div><dt>Titles</dt><dd>{period.titles}</dd></div>
+              {period.averageRating != null && <div><dt>Average rating</dt><dd>{period.averageRating.toFixed(2)}</dd></div>}
+            </dl>
+            {period.best.length > 0 && (
+              <div className="period-best">
+                <h3>Highest rated in {period.label}</h3>
+                <ol>
+                  {period.best.map((b) => (
+                    <li key={b.id}>
+                      <Link href={b.href}>
+                        <Poster url={b.posterUrl} title={b.title} />
+                        <span>{b.title}</span>
+                        <small>★ {b.rating}</small>
+                      </Link>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            )}
+          </>
+        )}
+      </section>
 
       <div className="st-page">
         <nav className="st-nav" aria-label="Sections">

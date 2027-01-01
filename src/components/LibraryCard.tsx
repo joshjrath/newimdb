@@ -8,6 +8,7 @@ import { Poster } from "./Poster";
 import { ProgressBar } from "./ProgressBar";
 import { formatDate } from "@/lib/format";
 import { segmentCode, type Returning } from "@/lib/domain/progress";
+import { CardActions } from "./hub/CardActions";
 
 export function LibraryCard({ m, returning, showType }: { m: ListItem; returning?: Returning; /** All Media: say what kind it is. */ showType?: boolean }) {
   const r = m.review;
@@ -23,6 +24,7 @@ export function LibraryCard({ m, returning, showType }: { m: ListItem; returning
         </Link>
       )}
       <Poster url={m.posterUrl} title={m.title} />
+      <CardActions m={{ id: m.id, type: m.type, title: m.title, version: m.version, href: mediaHref(m), review: { rating: r.rating, status: r.status, watchedOn: r.watchedOn, watchedIn: r.watchedIn } }} />
       <div className="card-body">
         <h3 className="card-title">
           <Link href={mediaHref(m)}>{m.title}</Link>
