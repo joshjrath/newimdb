@@ -8,6 +8,8 @@ import { InstallGuide } from "@/components/s4/device/InstallGuide";
 import { OfflineLibraryPanel } from "@/components/s4/device/OfflineLibraryPanel";
 import { OfflineCapture } from "@/components/s4/device/OfflineCapture";
 import { SyncPanel } from "@/components/s4/device/SyncPanel";
+import { SyncReceiptsPanel } from "@/components/s4/device/SyncReceiptsPanel";
+import { listReceipts, receiptSummary } from "@/lib/s4/device/sync";
 import { PasskeyPanel } from "@/components/s4/device/PasskeyPanel";
 import { PushPanel } from "@/components/s4/device/PushPanel";
 import { DeviceMount } from "@/components/s4/device/DeviceMount";
@@ -29,6 +31,8 @@ function candidates() {
 export default async function DevicesPage() {
   await requireOwnerPage("/studio/devices");
   const push = pushStatus();
+  const summary = receiptSummary();
+  const receipts = listReceipts({ filter: summary.openConflicts + summary.openRejected > 0 ? "open" : "all", limit: 200 });
   return (
     <Shell active="settings">
       <header className="page-head">
@@ -41,6 +45,7 @@ export default async function DevicesPage() {
       <div className="stack dv-grid">
         <InstallGuide />
         <SyncPanel />
+        <SyncReceiptsPanel initial={receipts} summary={summary} />
         <section className="panel" aria-labelledby="dv-qc-h">
           <h2 id="dv-qc-h">Offline quick capture</h2>
           <OfflineCapture />
@@ -55,7 +60,7 @@ export default async function DevicesPage() {
             <li><strong>Shortcuts:</strong> the Shortcuts app's “Open URLs” action can open <code>/?capture=1</code>, <code>/queue</code> or <code>/search</code> on this site. Long-press the installed app's icon for the same shortcuts where the system offers them.</li>
             <li><strong>Sharing:</strong> share buttons use the system share sheet for things you chose to share (share links, exported images).</li>
             <li><strong>Haptics:</strong> Safari on iPhone doesn't let web apps vibrate (no Vibration API), so Specular doesn't pretend to.</li>
-            <li><strong>Background sync:</strong> iOS doesn't run web apps in the background. Waiting captures are sent the next time you open Specular while online.</li>
+            <li><strong>Background sync:</strong> iOS doesn't run web apps in the background and Specular doesn't claim to. Changes saved on this device are sent when you open Specular, bring it back to the foreground, or your connection returns while it's open.</li>
           </ul>
         </section>
       </div>

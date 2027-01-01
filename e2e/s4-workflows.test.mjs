@@ -393,7 +393,7 @@ test("5. offline Quick Capture: queued while offline, the same episode marked on
   await ctx.setOffline(true);
   await row.getByRole("button", { name: "Done ✓" }).click();
   await p.getByText("You're offline: saved on this device").first().waitFor();
-  await p.locator(".dv-chip", { hasText: "Offline · 1 waiting" }).waitFor();
+  await p.locator(".dv-chip", { hasText: "Offline · 1 saved on this device" }).waitFor(); // Sprint 05 wording (was "Offline · 1 waiting")
   const queued = await p.evaluate(async () => {
     const db = await new Promise((res, rej) => { const r = indexedDB.open("specular-device"); r.onsuccess = () => res(r.result); r.onerror = rej; });
     return new Promise((res) => { const t = db.transaction("queue").objectStore("queue").getAll(); t.onsuccess = () => res(t.result); });
@@ -424,7 +424,7 @@ test("5. offline Quick Capture: queued while offline, the same episode marked on
   const [op] = ops;
   assert.match(op.message, /already marked watched/);
   assert.match(op.message, /Nothing was overwritten/);
-  await p.locator(".dv-chip", { hasText: "1 waiting to sync" }).waitFor();
+  await p.locator(".dv-chip", { hasText: "1 not yet on the server" }).waitFor(); // Sprint 05 wording (was "1 waiting to sync"): a conflict is unsaved work
 
   // Shown to the user on the sync panel, with a choice.
   await p.goto(S.base + "/studio/devices");

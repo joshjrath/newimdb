@@ -70,14 +70,22 @@ export async function clearOfflineLibrary() {
 }
 
 /**
- * Sign-out cleanup: offline titles, artwork and cached app files go. Unsent captures stay by
- * default (they're your own new entries, not library data) unless you chose to discard them.
+ * Sign-out cleanup: offline titles, artwork, cached app files and (when you confirmed it, after
+ * being warned about anything not yet on the server) the change queue. The random device id is
+ * kept: it isn't personal and lets the server recognise this device's earlier changes.
  */
 export async function clearDeviceData(opts: { discardQueue?: boolean } = {}) {
   await clearOfflineLibrary();
-  if (opts.discardQueue && idbAvailable()) await idb.clear("queue");
+  if (opts.discardQueue && idbAvailable()) {
+    await idb.clear("queue");
+    await idb.del("meta", "lastSync").catch(() => {});
+  }
+  // Service-worker caches: asked of every registration, and cleared directly from the page too.
   try {
-    const reg = await navigator.serviceWorker?.getRegistration();
-    reg?.active?.postMessage({ type: "clear-caches" });
+    const regs = (await navigator.serviceWorker?.getRegistrations?.()) ?? [];
+    for (const reg of regs) for (const w of [reg.active, reg.waiting, reg.installing]) w?.postMessage({ type: "clear-caches" });
+  } catch {}
+  try {
+    if (typeof caches !== "undefined") for (const k of await caches.keys()) if (k.startsWith("specular-")) await caches.delete(k);
   } catch {}
 }

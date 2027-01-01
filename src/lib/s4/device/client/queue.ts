@@ -1,26 +1,15 @@
 "use client";
-import type { SyncOp, SyncOutcome } from "../../contracts";
-import { OFFLINE_ACTIONS } from "../../contracts";
+import type { SyncOp } from "../../contracts";
 import { deviceId, idb, idbAvailable, randomId } from "./idb";
+import { createQueue, type FlushResult, type OfflineAction, type QueuedOp, type QueueStore, type Transport } from "./queueCore";
+
+export type { FlushResult, OfflineAction, OpState, QueuedOp } from "./queueCore";
+export { isUnresolved, stateText, QueueError } from "./queueCore";
 
 /**
- * Offline Quick Capture queue (browser). Ops wait here until the server confirms them.
- * States: pending → synced | failed (retries with backoff) | conflict (you choose) | rejected.
- * Nothing destructive can be queued (OFFLINE_ACTIONS only). Resolved conflicts and synced ops are
- * kept for a while as history on this device, then pruned.
+ * Offline Quick Capture queue in the browser: IndexedDB storage + fetch transport around the
+ * queue logic in queueCore.ts (which is where the rules live and are tested).
  */
-export type OpState = "pending" | "synced" | "failed" | "conflict" | "rejected" | "resolved";
-export interface QueuedOp extends SyncOp {
-  state: OpState;
-  label: string;
-  attempts: number;
-  nextAttemptAt: number;
-  message?: string;
-  server?: unknown;
-  updatedAt: string;
-}
-export type OfflineAction = (typeof OFFLINE_ACTIONS)[number];
-
 const events = typeof window !== "undefined" ? new EventTarget() : null;
 /** Fired whenever the queue changes ("change") or sign-in is needed to sync ("auth"). */
 export function onQueue(type: "change" | "auth", fn: () => void): () => void {
@@ -28,141 +17,82 @@ export function onQueue(type: "change" | "auth", fn: () => void): () => void {
   events.addEventListener(type, fn);
   return () => events.removeEventListener(type, fn);
 }
+let channel: BroadcastChannel | null = null;
+if (typeof window !== "undefined" && typeof BroadcastChannel !== "undefined") {
+  channel = new BroadcastChannel("specular-sync");
+  channel.onmessage = (e) => events?.dispatchEvent(new Event(String(e.data)));
+}
 const emit = (type: "change" | "auth") => {
   events?.dispatchEvent(new Event(type));
   try {
-    new BroadcastChannel("specular-sync").postMessage(type); // other tabs
+    channel?.postMessage(type); // other tabs
   } catch {}
 };
-if (typeof window !== "undefined" && typeof BroadcastChannel !== "undefined") {
-  new BroadcastChannel("specular-sync").onmessage = (e) => events?.dispatchEvent(new Event(String(e.data)));
-}
 
-export async function listOps(): Promise<QueuedOp[]> {
-  if (!idbAvailable()) return [];
-  return (await idb.all<QueuedOp>("queue")).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-}
+const memory = new Map<string, QueuedOp>(); // only when IndexedDB is unavailable (private modes)
+const store: QueueStore = {
+  all: async () => (idbAvailable() ? idb.all<QueuedOp>("queue") : [...memory.values()]),
+  get: async (id) => (idbAvailable() ? idb.get<QueuedOp>("queue", id) : memory.get(id)),
+  put: async (op) => (idbAvailable() ? idb.put("queue", op) : void memory.set(op.opId, op)),
+  del: async (id) => (idbAvailable() ? idb.del("queue", id) : void memory.delete(id)),
+  clear: async () => (idbAvailable() ? idb.clear("queue") : memory.clear()),
+};
 
+async function post<T>(url: string, body: unknown) {
+  const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "same-origin", cache: "no-store", body: JSON.stringify(body) });
+  let json: T | undefined;
+  try {
+    json = r.ok ? ((await r.json()) as T) : undefined;
+  } catch {
+    json = undefined; // a cut-off body counts as no answer
+    if (r.ok) throw new Error("interrupted");
+  }
+  return { status: r.status, body: json };
+}
+const transport: Transport = {
+  send: (ops: SyncOp[]) => post("/api/sync", { ops }),
+  status: (opIds) => post("/api/sync/status", { opIds }),
+  resolve: (body) => post("/api/sync/resolve", body),
+};
+
+const q = createQueue(store, transport, {
+  now: () => Date.now(),
+  online: () => typeof navigator === "undefined" || navigator.onLine,
+  newId: () => randomId(),
+  deviceId: () => (idbAvailable() ? deviceId() : Promise.resolve("nodb-device")),
+  emit,
+});
+
+export const listOps = () => q.list();
+export const unresolvedOps = () => q.unresolved();
+/** Changes on this device that are not (yet) saved on the server: pending, failed, conflict, rejected. */
 export async function pendingCount(): Promise<number> {
-  return (await listOps()).filter((o) => o.state === "pending" || o.state === "failed" || o.state === "conflict").length;
+  return (await q.unresolved()).length;
 }
+export const enqueue = (action: OfflineAction, args: Record<string, unknown>, opts: { label: string; baseVersion?: string | null; opId?: string; deviceId?: string }) => q.enqueue(action, args, opts);
 
-/** Add a capture to the queue (and try to send it right away when online). */
-export async function enqueue(action: OfflineAction, args: Record<string, unknown>, opts: { label: string; baseVersion?: string | null; opId?: string; deviceId?: string }): Promise<QueuedOp> {
-  if (!(OFFLINE_ACTIONS as readonly string[]).includes(action)) throw new Error(`${action} can't be queued offline.`);
-  const now = new Date().toISOString();
-  // Keep the caller's operation id when it has one (Quick Capture's first online attempt may have
-  // reached the server): the server then recognises the replay and applies it at most once.
-  const op: QueuedOp = { opId: opts.opId && /^[\w:-]{8,80}$/.test(opts.opId) ? opts.opId : randomId(), deviceId: opts.deviceId ?? (await deviceId()), action, args, baseVersion: opts.baseVersion ?? null, createdAt: now, state: "pending", label: opts.label.slice(0, 120), attempts: 0, nextAttemptAt: 0, updatedAt: now };
-  await idb.put("queue", op);
-  emit("change");
-  if (typeof navigator !== "undefined" && navigator.onLine) void flush();
-  return op;
-}
-
-const BACKOFF = [5_000, 15_000, 60_000, 5 * 60_000, 15 * 60_000, 30 * 60_000];
-let flushing: Promise<FlushResult> | null = null;
-export interface FlushResult { sent: number; applied: number; conflicts: number; rejected: number; failed: number; auth: boolean; offline: boolean }
-
-/** Send everything that's due. One flush at a time per tab (and across tabs where Web Locks exist). */
+/** Send everything that's due: one flush per tab, and across tabs where Web Locks exist. */
 export function flush(force = false): Promise<FlushResult> {
-  if (flushing) return flushing;
-  const run = async () => doFlush(force);
   const locks = typeof navigator !== "undefined" ? (navigator as Navigator & { locks?: LockManager }).locks : undefined;
-  flushing = (locks ? (locks.request("specular-sync", run) as unknown as Promise<FlushResult>) : run()).finally(() => (flushing = null));
-  return flushing;
+  return locks ? (locks.request("specular-sync", () => q.flush(force)) as unknown as Promise<FlushResult>) : q.flush(force);
 }
+export const resolveConflict = (opId: string, choice: "server" | "mine", target?: Record<string, number>) => q.resolve(opId, choice, target);
+export const discard = (opId: string, opts: { confirmed?: boolean } = {}) => q.discard(opId, opts);
+export const retryNow = (opId: string) => q.retry(opId);
+export const clearQueue = () => q.clearAll();
+export const exportUnresolved = () => q.exportUnresolved();
 
-async function doFlush(force: boolean): Promise<FlushResult> {
-  const res: FlushResult = { sent: 0, applied: 0, conflicts: 0, rejected: 0, failed: 0, auth: false, offline: false };
-  const now = Date.now();
-  const due = (await listOps()).filter((o) => (o.state === "pending" || o.state === "failed") && (force || o.nextAttemptAt <= now));
-  for (let i = 0; i < due.length; i += 25) {
-    const batch = due.slice(i, i + 25);
-    let outcomes: SyncOutcome[];
-    try {
-      const r = await fetch("/api/sync", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "same-origin",
-        body: JSON.stringify({ ops: batch.map(({ opId, deviceId, action, args, baseVersion, createdAt }) => ({ opId, deviceId, action, args, baseVersion, createdAt })) }),
-      });
-      if (r.status === 401) {
-        // Signed out / session expired: keep everything, ask to sign in.
-        res.auth = true;
-        emit("auth");
-        break;
-      }
-      if (!r.ok) throw new Error(`HTTP ${r.status}`);
-      outcomes = ((await r.json()) as { outcomes: SyncOutcome[] }).outcomes;
-    } catch {
-      // Offline or interrupted: nothing is lost. The server's receipts make a resend safe
-      // even if the first request did reach it.
-      res.offline = typeof navigator !== "undefined" && !navigator.onLine;
-      for (const op of batch) await markRetry(op, "Couldn't reach the server. Will retry.");
-      res.failed += batch.length;
-      break;
-    }
-    res.sent += batch.length;
-    for (const o of outcomes) {
-      const op = batch.find((b) => b.opId === o.opId);
-      if (!op) continue;
-      const upd = { ...op, updatedAt: new Date().toISOString(), message: o.message, server: o.server };
-      if (o.status === "applied" || o.status === "duplicate") {
-        res.applied++;
-        await idb.put("queue", { ...upd, state: "synced" as OpState });
-      } else if (o.status === "conflict") {
-        res.conflicts++;
-        await idb.put("queue", { ...upd, state: "conflict" as OpState });
-      } else {
-        res.rejected++;
-        await idb.put("queue", { ...upd, state: "rejected" as OpState });
-      }
-    }
-  }
-  await prune();
-  emit("change");
-  return res;
-}
-
-async function markRetry(op: QueuedOp, message: string) {
-  const attempts = op.attempts + 1;
-  await idb.put("queue", { ...op, state: "failed", attempts, message, nextAttemptAt: Date.now() + BACKOFF[Math.min(attempts - 1, BACKOFF.length - 1)], updatedAt: new Date().toISOString() });
-}
-
-/**
- * Resolve a conflict. "server": keep what the server has (your queued change is set aside, kept
- * in history). "mine": re-send your change as a NEW deliberate operation based on the server's
- * current version — you chose it, so it's not a silent overwrite.
- */
-export async function resolveConflict(opId: string, choice: "server" | "mine"): Promise<void> {
-  const op = await idb.get<QueuedOp>("queue", opId);
-  if (!op || op.state !== "conflict") return;
-  const now = new Date().toISOString();
-  await idb.put("queue", { ...op, state: "resolved", message: choice === "server" ? "Kept the server's version." : "Re-sent as a new change.", updatedAt: now });
-  if (choice === "mine") {
-    const serverVersion = (op.server as { version?: string } | null)?.version ?? null;
-    await enqueue(op.action as OfflineAction, op.args, { label: `${op.label} (re-applied)`, baseVersion: serverVersion });
-  }
-  emit("change");
-}
-
-/** Discard an op that hasn't been confirmed yet (asks first in the UI). */
-export async function discard(opId: string): Promise<void> {
-  const op = await idb.get<QueuedOp>("queue", opId);
-  if (!op || op.state === "synced") return;
-  await idb.del("queue", opId);
-  emit("change");
-}
-
-export async function retryNow(opId: string): Promise<void> {
-  const op = await idb.get<QueuedOp>("queue", opId);
-  if (op && op.state === "failed") await idb.put("queue", { ...op, nextAttemptAt: 0 });
-  await flush(true);
-}
-
-/** Keep confirmed/resolved history for 7 days on the device. */
-async function prune() {
-  const cutoff = new Date(Date.now() - 7 * 86400_000).toISOString();
-  for (const op of await listOps()) if ((op.state === "synced" || op.state === "resolved" || op.state === "rejected") && op.updatedAt < cutoff) await idb.del("queue", op.opId);
+/** Save every unsynced change as a JSON file (nothing leaves the device otherwise). */
+export async function downloadUnresolved(): Promise<number> {
+  const data = await q.exportUnresolved();
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `specular-unsynced-changes-${data.exportedAt.slice(0, 19).replace(/[:T]/g, "-")}.json`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  return data.ops.length;
 }
