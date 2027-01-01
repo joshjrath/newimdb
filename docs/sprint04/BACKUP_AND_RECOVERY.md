@@ -9,7 +9,7 @@
 | JSON backup v3 (Studio → Import & backup) | Every personal record type, with stable references so it restores into another library; merge or replace. | `tests/sprint04Records.test.ts` and earlier sprint tests. |
 | Inventory (`npm run inventory`) | Read-only counts and fingerprints of every personal record kind (117 kinds at v33), no content. | Used before and after every migration; `--compare` exits 1 on any difference. |
 | Recently deleted | Deletes in the new areas keep an exact copy for 14 days. Restore is conflict-aware and keeps ids, order and timestamps. | `/studio/recently-deleted`; recovery tests. |
-| Undo | Most edits return an undo token (about 10 s in the UI). | Action tests. |
+| Undo | Most edits return an undo token offered in the UI right after the change. | Action tests. |
 
 ## New record types and where each is backed up
 Every Sprint 04 table is either in the JSON backup with stable references, or explicitly
