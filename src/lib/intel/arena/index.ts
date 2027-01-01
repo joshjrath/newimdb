@@ -36,8 +36,9 @@ interface MatchRow extends Match {
   createdAt: string;
   undoneAt: string | null;
 }
+/** Award votes (scope 'award:<category>') are kept out of your Arena rankings: see src/lib/s4/depth/awards.ts. */
 function loadMatches(db: DB, subject: ArenaSubject, includeUndone = false): MatchRow[] {
-  return (db.prepare(`SELECT id, uid, scope, left_id, right_id, result, created_at, undone_at FROM arena_match WHERE subject = ?${includeUndone ? "" : " AND undone_at IS NULL"} ORDER BY id`).all(subject) as Record<string, unknown>[]).map((r) => ({
+  return (db.prepare(`SELECT id, uid, scope, left_id, right_id, result, created_at, undone_at FROM arena_match WHERE subject = ? AND scope NOT LIKE 'award:%'${includeUndone ? "" : " AND undone_at IS NULL"} ORDER BY id`).all(subject) as Record<string, unknown>[]).map((r) => ({
     id: Number(r.id), uid: String(r.uid), scope: String(r.scope), left: Number(r.left_id), right: Number(r.right_id), result: r.result as Result, createdAt: String(r.created_at), undoneAt: (r.undone_at as string) ?? null,
   }));
 }
@@ -149,7 +150,7 @@ export function undoMatch(input: { subject: string; id?: number }, db: DB = getD
   const subj = assertSubject(input.subject);
   const row = (input.id
     ? db.prepare(`SELECT id FROM arena_match WHERE id = ? AND subject = ? AND undone_at IS NULL`).get(input.id, subj)
-    : db.prepare(`SELECT id FROM arena_match WHERE subject = ? AND undone_at IS NULL ORDER BY id DESC LIMIT 1`).get(subj)) as { id: number } | undefined;
+    : db.prepare(`SELECT id FROM arena_match WHERE subject = ? AND scope NOT LIKE 'award:%' AND undone_at IS NULL ORDER BY id DESC LIMIT 1`).get(subj)) as { id: number } | undefined;
   if (!row) throw new RepoError("not_found", "Nothing to undo.");
   db.prepare(`UPDATE arena_match SET undone_at = ? WHERE id = ?`).run(nowIso(), row.id);
   return { id: row.id };
