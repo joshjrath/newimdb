@@ -16,17 +16,10 @@ import type { SubjectRef } from "../../s4/contracts";
  * the `?spoilers=1` path only.
  */
 
-export const ENTITIES = ["media", "character", "franchise", "faction", "custom"] as const;
-export type Entity = (typeof ENTITIES)[number];
+import { ENTITIES, POOL_LABEL, POOLS, type Entity, type Pool } from "./constants";
+export { ENTITIES, POOL_LABEL, POOLS, type Entity, type Pool };
 export const FACTION_KINDS = ["faction", "organization", "team"] as const;
 
-/** What a draft's pool (or a tournament entrant search) draws from. */
-export const POOLS = ["character", "anime", "movie", "tv", "game", "reading", "media", "franchise", "faction", "mixed"] as const;
-export type Pool = (typeof POOLS)[number];
-export const POOL_LABEL: Record<Pool, string> = {
-  character: "Characters", anime: "Anime", movie: "Movies", tv: "TV shows", game: "Games", reading: "Books, manga & comics",
-  media: "Any title", franchise: "Franchises", faction: "Factions & teams", mixed: "Anything",
-};
 const POOL_KINDS: Partial<Record<Pool, MediaType[]>> = {
   anime: ["anime"], movie: ["movie"], tv: ["tv"], game: ["game"], reading: ["book", "manga", "comic"], media: [...MEDIA_TYPES],
 };

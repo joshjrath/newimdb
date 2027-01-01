@@ -16,15 +16,8 @@ import { characterVisibility, revealPositions, shieldOn } from "../../s4/depth/r
  * and versions exactly as stored: the browser never sees them, so it can't drop or change them.
  */
 
-export const FACTOR_KEYS = ["version", "abilities", "strengths", "weaknesses", "intelligence", "speed", "durability", "experience", "equipment", "conditions", "custom"] as const;
-export type FactorKey = (typeof FACTOR_KEYS)[number];
-export const FACTOR_LABEL: Record<FactorKey, string> = {
-  version: "Version / form", abilities: "Abilities", strengths: "Strengths", weaknesses: "Weaknesses", intelligence: "Intelligence", speed: "Speed",
-  durability: "Durability", experience: "Combat experience", equipment: "Equipment", conditions: "Conditions", custom: "Custom",
-};
-export const BASES = ["documented", "rating", "assumption", "speculation"] as const;
-export type Basis = (typeof BASES)[number];
-export const BASIS_LABEL: Record<Basis, string> = { documented: "Documented", rating: "Your rating", assumption: "Assumption", speculation: "Speculation" };
+import { BASES, BASIS_LABEL, FACTOR_KEYS, FACTOR_LABEL, type Basis, type FactorKey } from "./constants";
+export { BASES, BASIS_LABEL, FACTOR_KEYS, FACTOR_LABEL, type Basis, type FactorKey };
 
 export interface Position {
   mediaId: number;
