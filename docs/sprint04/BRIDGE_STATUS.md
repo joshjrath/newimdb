@@ -16,6 +16,6 @@
 - Contract and integration tests: `verification/bridge-contract-tests.txt` (39 passing).
 - End-to-end workflows 3 and 4: `verification/e2e-results.txt`.
 - Security review: `BRIDGE_SECURITY_REVIEW.md`.
-- Connection screens (fictional, mock counterparts): `screenshots/*/connections.png` and
+- Connection screens (fictional, mock counterparts), in the review ZIP: `screenshots/*/connections.png` and
   `screenshots/*/imports_dry_run.png`.
 - What the other teams need to agree: `COORDINATION_REQUIREMENTS.md`.

@@ -93,7 +93,7 @@ The full inventory is in `FEATURES.md`; limitations are in `LIMITATIONS.md`.
 | Backup coverage | every new table is backed up or explicitly volatile (test-enforced) |
 | Server performance (6,002 titles) | new views 0.1–260 ms; `verification/perf-server.json` |
 | Browser performance | most new pages under 150 ms to DOMContentLoaded; `/lore` 840 → 105 ms after paging; `verification/perf-browser-*.json` |
-| Screenshots | 174 (58 screens × desktop / tablet / mobile), fictional data, 0 page errors, 0 missed; `screenshots/manifest.json` |
+| Screenshots | 174 (58 screens × desktop / tablet / mobile), fictional data, 0 page errors, 0 missed; `screenshots/manifest.json` in the ZIP |
 
 **Not verified:**
 - Your real data. The production version and schema ("b867977, v24") are as reported.
