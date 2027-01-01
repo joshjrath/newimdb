@@ -148,3 +148,4 @@
   .mo-row { grid-template-columns: 1fr; }
 }
 .subject-notes .sn-list { list-style: none; padding: 0; margin: .25rem 0 .75rem; display: grid; gap: .35rem; }
+.subject-notes { margin-top: 24px; }

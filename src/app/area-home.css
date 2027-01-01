@@ -86,3 +86,6 @@
   .cmd-tools { flex-wrap: wrap; }
   .cmd-tools > :first-child { flex-basis: 100%; }
 }
+/* Room under the last content so the floating Capture button never covers it. */
+body:has(.cap-fab) #main { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+@media (max-width: 900px) { body:has(.cap-fab) #main { padding-bottom: calc(156px + env(safe-area-inset-bottom)); } }
