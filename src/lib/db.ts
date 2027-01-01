@@ -1019,6 +1019,8 @@ export function snapshotSync(db: DB, file: string, label: string): string | null
     fs.rmSync(out, { force: true }); // never leave a half-written copy taking up space
     throw e;
   }
+  // Only a verified copy counts; older copies are pruned only after this one has proved complete.
+  verifySnapshot(db, out);
   const autos = fs.readdirSync(dir).filter((f) => f.includes("-auto-") && !isPermanentSnapshot(f)).sort();
   for (const old of autos.slice(0, Math.max(0, autos.length - MAX_AUTO_SNAPSHOTS))) fs.rmSync(path.join(dir, old), { force: true });
   return out;
@@ -1027,9 +1029,17 @@ export function snapshotSync(db: DB, file: string, label: string): string | null
 const tableNames = (db: DB) =>
   (db.prepare(`SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name`).all() as { name: string }[]).map((r) => r.name);
 
+/** Table, index, trigger and view definitions (the schema a restore would bring back). */
+const schemaOf = (d: DB) =>
+  (d.prepare(`SELECT type, name, tbl_name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY type, name`).all() as { type: string; name: string; tbl_name: string; sql: string | null }[])
+    .map((r) => `${r.type}|${r.name}|${r.tbl_name}|${(r.sql ?? "").replace(/\s+/g, " ").trim()}`)
+    .join("\n");
+
 /**
- * Open a snapshot read-only and check it really is a complete copy: integrity ok, same schema
- * version, same tables, same row count in every table. Throws (and deletes it) if not.
+ * Open a snapshot read-only and check it really is an exact copy: integrity ok, no foreign-key
+ * violations, same schema version, the same schema (tables, columns, indexes, triggers), and
+ * every table's content identical row by row in primary-key order (so ids and every value match,
+ * not just counts). Throws (and deletes the copy) if not.
  */
 export function verifySnapshot(db: DB, snapshot: string): void {
   let copy: DB | null = null;
@@ -1041,10 +1051,11 @@ export function verifySnapshot(db: DB, snapshot: string): void {
     if (v(copy) !== v(db)) throw new Error(`schema version ${v(copy)} ≠ ${v(db)}`);
     const a = tableNames(db), b = tableNames(copy);
     if (a.join() !== b.join()) throw new Error("table list differs");
-    for (const t of a) {
-      const n = (d: DB) => Number((d.prepare(`SELECT COUNT(*) n FROM "${t}"`).get() as { n: number }).n);
-      if (n(db) !== n(copy)) throw new Error(`table ${t}: ${n(copy)} rows in the copy, ${n(db)} in the library`);
-    }
+    if (schemaOf(db) !== schemaOf(copy)) throw new Error("schema (columns, indexes or triggers) differs");
+    const fk = copy.pragma("foreign_key_check") as unknown[];
+    if (fk.length) throw new Error(`${fk.length} foreign-key violations in the copy`);
+    const da = tableDigests(db), dc = tableDigests(copy);
+    for (const t of a) if (da.get(t) !== dc.get(t)) throw new Error(`table ${t}: contents differ (library ${da.get(t)?.split(":")[0]} rows, copy ${dc.get(t)?.split(":")[0]})`);
   } catch (e) {
     copy?.close();
     copy = null;
@@ -1142,8 +1153,7 @@ export function runMigrations(db: DB, file: string, migrations: readonly Migrati
   if (current === 0) freshDatabases.add(db);
   else if (current < migrations.length && file !== ":memory:") {
     try {
-      const copy = snapshotSync(db, file, `before-schema-${current + 1}`);
-      if (copy) verifySnapshot(db, copy);
+      snapshotSync(db, file, `before-schema-${current + 1}`); // verified inside, before any pruning
     } catch (e) {
       throw new Error(
         `Not updating the library from schema ${current}: the safety copy couldn't be made or verified (${(e as Error).message}). ` +

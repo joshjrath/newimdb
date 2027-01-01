@@ -154,3 +154,66 @@ describe("pre-migration safety copy", () => {
     expect(() => openDatabase(file)).toThrow(/newer than this version/);
   });
 });
+
+describe("exact snapshot verification (Sprint 03)", () => {
+  it("catches a copy whose values differ even when every row count matches", () => {
+    const { db, file } = libraryAt(MIGRATIONS.length);
+    const copy = snapshotSync(db as never, file, "exact")!;
+    const c = new Database(copy);
+    c.exec(`UPDATE review SET rating = 1 WHERE rating = 4.5`); // same counts, different value
+    c.close();
+    expect(() => verifySnapshot(db as never, copy)).toThrow(/review: contents differ/);
+  });
+
+  it("catches a changed primary key and a missing index", () => {
+    const { db, file } = libraryAt(MIGRATIONS.length);
+    const copy = snapshotSync(db as never, file, "pk")!;
+    let c = new Database(copy);
+    c.pragma("foreign_keys = OFF");
+    c.exec(`UPDATE list SET id = id + 100`);
+    c.close();
+    expect(() => verifySnapshot(db as never, copy)).toThrow(/contents differ|foreign-key violations/);
+    const copy2 = snapshotSync(db as never, file, "ix")!;
+    c = new Database(copy2);
+    const ix = (c.prepare(`SELECT name FROM sqlite_master WHERE type = 'index' AND sql IS NOT NULL LIMIT 1`).get() as { name: string }).name;
+    c.exec(`DROP INDEX "${ix}"`);
+    c.close();
+    expect(() => verifySnapshot(db as never, copy2)).toThrow(/schema/);
+  });
+
+  it("never prunes older copies when the new copy fails verification", () => {
+    const { db, file, dir } = libraryAt(MIGRATIONS.length);
+    for (let i = 0; i < 5; i++) snapshotSync(db as never, file, `keep${i}`);
+    const before = fs.readdirSync(path.join(dir, "backups")).sort();
+    // A trigger that changes content while the copy is taken can't be simulated with VACUUM INTO,
+    // so corrupt verification directly: a second connection changes the library after the copy.
+    const orig = db.exec.bind(db);
+    (db as unknown as { exec: (s: string) => unknown }).exec = (sql: string) => {
+      const r = orig(sql);
+      if (sql.startsWith("VACUUM INTO")) {
+        const c = new Database(sql.match(/'(.*)'/)![1]);
+        c.exec(`UPDATE review SET body = 'tampered'`);
+        c.close();
+      }
+      return r;
+    };
+    expect(() => snapshotSync(db as never, file, "bad")).toThrow(/verification/);
+    (db as unknown as { exec: typeof orig }).exec = orig;
+    expect(fs.readdirSync(path.join(dir, "backups")).sort()).toEqual(before);
+  });
+
+  it("a migration that fails part-way leaves every table byte-identical", async () => {
+    const { db, file } = libraryAt(24);
+    const digest = () => {
+      const out: Record<string, string> = {};
+      for (const { name } of db.prepare(`SELECT name FROM sqlite_master WHERE type='table' ORDER BY name`).all() as { name: string }[])
+        out[name] = JSON.stringify(db.prepare(`SELECT * FROM "${name}" ORDER BY rowid`).all());
+      return out;
+    };
+    const before = digest();
+    const bad: Migration = `CREATE TABLE half_done (x INTEGER); INSERT INTO half_done VALUES (1); UPDATE review SET rating = 0.5; SELECT * FROM no_such_table;`;
+    expect(() => runMigrations(db as never, file, [...MIGRATIONS.slice(0, 24), bad])).toThrow();
+    expect(digest()).toEqual(before);
+    expect(version(db)).toBe(24);
+  });
+});
