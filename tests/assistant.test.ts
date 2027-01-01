@@ -247,7 +247,7 @@ describe("grounded answers", () => {
     const a = ask("What genres do I genuinely enjoy?", {}, {}, db);
     expect(a.state).toBe("ok");
     expect(a.text).toMatch(/Drama/);
-    expect(a.stats.find((s) => s.label === "Action")!.value).toMatch(/^-/);
+    expect(a.stats.find((s) => s.label === "Action")!.value).toMatch(/^[-−]/);
     expect(a.stats[0].value).toMatch(/rated/);
   });
   it("is deterministic: the same question gives the same answer", () => {

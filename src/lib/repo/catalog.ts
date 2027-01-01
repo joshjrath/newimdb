@@ -219,6 +219,9 @@ export async function runCatalog(opts: { pages?: number } = {}): Promise<Catalog
 export function startCatalogIfStale(db = getDb()) {
   const s = catalogState();
   if (s.running || process.env.NODE_ENV === "test") return;
+  // BACKGROUND_JOBS=off means no automatic network refreshes at all, including this one that a
+  // page visit starts. (Manual refresh buttons still work.)
+  if ((process.env.BACKGROUND_JOBS ?? "").trim().toLowerCase() === "off") return;
   // after a failure (AniList down), wait an hour before trying again
   if (s.error && s.finishedAt && Date.now() - Date.parse(s.finishedAt) < 3_600_000) return;
   const last = (db.prepare(`SELECT MAX(fetched_at) t FROM anime_catalog`).get() as { t: string | null }).t;

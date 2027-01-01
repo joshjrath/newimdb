@@ -306,7 +306,18 @@ export function genresEnjoyed(c: Ctx): Partial {
       return {
         state: "ok",
         text: `Genres you enjoy most (relative to your own average): ${g.slice(0, 4).map((f) => f.value).join(", ")}.`,
-        stats: g.slice(0, 6).map((f) => ({ label: f.value, value: `${f.enjoyment! > 0 ? "+" : ""}${f.enjoyment!.toFixed(2)} (n=${f.n}, ${f.confidence} confidence)`, basis: "rating" as const })),
+        // DNA enjoyment is an index (−1…+1, ±1 = ±1.5★ vs your average, shrunk for small samples).
+        stats: g.slice(0, 6).map((f) => {
+          const stars = f.enjoyment! * 1.5;
+          return {
+            label: f.value,
+            value: f.n > 0
+              ? `${stars >= 0 ? "+" : "−"}${Math.abs(stars).toFixed(2)}★ vs your average (adjusted for sample size) · ${f.n} rated · ${f.confidence} confidence`
+              : `set by your taste correction (${f.adjusted}) · no ratings behind it`,
+            basis: "rating" as const,
+          };
+        }),
+        interpretation: "Enjoyment here means how you rate a genre against your own average — not how often you watch it.",
         evidence: g.slice(0, 3).flatMap((f) => f.evidence.slice(0, 1)),
         links: [{ label: "Entertainment DNA", href: "/dna" }],
         followUps: ["How has my taste changed?", "What are my favourite films?"],
@@ -516,7 +527,11 @@ export function decide(c: Ctx): Partial {
   const last = lastActivity(c.entries);
   // Recommendations (if implemented) can add a score; otherwise, transparent local signals.
   const recs = recommend("for-you", { among: ids }, c.db);
-  const recScore = new Map(recs.items.map((r) => [r.mediaId, r]));
+  // The recommender's score is unbounded and already includes genre taste, so it's rescaled to
+  // 0–1 across these candidates and used as a tie-breaker, not added raw (that double-counted taste).
+  const rsVals = recs.items.map((r) => r.score);
+  const lo = Math.min(...rsVals), hi = Math.max(...rsVals);
+  const recScore = new Map(recs.items.map((r) => [r.mediaId, { ...r, score: hi > lo ? (r.score - lo) / (hi - lo) : 0 }]));
   const scored = list.map((t) => {
     const reasons: Evidence[] = [];
     let s = 0;
