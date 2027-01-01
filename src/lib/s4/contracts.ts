@@ -54,7 +54,16 @@ export interface SyncOp {
   baseVersion?: string | null;
   createdAt: string;
 }
-export type SyncOutcome = { opId: string; status: "applied" | "duplicate" | "conflict" | "rejected"; message?: string; result?: unknown; server?: unknown };
+/**
+ * What the server did with an op. `duplicate` ONLY ever means the op (or its resolution) was
+ * genuinely applied before; a repeat of a rejected op is `rejected` again and a repeat of an
+ * unresolved conflict is `conflict` again (with the server's current state). `resolved` means the
+ * conflict was settled by keeping the server's version: nothing of the op was applied.
+ * `unknown` (status checks only) means the server holds no receipt for that op id.
+ */
+export type SyncStatus = "applied" | "duplicate" | "conflict" | "rejected" | "resolved" | "unknown";
+export type SyncResolution = "server" | "mine" | "acknowledged";
+export type SyncOutcome = { opId: string; status: SyncStatus; message?: string; result?: unknown; server?: unknown; resolution?: SyncResolution | null };
 
 /** Actions that may be queued offline. Nothing destructive. Owned by the device area. */
 export const OFFLINE_ACTIONS = ["capture.nextEpisode", "capture.logMovie", "capture.nextUnit", "capture.session", "capture.rate", "capture.watchlist", "capture.moment", "capture.note"] as const;
