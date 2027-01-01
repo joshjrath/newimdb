@@ -39,6 +39,12 @@ export const ACTIONS_S4_DEPTH: Record<string, Def<z.ZodTypeAny>> = {
     z.object({ id, mediaId: id, first: z.object({ segmentId: id.nullable(), episodeId: id.nullable(), unitId: id.nullable(), label: txt(100).nullable(), certainty: z.enum(["exact", "approximate", "unknown"]), continuity: txt(60) }).partial().strict() }).strict(),
     (a) => ch.setFirstAppearance(a.id, a.mediaId, a.first),
   ),
+  "character.firstBy": def(
+    z.object({ id, mediaId: id, first: z.object({ segmentId: id.nullable(), episodeNumber: z.number().int().min(0).max(100000).nullable(), unitKind: txt(20).nullable(), unitNumber: txt(20).nullable(), label: txt(100).nullable(), certainty: z.enum(["exact", "approximate", "unknown"]), continuity: txt(60) }).partial().strict() }).strict(),
+    (a) => ch.setFirstAppearanceBy(a.id, a.mediaId, a.first),
+  ),
+  "character.setRole": def(z.object({ id, mediaId: id, role }).strict(), (a) => ch.setRoleOnly(a.id, a.mediaId, a.role)),
+  "character.firstOptions": def(z.object({ mediaId: id }).strict(), (a) => ch.firstAppearanceOptions(a.mediaId)),
   "character.firstRestore": def(z.object({ id, mediaId: id, before: z.record(z.string(), z.unknown()) }).strict(), (a) => ch.restoreFirstAppearance(a.id, a.mediaId, a.before)),
   "character.relate": def(
     z.object({ characterId: id, otherId: id, relation: txt(60), mediaId: id.nullable().optional(), revealEpisodeId: id.nullable().optional(), revealUnitId: id.nullable().optional(), note: txt(2000).optional() }).strict(),

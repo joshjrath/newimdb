@@ -392,3 +392,34 @@ export function characterRating(id: number, rating: number | null, db: DB = getD
   db.prepare(`INSERT INTO rating_history (subject, subject_id, criterion, score, context, recorded_at) VALUES ('character', ?, NULL, ?, 'update', ?)`).run(id, rating, now());
   return { before: b.rating, after: rating };
 }
+
+// ---- first-appearance picker helpers (no full episode lists sent to the browser) ----------------
+
+export function firstAppearanceOptions(mediaId: number, db: DB = getDb()) {
+  mediaRef(db, mediaId);
+  const segments = all<{ id: number; label: string; kind: string; episodes: number }>(db, `SELECT s.id, s.label, s.kind, (SELECT COUNT(*) FROM episode e WHERE e.segment_id = s.id) AS episodes FROM segment s WHERE s.media_id = ? ORDER BY s.position, s.id LIMIT 500`, mediaId);
+  const units = all<{ kind: string; n: number }>(db, `SELECT kind, COUNT(*) n FROM reading_unit WHERE media_id = ? GROUP BY kind`, mediaId);
+  return { segments, units };
+}
+/** Resolve "season X, episode N" / "chapter N" to ids, then set the first appearance. */
+export function setFirstAppearanceBy(characterId: number, mediaId: number, i: { segmentId?: number | null; episodeNumber?: number | null; unitKind?: string | null; unitNumber?: string | null; label?: string | null; certainty?: "exact" | "approximate" | "unknown"; continuity?: string }, db: DB = getDb()) {
+  let episodeId: number | null = null;
+  let unitId: number | null = null;
+  if (i.segmentId && i.episodeNumber != null) {
+    episodeId = one<{ id: number }>(db, `SELECT e.id FROM episode e JOIN segment s ON s.id = e.segment_id WHERE s.id = ? AND s.media_id = ? AND e.number = ?`, i.segmentId, mediaId, i.episodeNumber)?.id ?? null;
+    if (!episodeId) throw new RepoError("invalid", "That episode isn't in this season. (If episodes are missing, set a label instead.)");
+  }
+  if (i.unitNumber) {
+    unitId = one<{ id: number }>(db, `SELECT id FROM reading_unit WHERE media_id = ? AND number = ? ${i.unitKind ? "AND kind = ?" : ""} ORDER BY sort_key LIMIT 1`, mediaId, i.unitNumber, ...(i.unitKind ? [i.unitKind] : []))?.id ?? null;
+    if (!unitId) throw new RepoError("invalid", "That chapter isn't in this title.");
+  }
+  return setFirstAppearance(characterId, mediaId, { segmentId: i.segmentId ?? null, episodeId, unitId, label: i.label, certainty: i.certainty, continuity: i.continuity }, db);
+}
+
+/** Change only the role on one title (leaves every first-appearance value exactly as it is). */
+export function setRoleOnly(characterId: number, mediaId: number, role: Role, db: DB = getDb()) {
+  const b = one<{ role: Role }>(db, `SELECT role FROM character_role WHERE character_id = ? AND media_id = ?`, characterId, mediaId);
+  if (!b) throw new RepoError("not_found", "Add the character to that title first.");
+  db.prepare(`UPDATE character_role SET role = ? WHERE character_id = ? AND media_id = ?`).run(role, characterId, mediaId);
+  return { before: b.role };
+}

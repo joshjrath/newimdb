@@ -22,6 +22,10 @@ const SUBJECTS: { key: ArenaView["subject"]; label: string }[] = [
   { key: "arc", label: "Arcs" },
   { key: "unit", label: "Chapters & issues" },
   { key: "franchise", label: "Franchises" },
+  // Sprint 04: only what the Spoiler Shield reveals to you is offered.
+  { key: "story_part", label: "Sagas & arcs" },
+  { key: "moment", label: "Moments" },
+  { key: "lore", label: "Factions & places" },
 ];
 const RESULT_TEXT: Record<Result, string> = { left: "picked left", right: "picked right", tie: "tie", skip: "skipped" };
 

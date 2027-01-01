@@ -304,3 +304,22 @@ describe("actions", () => {
     if (!p.hidden) expect(p.appearances[0]).toMatchObject({ role: "antagonist", first: { label: "Ep 2" } });
   });
 });
+
+describe("first appearance by number (UI path)", () => {
+  it("resolves season + episode number to the structured reference; role change leaves it intact", async () => {
+    const { firstAppearanceOptions, setFirstAppearanceBy, setRoleOnly } = await import("@/lib/s4/depth/characters");
+    const s = show("Show F", 6);
+    [0, 1].forEach((i) => watch(s.eps[i]));
+    const c = addCharacter({ name: "Nimue", mediaId: s.id, role: "supporting" });
+    const opts = firstAppearanceOptions(s.id);
+    expect(opts.segments).toHaveLength(1);
+    setFirstAppearanceBy(c.id, s.id, { segmentId: opts.segments[0].id, episodeNumber: 5 });
+    const row = db.prepare(`SELECT first_episode_id FROM character_role WHERE character_id = ?`).get(c.id) as { first_episode_id: number };
+    expect(row.first_episode_id).toBe(s.eps[4]);
+    expect(characterProfile(c.id).hidden).toBe(true);
+    setRoleOnly(c.id, s.id, "antagonist");
+    const after = db.prepare(`SELECT role, first_episode_id FROM character_role WHERE character_id = ?`).get(c.id) as { role: string; first_episode_id: number };
+    expect(after).toEqual({ role: "antagonist", first_episode_id: s.eps[4] });
+    expect(() => setFirstAppearanceBy(c.id, s.id, { segmentId: opts.segments[0].id, episodeNumber: 99 })).toThrow();
+  });
+});
