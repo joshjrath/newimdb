@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { def, id, txt, type Def } from "../../eco/actionKit";
-import { titleCharacters, titleMilestones } from "../../spoiler/titlePanels";
+import { revealEpisodes, titleCharacters, titleMilestones } from "../../spoiler/titlePanels";
 import { setFirstAppearance } from "../../repo/eco/ratings";
 import { listRecentlyDeleted, previewRestore, restoreRecentlyDeleted } from "../../repo/eco/recovery";
 import { listComparisons, removeComparison, saveComparison } from "../assistant/entities";
@@ -20,6 +20,8 @@ export const ACTIONS_S4_RECOVERY: Record<string, Def<z.ZodTypeAny>> = {
   "spoiler.reveal": def(z.object({ mediaId: id, kind: z.enum(["characters", "milestones"]) }).strict(), (a) =>
     a.kind === "characters" ? { characters: titleCharacters(a.mediaId, undefined, { onlyHidden: true }).shown } : { milestones: titleMilestones(a.mediaId, undefined, { reveal: true }).items },
   ),
+  /** Episode titles/overviews hidden beyond your progress, for one title, on request (writes nothing). */
+  "spoiler.revealEpisodes": def(z.object({ mediaId: id }).strict(), (a) => ({ episodes: revealEpisodes(a.mediaId) })),
   /** Structured first appearance of a character on a title (episode / season / chapter, certainty, continuity). */
   "spoiler.firstAppearance": def(
     z

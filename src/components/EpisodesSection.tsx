@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import type { MediaType, SegmentView } from "@/lib/domain/types";
 import { EPISODE_VIEWS, buildEpisodeView, foldBack, mainRun, type Arc, type EpisodeViewKey } from "@/lib/domain/episodeViews";
 import { api } from "@/lib/client/api";
+import { eco } from "@/lib/client/eco";
 import { useAction } from "./useAction";
 import { Heatmap } from "./Heatmap";
 import { StructureEditor } from "./studio/StructureEditor";
@@ -14,7 +15,7 @@ import type { FillerNote } from "@/lib/anime/filler";
  * Anime (and any show with films or OVAs) can switch how episodes are grouped: story
  * order, release order, seasons, cours, arcs, or one long run. The choice is per show.
  */
-export function EpisodesSection({ mediaId, type, title, version: v0, initial, initialSegment, initialView = "story", initialArcs = [], fillerNote = null, withName = null, watchDefault = null }: {
+export function EpisodesSection({ mediaId, type, title, version: v0, initial, initialSegment, initialView = "story", initialArcs = [], fillerNote = null, withName = null, watchDefault = null, hiddenEpisodes = 0 }: {
   mediaId: number;
   type: MediaType;
   title?: string;
@@ -28,6 +29,8 @@ export function EpisodesSection({ mediaId, type, title, version: v0, initial, in
   /** Who you watch this with ("Kayla"): lets you mark episodes that are fine to watch without them. */
   withName?: string | null;
   watchDefault?: "together" | "alone" | null;
+  /** Episodes whose title/overview the server withheld (spoiler shield). */
+  hiddenEpisodes?: number;
 }) {
   const [segments, setSegments] = useState(initial);
   const [version, setVersion] = useState(v0);
@@ -38,6 +41,17 @@ export function EpisodesSection({ mediaId, type, title, version: v0, initial, in
   // A structure save, view change or arc change rebuilds the grid, so remount it.
   const [gridKey, setGridKey] = useState(0);
   const { busy, run } = useAction();
+  const [withheld, setWithheld] = useState(hiddenEpisodes);
+  const [revealed, setRevealed] = useState(false);
+  const reveal = async () => {
+    const r = await run(() => eco<{ episodes: { id: number; title: string | null; overview: string | null }[] }>("spoiler.revealEpisodes", { mediaId }));
+    if (!r) return;
+    const byId = new Map(r.episodes.map((e) => [e.id, e]));
+    setSegments((ss) => ss.map((g) => ({ ...g, episodes: g.episodes.map((e) => (byId.has(e.id) ? { ...e, title: byId.get(e.id)!.title, overview: byId.get(e.id)!.overview } : e)) })));
+    setWithheld(0);
+    setRevealed(true);
+    setGridKey((k) => k + 1);
+  };
 
   const hasExtras = segments.some((s) => s.kind !== "season" && s.kind !== "cour");
   const offerViews = type === "anime" || hasExtras;
@@ -135,6 +149,13 @@ export function EpisodesSection({ mediaId, type, title, version: v0, initial, in
           onDirty={() => {}}
         />
       )}
+      {withheld > 0 && (
+        <p className="spoiler-withheld" role="note">
+          {withheld} episode title{withheld === 1 ? " is" : "s are"} hidden until you reach {withheld === 1 ? "it" : "them"} (shown as “Episode N”).{" "}
+          <button type="button" className="btn small ghost" disabled={busy} onClick={reveal}>Reveal titles (spoilers)</button>
+        </p>
+      )}
+      {revealed && <p className="hint revealed-spoiler">Episode titles revealed for this visit. Reload to hide them again.</p>}
       <p className="hint">Your overall rating above is set by you. The episode average below is calculated and shown separately.</p>
       <Heatmap
         key={`${gridKey}-${view}`}

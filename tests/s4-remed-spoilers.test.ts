@@ -3,7 +3,7 @@ import { openDatabase, setDbForTests, type DB } from "@/lib/db";
 import { createMedia } from "@/lib/repo/media";
 import { progressFor } from "@/lib/spoiler/shield";
 import { filterRevealed, isRevealed, rolesRevealed, roleRowsFor, charactersRevealed } from "@/lib/spoiler/guard";
-import { redactSegments, titleCharacters, titleMilestones } from "@/lib/spoiler/titlePanels";
+import { redactSegments, redactSegmentsCounted, titleCharacters, titleMilestones } from "@/lib/spoiler/titlePanels";
 import { addCharacter, getCharacter, setFirstAppearance } from "@/lib/repo/eco/ratings";
 import { addMilestones } from "@/lib/repo/eco/milestones";
 import { setSettings } from "@/lib/repo/eco/prefs";
@@ -143,15 +143,23 @@ describe("Sprint 04 spoiler remediation", () => {
     expect(r.milestones.map((m) => m.title)).toEqual(["The king betrays you"]);
   });
 
-  it("episode plot after your next episode is not sent; with blur synopses on, titles too; shield off sends all", () => {
+  it("episode titles and plot beyond your progress are not sent; reveal is on request; shield off sends all", () => {
     const s = show(5);
     mark(s.eps[0]);
     const segs = getMediaDetail(s.id, db, { overview: true })!.segments;
-    const red = redactSegments(s.id, segs)[0].episodes;
-    expect(red.map((e) => e.overview)).toEqual(["Plot of 1", "Plot of 2", null, null, null]);
-    expect(red[4].title).toBe("Ep 5 title");
-    setSettings({ blurSynopses: true });
-    expect(redactSegments(s.id, segs)[0].episodes[4].title).toBeNull();
+    const c = redactSegmentsCounted(s.id, segs);
+    const red = c.segments[0].episodes;
+    expect(red.map((e) => e.overview)).toEqual(["Plot of 1", null, null, null, null]);
+    expect(red.map((e) => e.title)).toEqual(["Ep 1 title", null, null, null, null]);
+    expect(c.hidden).toBe(4);
+    expect(JSON.stringify(c.segments)).not.toContain("Ep 5 title");
+    const before = (db.prepare(`SELECT COUNT(*) n FROM audit_event`).get() as { n: number }).n;
+    const r = runAction("spoiler.revealEpisodes", { mediaId: s.id }) as { episodes: { id: number; title: string }[] };
+    expect(r.episodes.map((e) => e.title)).toEqual(["Ep 2 title", "Ep 3 title", "Ep 4 title", "Ep 5 title"]);
+    expect((db.prepare(`SELECT COUNT(*) n FROM audit_event`).get() as { n: number }).n).toBe(before);
+    // Out-of-order: watching episode 4 alone reveals episode 4 only.
+    mark(s.eps[3]);
+    expect(redactSegments(s.id, getMediaDetail(s.id, db, { overview: true })!.segments)[0].episodes.map((e) => e.title)).toEqual(["Ep 1 title", null, null, "Ep 4 title", null]);
     setSettings({ spoilerShield: false });
     expect(redactSegments(s.id, segs)[0].episodes[4].overview).toBe("Plot of 5");
     // The database is untouched.

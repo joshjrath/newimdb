@@ -1,7 +1,7 @@
 import { Fragment } from "react";
 import { AskBox } from "@/components/intel/assistant/AskBox";
 import { TitleExtensions } from "@/components/s4/TitleExtensions";
-import { redactSegments } from "@/lib/spoiler/titlePanels";
+import { redactSegmentsCounted } from "@/lib/spoiler/titlePanels";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { loadOwnerMedia, requireOwnerPage } from "@/lib/guard";
@@ -61,6 +61,8 @@ export default async function DetailPage({ params, searchParams }: { params: Par
   const canonical = mediaHref(m);
   if (canonical !== `/watch/${category}/${slug}`) redirect(canonical);
   const r = m.review;
+  // Spoiler shield: episode titles/overviews beyond your progress never reach the browser.
+  const episodesRedacted = m.type === "tv" || m.type === "anime" ? redactSegmentsCounted(m.id, m.segments) : { segments: m.segments, hidden: 0 };
   const cat = TYPE_TO_CATEGORY[m.type];
   const about = aboutRows(m);
 
@@ -177,7 +179,7 @@ export default async function DetailPage({ params, searchParams }: { params: Par
         })()}
 
         {(m.type === "tv" || m.type === "anime") && (
-          <EpisodesSection mediaId={m.id} type={m.type} title={m.title} version={m.version} initial={redactSegments(m.id, m.segments)} initialSegment={Number((await searchParams).segment) || null} initialView={episodeViewOf(m.id)} initialArcs={listArcs(m.id)} fillerNote={m.type === "anime" ? readNote(getDb(), m.id) : null} withName={m.people.length ? m.people.map((p) => p.name).join(" & ") : null} watchDefault={m.watchDefault} />
+          <EpisodesSection mediaId={m.id} type={m.type} title={m.title} version={m.version} initial={episodesRedacted.segments} hiddenEpisodes={episodesRedacted.hidden} initialSegment={Number((await searchParams).segment) || null} initialView={episodeViewOf(m.id)} initialArcs={listArcs(m.id)} fillerNote={m.type === "anime" ? readNote(getDb(), m.id) : null} withName={m.people.length ? m.people.map((p) => p.name).join(" & ") : null} watchDefault={m.watchDefault} />
         )}
 
         <EcoSections m={m} />
