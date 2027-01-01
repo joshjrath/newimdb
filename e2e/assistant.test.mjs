@@ -110,7 +110,11 @@ test("palette offers Ask, and the title page Ask box passes context", async () =
   await ctx.addCookies([{ name, value, url: S.base }]);
   const page = await ctx.newPage();
   await page.goto(`${S.base}/`);
-  await page.keyboard.press("Control+k");
+  // Press until the palette is listening (the shortcut works once the page has hydrated).
+  for (let i = 0; i < 20 && !(await page.evaluate(() => document.querySelector("dialog.palette")?.open)); i++) {
+    await page.keyboard.press("Control+k");
+    await page.waitForTimeout(250);
+  }
   await page.keyboard.type("what should I watch tonight?");
   await page.getByText("Ask the Assistant:").click();
   await page.waitForURL(/\/assistant\?from=palette/);

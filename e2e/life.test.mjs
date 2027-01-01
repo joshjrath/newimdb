@@ -25,7 +25,7 @@ before(async () => {
     stdio: "ignore",
   });
   const base = `http://localhost:${port}`;
-  for (let i = 0; i < 150; i++) {
+  for (let i = 0; i < 300; i++) {
     try {
       if ((await fetch(`${base}/login`)).ok) break;
     } catch {}
