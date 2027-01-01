@@ -27,7 +27,9 @@ export const VOLATILE_TABLES = new Set(["session", "audit_event", "release_cache
   // Sprint 04: derived search index (FTS5 shadow tables), one-time auth challenges, replay nonces,
   // offline replay receipts. All rebuildable or short-lived; none is personal history.
   "search_index", "search_index_data", "search_index_idx", "search_index_content", "search_index_docsize", "search_index_config",
-  "webauthn_challenge", "bridge_nonce", "sync_receipt"]);
+  "webauthn_challenge", "bridge_nonce", "sync_receipt",
+  // Device push subscriptions: per-device secrets, re-created by turning notifications on again.
+  "push_subscription"]);
 
 /**
  * Domains that existed in inventory format 1. `perTitle` is built from these only, so an
@@ -296,7 +298,6 @@ export function buildInventory(db: DB, opts: { bytes?: number } = {}): Inventory
     ["review_dismissal", "metadataReviewDismissals", `SELECT key, dismissed_at FROM review_dismissal`, (r) => String(r.key), false],
     ["import_batch", "importBatches", `SELECT uid AS batch, source, label, status, summary, created_at, applied_at, rolled_back_at FROM import_batch`, (r) => String(r.batch), false],
     ["passkey", "passkeys", `SELECT credential_id, public_key, name, created_at, revoked_at FROM passkey`, (r) => String(r.credential_id), false],
-    ["push_subscription", "pushSubscriptions", `SELECT endpoint, label, created_at, revoked_at FROM push_subscription`, (r) => String(r.endpoint), false],
     ["bridge_connection", "connectedApps", `SELECT uid AS connection, app, label, base_url, status, protocol_version, created_at, revoked_at FROM bridge_connection`, (r) => String(r.connection), false],
     ["bridge_scope", "connectedAppScopes", `SELECT ${UID("bridge_connection", "x.connection_id")} AS connection, scope, direction, granted_at, revoked_at FROM bridge_scope x`, (r) => `${r.connection}|${r.scope}|${r.direction}`, false],
     ["bridge_event", "syncHistory", `SELECT event_id, ${UID("bridge_connection", "x.connection_id")} AS connection, direction, type, resource, resource_id, origin_app, lineage, payload_hash, created_at FROM bridge_event x WHERE type <> 'feed.pull'`, (r) => String(r.event_id), false],

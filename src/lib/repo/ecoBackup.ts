@@ -124,9 +124,10 @@ export const ECO_TABLES: Spec[] = [
   { table: "rating_history", cols: ["subject", "subject_id", "criterion", "score", "context", "recorded_at", "note"], manualKey: ["subject", "subject_id", "criterion", "recorded_at"] },
   { table: "review_dismissal", cols: ["key", "dismissed_at"] },
   { table: "import_batch", cols: ["uid", "source", "label", "status", "summary", "undo_token", "created_at", "applied_at", "rolled_back_at"] },
-  // Devices: passkey PUBLIC keys and push subscriptions (so a restore doesn't lock you out of a passkey sign-in).
+  // Devices: passkey PUBLIC keys (so a restore doesn't lock you out of a passkey sign-in). Push
+  // subscriptions are NOT backed up: they hold per-device encryption secrets, and each device
+  // re-subscribes when notifications are turned on again (see VOLATILE_TABLES).
   { table: "passkey", cols: ["credential_id", "public_key", "counter", "transports", "name", "created_at", "last_used_at", "revoked_at"] },
-  { table: "push_subscription", cols: ["endpoint", "keys", "label", "created_at", "revoked_at"] },
   // Connections WITHOUT their tokens: a restored connection must be paired again before it can sync.
   { table: "bridge_connection", cols: ["uid", "app", "label", "base_url", "status", "protocol_version", "created_at", "updated_at", "revoked_at"] },
   { table: "bridge_scope", cols: ["connection_id", "scope", "direction", "granted_at", "revoked_at"], refs: { connection_id: "bridge_connection" } },
