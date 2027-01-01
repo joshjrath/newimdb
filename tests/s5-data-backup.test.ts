@@ -251,4 +251,18 @@ describe("Sprint 05 records: uploaded files", () => {
     await restoreBackup(b, "merge", getDb());
     expect((getDb().prepare(`SELECT COUNT(*) n FROM undo_entry WHERE token = ?`).get(del.undoToken) as { n: number }).n).toBe(1);
   });
+
+  it("a backup of a library holding a year-only release date restores, and external ids keep their original added time", async () => {
+    const lib = sprint05Library(getDb());
+    const db = getDb();
+    db.prepare(`UPDATE media SET release_date = '2022' WHERE id = ?`).run(lib.show.id);
+    db.prepare(`INSERT OR IGNORE INTO media_external_id (media_id, provider, external_id, created_at) VALUES (?, 'anilist', 'fixture-7303', '2020-01-02T03:04:05.000Z')`).run(lib.show.id);
+    const before = buildInventory(db);
+    const b = roundTrip(); // parses with the backup schema (used to reject "2022")
+    fresh();
+    await restoreBackup(b, "replace");
+    expect(getDb().prepare(`SELECT release_date FROM media WHERE uid = ?`).get(lib.show.uid)).toEqual({ release_date: "2022" });
+    expect(getDb().prepare(`SELECT created_at FROM media_external_id WHERE external_id = 'fixture-7303'`).get()).toEqual({ created_at: "2020-01-02T03:04:05.000Z" });
+    expect(compareInventories(before, buildInventory(getDb())).personal).toEqual([]);
+  });
 });

@@ -20,7 +20,10 @@ export const BACKUP_FORMAT = "specular-watch-backup";
 const mediaBackup = z.object({
   uid: z.string().min(8).max(64),
   type: mediaTypeSchema,
-  metadata: metadataSchema,
+  // Sprint 05: a backup must accept every value the library can hold. Older imports stored
+  // year-only or year-month release dates ("2022"), which the stricter form schema rejects; a backup
+  // containing one couldn't be restored (found by the migration/restore rehearsals).
+  metadata: metadataSchema.extend({ releaseDate: z.string().regex(/^\d{4}(-\d{2}(-\d{2})?)?$/).nullable().optional() }),
   review: reviewSchema.extend({
     source: z.enum(REVIEW_SOURCES),
     sourceRef: z.string().nullable(),
@@ -348,6 +351,7 @@ export async function restoreBackup(b: Backup, mode: "merge" | "replace", db = g
   const snapshot = await snapshotDatabase("pre-restore", db);
   const counts = { created: 0, replaced: 0, skippedNewer: 0 };
   let eco = null as EcoImportResult | null;
+  const startedAt = nowIso();
   db.transaction(() => {
     // Everything the library has now, so records a restored title's rebuild removes can come back.
     const libraryEco = mode === "merge" ? exportEco(db) : null;
@@ -483,6 +487,11 @@ export async function restoreBackup(b: Backup, mode: "merge" | "replace", db = g
       if (b.ecosystem) eco = importEco(db, b.ecosystem, eco, "polymorphic");
       repointEco(db, libraryEco); // Sprint 05 rows that stayed in place and point at rebuilt titles by id
     }
+    // Sprint 05: external ids re-created with a restored title get back their original "added" time
+    // (only rows made by this restore; an id the library already had keeps its own).
+    for (const x of b.ecosystem?.tables.media_external_id ?? [])
+      if (typeof x.created_at === "string")
+        db.prepare(`UPDATE media_external_id SET created_at = ? WHERE media_id = (SELECT id FROM media WHERE uid = ?) AND provider = ? AND external_id = ? AND created_at >= ?`).run(x.created_at, x.media_id, x.provider, x.external_id, startedAt);
     // Sprint 05: Recently deleted entries keep rows by internal id. After a restore that rebuilt
     // titles (every replace; a merge that replaced titles), those ids can belong to other records, so
     // older entries stay listed (nothing is lost) but are no longer put back automatically.
