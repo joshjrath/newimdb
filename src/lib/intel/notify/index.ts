@@ -111,7 +111,9 @@ export function generateNotifications(opts: { trigger: "job" | "manual"; now?: D
   if (!prefs.enabled) return res("disabled", "Notifications are off. Turn them on in Settings.");
   if (opts.trigger === "job") {
     if (backgroundJobsOff()) return res("jobs-off", "Background jobs are off (BACKGROUND_JOBS=off).");
-    if (dataFreezeActive()) return res("frozen", "The data freeze is on, so background checks don't write anything. Use Check now.");
+    // The notification job is classed "notify" (inbox-only, opt-in), not maintenance: it may run
+    // during the freeze only if you explicitly allowed that; it never needs maintenance jobs on.
+    if (dataFreezeActive() && !prefs.duringFreeze) return res("frozen", "The data freeze is on, so background checks don't write anything. Use Check now, or allow inbox notifications during the freeze in Settings.");
   }
   const tz = timeZoneOf(db);
   const clock = localClock(tz, opts.now ?? new Date());

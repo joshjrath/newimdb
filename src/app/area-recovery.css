@@ -12,9 +12,9 @@
 .char-grid li.revealed-spoiler { outline: 1px dashed var(--warn, #f2c94c); outline-offset: 2px; }
 .planner-hours { display: grid; gap: 10px; }
 .planner-hours fieldset { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.job-class { font-size: .8em; padding: 2px 8px; border-radius: 999px; background: var(--glass-2); }
-.job-class.safe { color: var(--ok, #6fcf97); }
-.job-class.maintenance { color: var(--warn, #f2c94c); }
+.job-class { display: inline-block; margin-left: 6px; font-size: .8em; padding: 2px 8px; border-radius: 999px; background: var(--glass-2); }
+.job-class.c-notify, .job-class.c-metadata { color: var(--ok, #6fcf97); }
+.job-class.c-maintenance { color: var(--warn, #f2c94c); }
 .blocked-note { color: var(--warn, #f2c94c); }
 .studio-head-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .lp-avail { margin: 0 0 12px; }
@@ -23,3 +23,4 @@
 .lp-leisure b { width: 3ch; }
 .lp-conflicts { border: 1px solid var(--warn); border-radius: 10px; padding: 10px 12px; margin: 12px 0; }
 .lp-conflicts ul { margin: 0; padding-left: 18px; display: grid; gap: 8px; }
+.jobs-table .blocked-note { display: block; font-size: .85em; margin-top: 4px; }

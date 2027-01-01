@@ -42,7 +42,7 @@ export const ACTIONS_LIFE: Record<string, Def<z.ZodTypeAny>> = {
 
   // notifications (in-app only)
   "notify.prefs": def(
-    z.object({ enabled: z.boolean(), categories: z.array(z.enum(NOTIFY_CATEGORIES)).max(NOTIFY_CATEGORIES.length), frequency: z.enum(["daily", "weekly"]), quietStart: hhmm, quietEnd: hhmm, renewalDays: z.number().int().min(1).max(60) }).partial().strict(),
+    z.object({ enabled: z.boolean(), categories: z.array(z.enum(NOTIFY_CATEGORIES)).max(NOTIFY_CATEGORIES.length), frequency: z.enum(["daily", "weekly"]), quietStart: hhmm, quietEnd: hhmm, renewalDays: z.number().int().min(1).max(60), duringFreeze: z.boolean() }).partial().strict(),
     (a) => setNotifyPrefs(a),
   ),
   "notify.list": def(z.object({ limit: z.number().int().min(1).max(500).optional(), includeRead: z.boolean().optional(), includeDismissed: z.boolean().optional(), category: txt(40).optional() }).strict(), (a) => listNotifications(a)),
