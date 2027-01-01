@@ -202,24 +202,11 @@ export function VersusImdb({ i }: { i: Insights }) {
 
 /** When and what: weekdays, decades, binge days and how your shows are going. */
 export function Habits({ i }: { i: Insights }) {
-  const maxW = Math.max(1, ...i.weekdays);
   const maxD = Math.max(1, ...i.decades.map((d) => d.count));
   const totalShows = i.showStatus.reduce((a, x) => a + x.count, 0);
   const statusName = (s: string) => (s === "none" ? "No status" : STATUS_LABEL[s as WatchStatus] ?? s);
   return (
     <div className="stats-grid">
-      <section className="panel" aria-labelledby="wd-h">
-        <header><h2 id="wd-h">Your watching days</h2></header>
-        <div className="vbars short" role="list">
-          {i.weekdays.map((n, k) => (
-            <div key={k} className="vbar" role="listitem" tabIndex={0} aria-label={`${WEEKDAYS[k]}: ${n}`}>
-              <span className="vbar-n">{n || ""}</span>
-              <div className="vbar-col">{n > 0 && <span className="vbar-fill" style={{ height: `${Math.max(3, (n / maxW) * 100)}%` }} />}</div>
-              <span className="vbar-x">{WEEKDAYS[k]}</span>
-            </div>
-          ))}
-        </div>
-      </section>
       <section className="panel" aria-labelledby="dec-h">
         <header><h2 id="dec-h">Decades you watch</h2><span className="hint">By release year</span></header>
         <div className="vbars short" role="list">

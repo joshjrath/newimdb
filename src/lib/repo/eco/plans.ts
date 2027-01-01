@@ -3,6 +3,7 @@ import { RepoError } from "../../errors";
 import { audit } from "../audit";
 import { all, camel, day, mediaRef, newUid, now, one, type Row } from "./util";
 import { deleteUndoable } from "./exactDelete";
+import { conflicts, duplicateOf } from "../../../components/eco/calendar/slots";
 
 /**
  * Three kinds of date, never mixed:
@@ -99,6 +100,62 @@ export function deletePlan(id: number, db = getDb()): Plan | null {
   const p = one(db, `SELECT 1 FROM plan_event WHERE id = ?`, id) ? getPlan(id, db) : null;
   db.prepare(`DELETE FROM plan_event WHERE id = ?`).run(id);
   return p;
+}
+
+/**
+ * Put a plan in a time slot (the week planner's drag, keyboard and "schedule" buttons). Creates a
+ * plan when no id is given, else moves it. Same title, same day, overlapping time is refused as a
+ * likely duplicate unless `force`; other overlaps are allowed and reported. Only plan_event is
+ * touched: history (sessions, marks, reviews) can't be changed from here.
+ */
+export function schedulePlan(
+  a: { id?: number; mediaId?: number | null; title?: string; kind?: PlanKind; startsOn: string; startTime: string | null; durationMin?: number | null; force?: boolean },
+  db = getDb(),
+): { plan: Plan; before: Plan | null; overlaps: Plan[] } {
+  return db.transaction(() => {
+    const before = a.id ? getPlan(a.id, db) : null;
+    const m = !before && a.mediaId ? mediaRef(db, a.mediaId) : null;
+    const cand = {
+      id: a.id,
+      startsOn: day(a.startsOn, "day")!,
+      startTime: time(a.startTime),
+      durationMin: a.durationMin !== undefined ? a.durationMin : (before?.durationMin ?? null),
+      mediaId: before ? before.mediaId : (m?.id ?? null),
+      title: before ? before.title : (a.title ?? m?.title ?? "").trim(),
+    };
+    const sameDay = plansBetween(cand.startsOn, cand.startsOn, db);
+    const dup = duplicateOf(sameDay, cand);
+    if (dup && !a.force)
+      throw new RepoError("needs_confirmation", `“${dup.title}” is already planned that day${dup.startTime ? ` at ${dup.startTime}` : ""}.`, { duplicateId: dup.id });
+    const overlaps = conflicts(sameDay, cand);
+    const plan = before
+      ? updatePlan(before.id, { startsOn: cand.startsOn, startTime: cand.startTime, ...(a.durationMin !== undefined ? { durationMin: a.durationMin } : {}) }, db).after
+      : createPlan({ mediaId: m?.id ?? null, title: a.title, kind: a.kind, startsOn: cand.startsOn, startTime: cand.startTime, durationMin: cand.durationMin }, db);
+    return { plan, before, overlaps };
+  })();
+}
+
+/**
+ * Plans that exist because you approved a suggestion (an applied assistant proposal that created a
+ * plan). Used to mark them in the calendar and link back; never creates or changes anything.
+ */
+export function approvedPlanIds(db = getDb()): Map<number, string> {
+  const out = new Map<number, string>();
+  let rows: { token: string; action: string; result: string | null }[] = [];
+  try {
+    rows = db.prepare(`SELECT token, action, result FROM assistant_proposal WHERE status = 'applied' AND result IS NOT NULL`).all() as typeof rows;
+  } catch {
+    return out;
+  }
+  for (const r of rows) {
+    if (!/plan/i.test(r.action)) continue;
+    try {
+      const res = JSON.parse(r.result!);
+      const ids = [res?.id, res?.plan?.id, res?.after?.id, ...(Array.isArray(res?.plans) ? res.plans.map((p: { id?: number }) => p?.id) : [])];
+      for (const id of ids) if (Number.isInteger(id)) out.set(id, r.token);
+    } catch {}
+  }
+  return out;
 }
 
 // ---- official release dates -------------------------------------------------------------
