@@ -10,11 +10,13 @@ them") and an explicit reveal action that writes nothing.
 | Module | Role |
 |---|---|
 | `src/lib/spoiler/shield.ts` | `progressFor(mediaIds)` works out how far you've got; `shouldHide(progress, pos, opts)` is the one decision. |
-| `src/lib/spoiler/guard.ts` | `isRevealed(ref)`, `revealMany(refs)` (signatures unchanged), `filterRevealed(items, toRef)`, `partitionRevealed`, `rolesRevealed`, `roleRowsFor`, `charactersRevealed`. Resolves a `PositionRef` (episode, unit, segment, story part) to a position. |
-| `src/lib/spoiler/titlePanels.ts` | Title-page payloads: `titleCharacters`, `titleMilestones`, `redactSegments` / `redactSegmentsCounted`, `revealEpisodes`. |
+| `src/lib/spoiler/guard.ts` | **The rule.** `positionRevealed(progress, resolved)` is the single decision; `positionsRevealed(items)` applies it to anything placed on a title (structured ref → legacy number → no position); `isRevealed` / `revealMany` (signatures unchanged), `filterRevealed`, `partitionRevealed`, `rolesRevealed`, `roleRowsFor`, `charactersRevealed`, `episodeDetailsRevealed` / `ownDetailsRevealed`, `episodePositions`. |
+| `src/lib/spoiler/titlePanels.ts` | Title-page payloads: `titleCharacters`, `titleMilestones`, `redactSegments` / `redactSegmentsCounted`, `redactEpisode`, `revealEpisodes`; `revealRequested(req)` / `segmentsForResponse` for API routes. |
 
-Other areas call `filterRevealed(items, toRef)` (or `partitionRevealed` for a hidden count) and
-never re-implement the rule.
+Other areas call the guard and never re-implement the rule: the anime helpers
+(`src/lib/s4/anime/reveal.ts`: `RevealCtx`, `episodeRevealed`, `rangeReached` keep their API and call
+`positionRevealed`), anime credits and the Universe Explorer, depth (`revealPositions`,
+`characterVisibility`, `loreVisible`), memory (`visibleMask`), search and the Arena.
 
 ## The rule
 
@@ -22,17 +24,28 @@ A position is revealed when you watched/read that exact item, or it is inside yo
 frontier** for that title and continuity, or the title is fully revealed.
 
 - **Contiguous frontier.** Screen: main-segment (season/cour) episodes watched from the start
-  without a gap. Reading: the sort key up to which every chapter/issue is read. Watching episode
-  10 without 2–9 reveals episode 10 itself, not 3–9 (out-of-order progress).
+  without a gap. Reading: the sort key up to which every chapter/issue is read. Only that
+  unbroken run counts: watching episode 10 without 2–9 does **not** reveal anything positioned at
+  episode 10 (or 3–9) — e.g. a character whose first appearance is episode 10 stays hidden.
+- **Own details of an item you saw.** The one exemption: an episode's own title and synopsis (a
+  chapter's own title) are shown once you watched that exact episode, out of order included
+  (`ownDetailsRevealed`). "Skipped" doesn't count. Nothing else placed there is unlocked by it.
 - **Specials and off-main segments** (OVAs, specials, films inside a show) are revealed only once
   you watched that episode.
 - **Missing records.** A position that can't be placed (no episode list, a deleted episode, no
-  sort key) is hidden (`position-unknown`).
+  sort key) is hidden (`position-unknown`), even on a fully revealed title. A legacy number in a
+  non-main continuity is hidden.
 - **Uncertain ordering.** `order_certain = 0` or certainty `approximate` needs one more step of
-  progress (`pos + 1`); `unknown` certainty stays hidden until the title is fully revealed.
+  progress (`pos + 1`); a structured first appearance with certainty `unknown` stays hidden until
+  the title is fully revealed. A season-only reference ("somewhere in season 2") is placed at the
+  season's last episode. An arc is reached when its first episode is within progress.
 - **Completed ≠ everything.** A completed title reveals what has been released (undated counts as
-  released) plus anything you watched. Future-dated episodes/units stay hidden (`not-yet-aired`)
-  even on a title marked completed (e.g. an airing show you're caught up on).
+  released). Future-dated episodes/units stay hidden (`not-yet-aired`) even on a title marked
+  completed (e.g. an airing show you're caught up on), and a title the anime catalogue lists as
+  still airing is never fully revealed. If you track per episode/chapter, your own contiguous
+  frontier is the evidence: completed with gaps (only episode 1 ticked) is not trusted
+  (`completionUnverified`) and only the frontier counts. Completed with no ticks at all trusts
+  the status. Unwatched specials stay hidden on a completed title.
 - **Continuities and adaptations.** Each reading continuity has its own frontier
   (`progress.continuities`). NULL / '' / 'main' are the main continuity (existing rows are NULL);
   otherwise the largest. Progress in one never reveals another (`other-continuity`).
@@ -58,18 +71,18 @@ in settings shows everything as before.
 | Surface | How |
 |---|---|
 | Title page: characters / milestones | `titleCharacters` / `titleMilestones`: hidden ones omitted, count + reveal. |
-| Title page: episode grid | `redactSegmentsCounted`: title and overview nulled beyond the frontier ("Episode N"), count + reveal. Also applied to `POST /api/media/[id]/episodes/bulk`. |
+| Title page: episode grid | `redactSegmentsCounted`: title and overview nulled beyond the frontier ("Episode N"), count + reveal. |
+| Episode/structure APIs | Same redaction on `POST …/episodes/bulk`, `PATCH …/episodes/[episodeId]` (`redactEpisode`, `withheld`), `PUT …/structure`, `POST …/episodes/text`, `POST …/segments/[segmentId]/fetch`, `GET /api/media/[id]` (with `hiddenEpisodes`), and the Studio page. Only the explicit `?spoilers=1` parameter returns them whole (the structure editor sends it after you pressed "Reveal titles"). |
+| Depth (`/characters`, `/characters/[id]`, `/lore`, `/lore/[id]`, leaderboards, Compare, Hall, Awards) | Hidden characters/lore are a count only. A hidden profile returns `{ hidden: true, titles }` (no id, name, rating, role, image). Withheld subject cards are opaque (`id: 0`, no image/link; hall/award notes and vote ratings dropped). Roles, voices and role filters/boards use only appearances revealed on that title. |
 | Arena, Wrapped | `roleRowsFor` + `rolesRevealed`; arcs use `revealAll`. |
 | Assistant | moments / wiki / awards answers use the guard; hidden items are counted, never named. |
 | Search | title-only (no character or plot data). |
 | Recommendations | already exclude sequels of unfinished titles; no plot text. |
 | Notifications | titles and dates only, no plot. |
 
-Relation to `src/lib/s4/anime/reveal.ts` (anime area): same semantics (watched episodes are
-always revealed; positions computed once per title over main segments). Recommendation: keep
-`guard.ts` as the single rule and have the anime helper delegate to `isRevealed` /
-`redactSegmentsCounted`.
+`src/lib/s4/anime/reveal.ts` now delegates to `guard.ts`; tests in
+`tests/s4-spoiler-unify.test.ts` check that the anime helpers, the title page, the episode page,
+depth, search and the guard agree on a matrix of cases.
 
-Known gaps: `/characters` (depth area) still sends uid/rating/role for hidden cards (name and
-image removed); the structure editor's own save response and the single-episode PATCH return the
-edited data unredacted (the editor needs it).
+Known gaps: the owner-only "known" exemption remains (a character you rated, favourited or wrote a
+note about is listed in /characters and the Arena even before their first appearance).
