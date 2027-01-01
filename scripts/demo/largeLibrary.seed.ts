@@ -131,7 +131,92 @@ it("seeds a synthetic large library", () => {
       if (a !== b) am.run(uid(), a, b, pick(["left", "right", "tie", "skip"]), now);
     }
   })();
-  const c = db.prepare(`SELECT (SELECT COUNT(*) FROM media) titles, (SELECT COUNT(*) FROM episode) episodes, (SELECT COUNT(*) FROM episode_assessment) watched, (SELECT COUNT(*) FROM reading_unit) units, (SELECT COUNT(*) FROM activity_session) sessions, (SELECT COUNT(*) FROM watch_log) rewatches`).get();
+  // ---- Sprint 04 structures (fictional): very long anime, arcs, franchises, characters, lore, wiki,
+  // moments, memories, awards, recovery records, game items and integration events.
+  db.transaction(() => {
+    // Two very long anime (1,100 and 2,400 episodes) to exercise pagination.
+    for (const [n, total] of [[1, 1100], [2, 2400]] as const) {
+      const m = createMedia({ type: "anime", metadata: { title: `Endless Voyage ${n}`, year: 1999, runtimeMin: 24, genres: ["Adventure"] }, review: { status: "watching" } as never,
+        segments: [{ kind: "season", label: "Season 1", seasonNumber: 1, courNumber: null, episodeCount: total }] });
+      ids.anime.push(m.id);
+      const epIds = (db.prepare(`SELECT e.id FROM episode e JOIN segment s ON s.id = e.segment_id WHERE s.media_id = ? ORDER BY e.number`).all(m.id) as { id: number }[]).map((r) => r.id);
+      const mark = db.prepare(`INSERT OR IGNORE INTO episode_assessment (episode_id, state, watched_at, updated_at) VALUES (?, 'watched', ?, ?)`);
+      for (let i = 0; i < Math.floor(total * 0.6); i++) mark.run(epIds[i], `${dayBetween(2010, 2026)}T20:00:00.000Z`, now);
+      const meta = db.prepare(`INSERT INTO episode_meta (episode_id, canon, source, certainty, updated_at) VALUES (?, ?, 'provider', 'approximate', ?)`);
+      for (const e of epIds) meta.run(e, R() < 0.2 ? "filler" : R() < 0.05 ? "mixed" : "canon", now);
+      const part = db.prepare(`INSERT INTO story_part (uid, media_id, parent_id, kind, name, position, canon, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?) RETURNING id`);
+      const range = db.prepare(`INSERT INTO story_part_range (part_id, from_episode_id, to_episode_id, position) VALUES (?,?,?,0)`);
+      let at = 0, saga: number | null = null;
+      for (let k = 0; at < total; k++) {
+        if (k % 6 === 0) saga = (part.get(uid(), m.id, null, "saga", `Saga ${k / 6 + 1}`, k, "canon", now, now) as { id: number }).id;
+        const len = int(8, 40);
+        const a = (part.get(uid(), m.id, saga, "arc", `Arc ${k + 1}`, k, R() < 0.15 ? "filler" : "canon", now, now) as { id: number }).id;
+        range.run(a, epIds[at], epIds[Math.min(total, at + len) - 1]);
+        at += len;
+      }
+    }
+    // Franchises with members and thousands of typed relations.
+    const all = Object.values(ids).flat();
+    const fr = db.prepare(`INSERT INTO franchise (uid, name, kind, created_at, updated_at) VALUES (?,?,?,?,?) RETURNING id`);
+    const fm = db.prepare(`INSERT OR IGNORE INTO franchise_member (franchise_id, media_id, order_position, added_at) VALUES (?,?,?,?)`);
+    const rel = db.prepare(`INSERT INTO media_relation (from_media_id, to_media_id, relation, source, created_at) VALUES (?,?,?,?,?)`);
+    const franchises: number[] = [];
+    for (let f = 0; f < 300 * S; f++) {
+      const id = (fr.get(uid(), `Synthetic Universe ${f}`, "universe", now, now) as { id: number }).id;
+      franchises.push(id);
+      const members = Array.from({ length: int(3, 25) }, () => pick(all));
+      members.forEach((mid, k) => fm.run(id, mid, k, now));
+      for (let k = 1; k < members.length; k++) if (members[k] !== members[k - 1]) rel.run(members[k - 1], members[k], pick(["sequel", "prequel", "spin_off", "adaptation", "remake", "shared_universe", "companion", "alternate_timeline"]), "user", now);
+    }
+    // Characters with appearances and structured first appearances.
+    const ch = db.prepare(`INSERT INTO character (uid, name, rating, favorite, created_at, updated_at, aliases, franchise_id) VALUES (?,?,?,?,?,?,?,?) RETURNING id`);
+    const role = db.prepare(`INSERT OR IGNORE INTO character_role (character_id, media_id, role, first_sort, source, first_certainty) VALUES (?,?,?,?,?,?)`);
+    const chars: number[] = [];
+    for (let k = 0; k < 20000 * S; k++) {
+      const id = (ch.get(uid(), `${pick(WORDS)} ${pick(WORDS)}-${k}`, R() < 0.3 ? halfStar() : null, R() < 0.05 ? 1 : 0, now, now, R() < 0.1 ? JSON.stringify([`${pick(WORDS)}`]) : "[]", pick(franchises)) as { id: number }).id;
+      chars.push(id);
+      for (let a = 0; a < int(1, 3); a++) role.run(id, pick(all), pick(["protagonist", "antagonist", "supporting", "minor"]), int(1, 200), "user", R() < 0.5 ? "exact" : "unknown");
+    }
+    const le = db.prepare(`INSERT INTO lore_entity (uid, franchise_id, kind, name, created_at, updated_at) VALUES (?,?,?,?,?,?) RETURNING id`);
+    const ll = db.prepare(`INSERT OR IGNORE INTO lore_link (entity_id, subject, subject_id, relation, created_at) VALUES (?, 'character', ?, 'member', ?)`);
+    for (let k = 0; k < 2000 * S; k++) {
+      const id = (le.get(uid(), pick(franchises), pick(["faction", "organization", "location", "power"]), `Lore ${k}`, now, now) as { id: number }).id;
+      for (let j = 0; j < int(1, 8); j++) ll.run(id, pick(chars), now);
+    }
+    // Wiki, moments, memories.
+    const wn = db.prepare(`INSERT INTO wiki_note (uid, slug, title, body, kind, verification, subject, subject_id, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)`);
+    for (let k = 0; k < 3000 * S; k++) wn.run(uid(), `note-${k}`, `Synthetic note ${k}`, `Fictional notes about ${pick(WORDS)} and ${pick(WORDS)}. `.repeat(int(1, 20)), pick(["note", "lore", "theory", "research"]), pick(["personal", "theory"]), "character", pick(chars), now, now);
+    const mo = db.prepare(`INSERT INTO moment (uid, media_id, title, description, rating, favorite, kind, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?)`);
+    for (let k = 0; k < 5000 * S; k++) mo.run(uid(), pick(all), `Moment ${k}`, "A fictional scene.", R() < 0.6 ? halfStar() : null, R() < 0.1 ? 1 : 0, pick(["moment", "fight", "emotional", "twist", "finale"]), now, now);
+    const me = db.prepare(`INSERT INTO memory (uid, title, kind, date_precision, on_day, share_ash, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?) RETURNING id`);
+    const ml = db.prepare(`INSERT OR IGNORE INTO memory_link (memory_id, subject, subject_id) VALUES (?, 'media', ?)`);
+    for (let k = 0; k < 1500 * S; k++) {
+      const undated = R() < 0.2;
+      const id = (me.get(uid(), `Memory ${k}`, pick(["memory", "cinema", "first", "nostalgia"]), undated ? "none" : "day", undated ? null : dayBetween(2000, 2026), R() < 0.2 ? 1 : 0, now, now) as { id: number }).id;
+      ml.run(id, pick(all));
+    }
+    // Awards archive, subject ratings, game items, recovery history, integration events.
+    const aw = db.prepare(`INSERT INTO award_ceremony (uid, name, year, status, created_at, updated_at) VALUES (?,?,?,?,?,?) RETURNING id`);
+    const ac = db.prepare(`INSERT INTO award_category (ceremony_id, name, position) VALUES (?,?,?) RETURNING id`);
+    const an = db.prepare(`INSERT OR IGNORE INTO award_nominee (category_id, subject, subject_id, status, created_at) VALUES (?, 'media', ?, ?, ?)`);
+    for (let y = 2020; y <= 2026; y++) {
+      const c = (aw.get(uid(), `Specular Awards ${y}`, y, y < 2026 ? "final" : "draft", now, now) as { id: number }).id;
+      for (let k = 0; k < 12; k++) {
+        const cat = (ac.get(c, `Category ${k}`, k) as { id: number }).id;
+        for (let j = 0; j < 5; j++) an.run(cat, pick(all), j === 0 && y < 2026 ? "winner" : "nominee", now);
+      }
+    }
+    const sr = db.prepare(`INSERT OR IGNORE INTO subject_rating (subject, subject_id, rating, created_at, updated_at) VALUES ('character', ?, ?, ?, ?)`);
+    for (let k = 0; k < 5000 * S; k++) sr.run(pick(chars), halfStar(), now, now);
+    const gi = db.prepare(`INSERT INTO game_item (uid, media_id, kind, title, position, state, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?)`);
+    for (const mid of ids.game) for (let k = 0; k < int(0, 20); k++) gi.run(uid(), mid, pick(["quest", "boss", "achievement", "dlc", "ending"]), `Item ${k}`, k, pick(["todo", "done"]), now, now);
+    const ue = db.prepare(`INSERT INTO undo_entry (token, label, snapshot, created_at, entity, entity_id, expires_at) VALUES (?,?,?,?,?,?,?)`);
+    for (let k = 0; k < 500 * S; k++) ue.run(uid(), `Deleted synthetic record ${k}`, "{}", now, "moment", k, "2026-12-15T12:00:00.000Z");
+    const bc = (db.prepare(`INSERT INTO bridge_connection (uid, app, label, status, created_at, updated_at) VALUES (?, 'mock', 'Synthetic mock app', 'active', ?, ?) RETURNING id`).get(uid(), now, now) as { id: number }).id;
+    const be = db.prepare(`INSERT INTO bridge_event (event_id, connection_id, direction, type, resource, resource_id, origin_app, payload_hash, status, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)`);
+    for (let k = 0; k < 10000 * S; k++) be.run(uid(), bc, R() < 0.5 ? "out" : "in", "activity.upsert", "activity", `eos:activity:${k}`, "entertainment_os", "h", "delivered", now);
+  })();
+  const c = db.prepare(`SELECT (SELECT COUNT(*) FROM media) titles, (SELECT COUNT(*) FROM episode) episodes, (SELECT COUNT(*) FROM episode_assessment) watched, (SELECT COUNT(*) FROM reading_unit) units, (SELECT COUNT(*) FROM activity_session) sessions, (SELECT COUNT(*) FROM watch_log) rewatches, (SELECT COUNT(*) FROM media_relation) relations, (SELECT COUNT(*) FROM character) characters, (SELECT COUNT(*) FROM story_part) storyParts, (SELECT COUNT(*) FROM moment) moments, (SELECT COUNT(*) FROM wiki_note) wiki, (SELECT COUNT(*) FROM bridge_event) bridgeEvents`).get();
   console.log("SYNTHETIC LIBRARY", JSON.stringify(c));
   db.close();
 }, 600_000);
