@@ -83,12 +83,19 @@ Railway also emails you when a deployment fails.
 
 ## Setting up off-site copies (once)
 
-Off-site copies need three variables on the Railway service:
+**Simplest:** open Studio → Backups, click **Create the token on GitHub**, pick the backup repository and generate it, then paste it into the form and click **Connect and back up**.
+- The token is checked: it must be fine-grained, reach a private repository with write access, and it warns if it can reach other repositories.
+- It is stored in `secrets/` on the volume (0600). That folder is never in a backup, and the token is never shown again.
+- The first encrypted copy is then uploaded and verified straight away.
+
+To stop, use **Remove** on the same page, and revoke the token on GitHub.
+
+Alternatively, set the Railway variables. A token set as a variable takes precedence over one saved on the page. Off-site copies need three values:
 
 | Variable | Value |
 |---|---|
 | `BACKUP_GITHUB_REPO` | `owner/name` of a **private** repository used only for backups. The system refuses to upload to a public one. |
-| `BACKUP_GITHUB_TOKEN` | A fine-grained personal access token with access to **only that repository** and the permission **Contents: Read and write**. Give it an expiry you'll remember, and replace it before then; the dashboard flags failed uploads. |
+| `BACKUP_GITHUB_TOKEN` | (or saved from Studio → Backups) A fine-grained personal access token with access to **only that repository** and the permission **Contents: Read and write**. Give it an expiry you'll remember, and replace it before then; the dashboard flags failed uploads. |
 | `BACKUP_PUBLIC_KEY` | The public key, on one line (`-----BEGIN PUBLIC KEY-----\n…`). |
 
 The matching **private key is not on the server**. Keep it in your password manager. Without it, the off-site copies can't be opened by anyone, including you.
@@ -140,7 +147,7 @@ Pushing this branch deploys it, so a pre-push hook (`.githooks/pre-push`) first 
 ## Files
 | Area | Location |
 |---|---|
-| Backup code | `src/lib/backup/guard/`: `verified.ts`, `offsite.ts`, `envelope.ts`, `release.ts`, `runner.ts`, `health.ts`, `alerts.ts` |
+| Backup code | `src/lib/backup/guard/`: `token.ts`, `verified.ts`, `offsite.ts`, `envelope.ts`, `release.ts`, `runner.ts`, `health.ts`, `alerts.ts` |
 | Scripts | `scripts/release-guard.ts`, `backup-now.ts`, `offsite-restore.ts`, `backup-keygen.ts` |
-| Tests | `tests/backupGuard.test.ts`, `tests/releaseGuard.test.ts`; restoration regressions in `tests/jsonBackupExact.test.ts`, `tests/backup.test.ts`, `tests/s5-data-backup.test.ts`, `tests/migrationSafety.test.ts`, `tests/safeMerge.test.ts` |
+| Tests | `tests/backupGuard.test.ts`, `tests/releaseGuard.test.ts`, `tests/offsiteToken.test.ts`; restoration regressions in `tests/jsonBackupExact.test.ts`, `tests/backup.test.ts`, `tests/s5-data-backup.test.ts`, `tests/migrationSafety.test.ts`, `tests/safeMerge.test.ts` |
 | Status | `verified-backups/status.json` on the volume |

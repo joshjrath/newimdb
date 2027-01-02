@@ -1,5 +1,6 @@
 import path from "node:path";
 import { dataDir } from "../../db.ts";
+import { storedToken } from "./token.ts";
 
 /**
  * Automatic backups (the "backup guard"). Everything here only reads the library: a backup is a copy,
@@ -73,7 +74,7 @@ export interface OffsiteConfig {
 /** Off-site copies need a private GitHub repository, a token for it, and the public encryption key. */
 export function offsiteConfig(): OffsiteConfig | { missing: string[] } {
   const repo = process.env.BACKUP_GITHUB_REPO?.trim() ?? "";
-  const token = process.env.BACKUP_GITHUB_TOKEN?.trim() ?? "";
+  const token = process.env.BACKUP_GITHUB_TOKEN?.trim() || storedToken();
   const publicKeyPem = (process.env.BACKUP_PUBLIC_KEY ?? "").replace(/\\n/g, "\n").trim();
   const missing = [
     !/^[\w.-]+\/[\w.-]+$/.test(repo) && "BACKUP_GITHUB_REPO",

@@ -31,8 +31,15 @@ function Step({ title, last, good, next }: { title: string; last: { at: string; 
 export function BackupsDashboard({ initial }: { initial: BackupDashboard }) {
   const [d, setD] = useState(initial);
   const { busy, run } = useAction();
-  const act = async (action: "backup" | "restore-test" | "offsite") => {
-    const r = await run(() => api<{ message: string; dashboard: BackupDashboard }>("/api/backup/status", { body: { action } }), { ok: (x) => x.message });
+  const act = async (action: "backup" | "restore-test" | "offsite" | "disconnect-offsite", extra: Record<string, string> = {}) => {
+    const r = await run(() => api<{ message: string; dashboard: BackupDashboard }>("/api/backup/status", { body: { action, ...extra } }), { ok: (x) => x.message });
+    if (r) setD(r.dashboard);
+    return r;
+  };
+  const [token, setToken] = useState("");
+  const connect = async () => {
+    const r = await run(() => api<{ message: string; dashboard: BackupDashboard }>("/api/backup/status", { body: { action: "connect-offsite", token } }), { ok: (x) => x.message });
+    setToken(""); // never kept in the page
     if (r) setD(r.dashboard);
   };
   const refresh = async () => {
@@ -66,6 +73,25 @@ export function BackupsDashboard({ initial }: { initial: BackupDashboard }) {
         <p className="hint">Each of these only reads your library: a backup is a copy, and a restore test restores into a separate temporary folder that is deleted afterwards.</p>
       </section>
 
+
+      {!d.offsite.configured && d.offsite.onlyTokenMissing && d.offsite.createUrl && (
+        <section className="panel bk-connect" aria-labelledby="bk-connect">
+          <header><h2 id="bk-connect">Connect off-site backups</h2><span className="hint">one time, about a minute</span></header>
+          <ol className="bk-steps">
+            <li>
+              <a className="btn primary" href={d.offsite.createUrl} target="_blank" rel="noopener noreferrer">Create the token on GitHub ↗</a>
+              <span className="hint"> Name, expiry and <b>Contents: Read and write</b> are filled in. Under <b>Repository access</b> choose <b>Only select repositories</b> → <code>{d.offsite.repo}</code>, then <b>Generate token</b> and copy it.</span>
+            </li>
+            <li>
+              <form className="bk-token" onSubmit={(e) => { e.preventDefault(); if (token.trim()) connect(); }}>
+                <input type="password" autoComplete="off" spellCheck={false} placeholder="Paste the token (github_pat_…)" value={token} onChange={(e) => setToken(e.target.value)} aria-label="GitHub token for off-site backups" />
+                <button className="btn primary" disabled={busy || d.busy || token.trim().length < 20}>{busy ? "Checking and uploading…" : "Connect and back up"}</button>
+              </form>
+              <span className="hint">It goes straight to your server, is checked (private repository, write access, nothing else), stored where only the app can read it and never inside a backup, then the first encrypted copy is uploaded and verified.</span>
+            </li>
+          </ol>
+        </section>
+      )}
       <div className="bk-grid">
         <Step title="Verified backup" last={s.lastBackup} good={s.lastSuccessfulBackup} next={d.upcoming.daily} />
         <Step title="Restore test" last={s.lastRestoreTest} good={s.lastSuccessfulRestoreTest} next={d.upcoming.restoreTest} />
@@ -115,7 +141,7 @@ export function BackupsDashboard({ initial }: { initial: BackupDashboard }) {
         </div>
         <p className="hint">
           {d.offsite.configured
-            ? <>Off-site copies go to <code>{d.offsite.repo}</code>, encrypted with the public key <code>{d.offsite.keyFingerprint}</code>. Only your private key can open them; the server never has it. They are release files, not commits, so retention really frees their space{d.offsite.gitBytes != null ? ` (the repository's Git history is ${mb(d.offsite.gitBytes)})` : ""}.</>
+            ? <>{d.offsite.token.source === "saved" && <>Token saved on the server (…{d.offsite.token.hint}). <button className="btn tiny ghost" disabled={busy} onClick={() => confirm("Remove the saved token from the server? Off-site copies stop until you add one again.") && act("disconnect-offsite")}>Remove</button> </>}Off-site copies go to <code>{d.offsite.repo}</code>, encrypted with the public key <code>{d.offsite.keyFingerprint}</code>. Only your private key can open them; the server never has it. They are release files, not commits, so retention really frees their space{d.offsite.gitBytes != null ? ` (the repository's Git history is ${mb(d.offsite.gitBytes)})` : ""}.</>
             : <>Off-site copies need three server variables: {d.offsite.missing.map((m, i) => <span key={m}>{i ? ", " : ""}<code>{m}</code></span>)}.</>}
           {" "}Your four locked Railway snapshots and the backup sets in <code>preserved/</code> and <code>backups/</code> are never touched by the automatic retention.
         </p>

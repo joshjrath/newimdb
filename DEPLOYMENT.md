@@ -56,6 +56,7 @@ Post-deployment checks:
 - Railway start command: `npm start`, which runs the release guard and then `next start`.
 - Railway volume backups: daily, weekly and monthly schedules enabled.
 - Railway variables: `BACKUP_GITHUB_REPO` and `BACKUP_PUBLIC_KEY` are set.
-- `BACKUP_GITHUB_TOKEN`: a fine-grained token with access to `newimdb-backups` only, Contents read/write. Only the
-  owner can create it. It's the one remaining owner step, and after that off-site copies run weekly by themselves.
+- Off-site token: a fine-grained token with access to `newimdb-backups` only, Contents read/write. Only the owner can
+  create it. They paste it once into Studio → Backups (or set `BACKUP_GITHUB_TOKEN` in Railway), and after that off-site
+  copies run weekly by themselves.
 - `npm install` activates the pre-push hook (`core.hooksPath .githooks`).
