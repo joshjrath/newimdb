@@ -90,6 +90,7 @@ function Recorder({ open, onLive, onOpen, onClose }: { open: boolean; onLive: (l
   const startedAt = useRef<string | null>(null);
   const finalRef = useRef("");
   const restartTimer = useRef<number>(0);
+  const failures = useRef(0);
   const lastEnd = useRef(0);
 
   useEffect(() => {
@@ -162,6 +163,7 @@ function Recorder({ open, onLive, onOpen, onClose }: { open: boolean; onLive: (l
       if (x) finalRef.current = `${finalRef.current}${finalRef.current && !/\s$/.test(finalRef.current) ? " " : ""}${x}`;
     };
     r.onresult = (e) => {
+      if (failures.current) { failures.current = 0; setError(null); }
       let live = "";
       for (let i = e.resultIndex; i < e.results.length; i++) {
         const res = e.results[i];
@@ -177,7 +179,15 @@ function Recorder({ open, onLive, onOpen, onClose }: { open: boolean; onLive: (l
         setError("Speech recognition isn't allowed in this browser. You can type your note instead.");
         wantListening.current = false;
       }
-      // anything else (no-speech, network, audio-capture, aborted): onend follows and listening resumes
+      // anything else (no-speech, network, audio-capture, aborted): onend follows and listening resumes.
+      // Repeated failures mean transcription isn't working: say so (recording and retrying continue).
+      if (e.error === "network" || e.error === "audio-capture") {
+        failures.current++;
+        if (failures.current >= 3)
+          setError(e.error === "network"
+            ? "Transcription can't reach your browser's speech service right now. Still listening and retrying; anything you say before it reconnects may be missed, so you can also type."
+            : "The microphone stopped sending sound. Still retrying; check it isn't muted or in use by another app.");
+      }
     };
     // Browsers end recognition after a pause or a time limit; keep going until you press Stop.
     r.onend = () => {

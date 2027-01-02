@@ -76,6 +76,15 @@ export function QuickCapture({ fab = true, label = "Capture", listen = fab }: { 
     // Capture button), so inline Capture buttons never open a second sheet.
     if (!listen) return;
     const onOpen = () => setOpen(true);
+    // The home-screen shortcut (manifest "Quick capture") opens /?capture=1: open the sheet, then
+    // drop the parameter so a refresh doesn't open it again.
+    const u = new URL(window.location.href);
+    if (u.searchParams.get("capture") === "1") {
+      setOpen(true);
+      u.searchParams.delete("capture");
+      u.searchParams.delete("source");
+      window.history.replaceState(window.history.state, "", u.pathname + (u.search || "") + u.hash);
+    }
     window.addEventListener("specular:capture", onOpen);
     return () => window.removeEventListener("specular:capture", onOpen);
   }, [listen]);

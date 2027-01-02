@@ -15,6 +15,7 @@ import { applyAutoStatus, markStatusManual } from "./autoStatus";
 import { addPersonTo, peopleFor, peopleForMany, removePersonFrom, requirePerson, setMediaPeople } from "./people";
 import { MEDIA_TYPES } from "../domain/types";
 import { deleteManyUndoable } from "./eco/exactDelete";
+import { episodeDetailsRevealed } from "../spoiler/guard";
 const MEDIA_TYPE_COUNT = MEDIA_TYPES.length;
 
 export { RepoError };
@@ -510,7 +511,14 @@ export function listWatching(type?: MediaType, db = getDb()): WatchingItem[] {
   const segments = segmentsFor(db, items.map((m) => m.id), { overview: false });
   return items.map((m) => {
     const segs = segments.get(m.id) ?? [];
-    return { ...m, progress: m.progress ?? computeProgress([]), pointer: activePointer(segs, { ignoreFiller: m.type === "anime" }) };
+    const pointer = activePointer(segs, { ignoreFiller: m.type === "anime" });
+    // The next episode's title follows the spoiler shield like the episode browser: withheld
+    // until its position is within what you've watched (or you watched that exact episode).
+    if (pointer.nextEpisode?.title) {
+      const shown = episodeDetailsRevealed(m.id, [{ id: pointer.nextEpisode.id, state: pointer.nextEpisode.state }], {}, db)[0];
+      if (!shown) return { ...m, progress: m.progress ?? computeProgress([]), pointer: { ...pointer, nextEpisode: { ...pointer.nextEpisode, title: null } } };
+    }
+    return { ...m, progress: m.progress ?? computeProgress([]), pointer };
   });
 }
 
