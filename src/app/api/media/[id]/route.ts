@@ -1,7 +1,7 @@
 import { HttpError, idParams, ownerApi, readJson } from "@/lib/guard";
 import { mediaPatchSchema } from "@/lib/schemas";
 import { segmentsForResponse } from "@/lib/spoiler/titlePanels";
-import { deleteMedia, getMediaDetail, requireMedia, updateMedia } from "@/lib/repo/media";
+import { deleteMediaUndoable, getMediaDetail, requireMedia, updateMedia } from "@/lib/repo/media";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -21,6 +21,7 @@ export const PATCH = ownerApi<Ctx>(async (req, { params }) => {
 
 export const DELETE = ownerApi<Ctx>(async (_req, { params }) => {
   const { id } = await idParams(params);
-  if (!deleteMedia([id])) throw new HttpError(404, "Not found.");
-  return { deleted: 1 };
+  const r = deleteMediaUndoable([id]);
+  if (!r.deleted) throw new HttpError(404, "Not found.");
+  return { deleted: 1, undoToken: r.undoToken };
 });

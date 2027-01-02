@@ -169,7 +169,7 @@ export function ManageTable({ items, total, page, pageSize, filters, people, gen
             disabled={busy}
             onClick={() => {
               const what = plural(selected.size, "entry", "entries");
-              if (window.prompt(`Delete ${what} with all reviews and episode ratings? This can't be undone. Type DELETE to confirm.`) === "DELETE") {
+              if (window.prompt(`Delete ${what} with all reviews and episode ratings? They stay in Recently deleted for 14 days, where you can put them back. Type DELETE to confirm.`) === "DELETE") {
                 bulk("delete", {}, `Deleted ${what}.`);
               }
             }}

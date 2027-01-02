@@ -17,18 +17,8 @@ const jsonOut = rest[0] === "--json" ? rest[1] : null;
 const PASSWORD = process.env.CRAWL_PASSWORD || "e2e-owner-password-123";
 const root = path.resolve(import.meta.dirname, "../..");
 
-/** Every page.tsx under src/app as a route pattern ("/watch/[category]/[slug]"). */
-export function pageRoutes(dir = path.join(root, "src/app"), prefix = "") {
-  const out = [];
-  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-    if (e.isDirectory()) {
-      if (e.name === "api" || e.name.startsWith("_")) continue;
-      const seg = e.name.startsWith("(") ? "" : `/${e.name}`;
-      out.push(...pageRoutes(path.join(dir, e.name), prefix + seg));
-    } else if (e.name === "page.tsx") out.push(prefix || "/");
-  }
-  return out.sort();
-}
+import { pageRoutes } from "./crawl-routes-lib.mjs";
+export { pageRoutes };
 const toRegex = (p) => new RegExp("^" + p.replace(/\[\.\.\.[^\]]+\]/g, ".+").replace(/\[[^\]]+\]/g, "[^/?#]+") + "$");
 
 async function login() {

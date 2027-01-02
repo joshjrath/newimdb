@@ -21,7 +21,8 @@
     "backup:verify": "node scripts/verify-backup.ts",
     "inventory": "node scripts/inventory.ts",
     "secret-scan": "node scripts/secret-scan.mjs",
-    "release:check": "node scripts/secret-scan.mjs && npm audit --omit=dev --audit-level=high && npm run -s typecheck && vitest run --reporter=dot && next build"
+    "release:check": "node scripts/secret-scan.mjs && npm audit --omit=dev --audit-level=high && npm run -s typecheck && vitest run --reporter=dot && next build",
+    "ux:overlaps": "node scripts/ux/overlap-sweep.mjs"
   },
   "engines": {
     "node": ">=22.18"

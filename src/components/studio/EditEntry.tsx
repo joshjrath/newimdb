@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/client/api";
+import { eco } from "@/lib/client/eco";
 import { useToast } from "../Toasts";
 import { Poster } from "../Poster";
 import { StarInput } from "../StarInput";
@@ -147,8 +148,15 @@ export function EditEntry({ initial, people: allInitial, genres }: { initial: Me
   const del = async () => {
     if (prompt(`Delete "${saved.title}" with its review and all episode ratings? Type DELETE to confirm.`) !== "DELETE") return;
     try {
-      await api(`/api/media/${id}`, { method: "DELETE" });
-      toast.push("ok", "Deleted.");
+      const r = await api<{ undoToken?: string | null }>(`/api/media/${id}`, { method: "DELETE" });
+      const token = r.undoToken;
+      toast.push(
+        "ok",
+        `Deleted “${saved.title}”. It stays in Recently deleted for 14 days, where you can put it back.`,
+        token
+          ? { label: "Undo", run: async () => { try { await eco("undo", { token }); toast.push("info", `“${saved.title}” is back, exactly as it was.`); router.push(`/studio/${id}`); } catch (e) { toast.push("error", `Couldn't undo: ${(e as Error).message}`); } } }
+          : undefined,
+      );
       router.push("/studio");
     } catch (e) {
       toast.push("error", (e as Error).message);

@@ -17,16 +17,19 @@ export function LibraryCard({ m, returning, showType }: { m: ListItem; returning
   const r = m.review;
   return (
     <article className="card">
-      {returning && (
-        <Link
-          className={`card-new-season ${returning.state}`}
-          href={`${mediaHref(m)}?segment=${returning.segment.id}#seg-${returning.segment.id}`}
-          title={returning.state === "out" ? "A new season is out since you finished" : "A new season has been announced"}
-        >
-          {returning.state === "out" ? "New" : "Soon"} · {segmentCode(returning.segment)}
-        </Link>
-      )}
-      <Poster url={m.posterUrl} title={m.title} />
+      {/* the badge sits on the poster's corner, clear of the quick-actions button in the card's corner */}
+      <div className="card-cover">
+        <Poster url={m.posterUrl} title={m.title} />
+        {returning && (
+          <Link
+            className={`card-new-season ${returning.state}`}
+            href={`${mediaHref(m)}?segment=${returning.segment.id}#seg-${returning.segment.id}`}
+            title={`${returning.state === "out" ? "A new season is out since you finished" : "A new season has been announced"} (${segmentCode(returning.segment)})`}
+          >
+            {returning.state === "out" ? "New" : "Soon"}<span className="cns-seg"> · {segmentCode(returning.segment)}</span>
+          </Link>
+        )}
+      </div>
       <CardActions m={{ id: m.id, type: m.type, title: m.title, version: m.version, href: mediaHref(m), review: { rating: r.rating, status: r.status, watchedOn: r.watchedOn, watchedIn: r.watchedIn } }} />
       <div className="card-body">
         <h3 className="card-title">

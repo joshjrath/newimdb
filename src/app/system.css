@@ -515,3 +515,27 @@ main { padding: 16px 28px 96px 20px; }
 .job-outcome.o-running::before { animation: job-pulse 1.2s ease-in-out infinite; }
 @keyframes job-pulse { 50% { opacity: 0.25; } }
 @media (prefers-reduced-motion: reduce) { .job-outcome.o-running::before { animation: none; } }
+
+/* "New · S2" badge: on the poster's top-left corner in every layout, so it never sits under the
+   card's quick-actions button (top-right) and never squeezes the title. */
+.card-cover { position: relative; min-width: 0; }
+.card .card-cover .card-new-season { top: 6px; left: 6px; right: auto; max-width: calc(100% - 12px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; box-shadow: 0 2px 8px rgb(0 0 0 / .45); }
+.card .card-cover .card-new-season.announced { background: rgb(14 14 17 / .78); box-shadow: inset 0 0 0 1.5px var(--cat), 0 2px 8px rgb(0 0 0 / .45); }
+.library.layout-list .card .card-cover .card-new-season { top: 2px; left: 2px; padding: 1px 4px; font-size: 8px; }
+@media (max-width: 700px) { .library.layout-cards .card .card-cover .card-new-season { top: 4px; left: 4px; padding: 2px 5px; font-size: 9px; } }
+/* Titles never run under the quick-actions button where it shares their row (cards, list). */
+.card .card-title, .card:has(.card-new-season) .card-title { padding-right: 42px; }
+@media (pointer: coarse) { .card .card-title, .card:has(.card-new-season) .card-title { padding-right: calc(var(--tap) - 4px); } }
+.library.layout-big .card .card-title, .library.layout-wall .card .card-title, .library.layout-big .card:has(.card-new-season) .card-title, .library.layout-wall .card:has(.card-new-season) .card-title { padding-right: 0; }
+/* a single long word (or an unbroken title) wraps instead of running under the button */
+.card .card-title { overflow-wrap: anywhere; hyphens: auto; }
+/* List layout: the button gets its own space at the row's end (vertically centred), clear of progress bars */
+.library.layout-list .card { padding-right: 52px; }
+.library.layout-list .card-more { top: 50%; right: 8px; transform: translateY(-50%); width: 34px; height: 34px; }
+@media (pointer: coarse) { .library.layout-list .card { padding-right: calc(var(--tap) + 10px); } .library.layout-list .card-more { width: var(--tap); height: var(--tap); right: 4px; } }
+.library.layout-list .card .card-title, .library.layout-list .card:has(.card-new-season) .card-title { padding-right: 0; }
+/* Poster wall: the badge moves to the poster's bottom-left, away from the button in the top-right */
+.library.layout-wall .card .card-cover .card-new-season { top: auto; bottom: 6px; left: 6px; }
+/* List rows have a tiny poster: just "New"/"Soon" (the season is in the tooltip) */
+.library.layout-list .card .card-cover .cns-seg { display: none; }
+.library.layout-list .card .card-cover .card-new-season { top: auto; bottom: 2px; left: 50%; transform: translateX(-50%); max-width: none; }

@@ -14,6 +14,7 @@ import { applyGenres, genresForMany, setMediaGenre, setMediaGenres } from "./gen
 import { applyAutoStatus, markStatusManual } from "./autoStatus";
 import { addPersonTo, peopleFor, peopleForMany, removePersonFrom, requirePerson, setMediaPeople } from "./people";
 import { MEDIA_TYPES } from "../domain/types";
+import { deleteManyUndoable } from "./eco/exactDelete";
 const MEDIA_TYPE_COUNT = MEDIA_TYPES.length;
 
 export { RepoError };
@@ -726,17 +727,24 @@ export function missingPosterIds(db = getDb()): { id: number; type: MediaType; i
     .all() as { id: number; type: MediaType; imdbId: string }[];
 }
 
-export function deleteMedia(ids: number[], db = getDb()): number {
+/**
+ * Delete titles exactly and recoverably: the title and everything removed with it (seasons, episodes,
+ * assessments, review, links) is kept in Recently deleted for the undo period and can be put back
+ * with the same ids, order and timestamps (src/lib/repo/eco/exactDelete.ts).
+ */
+export function deleteMediaUndoable(ids: number[], db = getDb()): { deleted: number; undoToken: string | null; label: string } {
   return db.transaction(() => {
-    let n = 0;
-    for (const id of ids) {
-      if (db.prepare(`DELETE FROM media WHERE id = ?`).run(id).changes) {
-        n++;
-        audit(db, "delete", "media", id);
-      }
-    }
-    return n;
+    const rows = ids.length ? (db.prepare(`SELECT id, title FROM media WHERE id IN (${placeholders(ids.length)})`).all(...ids) as { id: number; title: string }[]) : [];
+    if (!rows.length) return { deleted: 0, undoToken: null, label: "" };
+    const label = rows.length === 1 ? `title “${rows[0].title}”` : `${rows.length} titles`;
+    const r = deleteManyUndoable(db, rows.map((x) => ({ table: "media", pk: { id: x.id } })), label);
+    for (const x of rows) audit(db, "delete", "media", x.id);
+    return { deleted: r.deleted, undoToken: r.undoToken, label };
   })();
+}
+
+export function deleteMedia(ids: number[], db = getDb()): number {
+  return deleteMediaUndoable(ids, db).deleted;
 }
 
 export function bulkUpdate(ids: number[], action: BulkMediaAction, opts: { status?: WatchStatus | null; tag?: string; personId?: number; mediaType?: MediaType; watchedIn?: "theater" | "streaming" | null; genreId?: number }, db = getDb()): number {
