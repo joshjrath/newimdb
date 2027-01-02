@@ -12,6 +12,7 @@ import { CommandPalette, SearchTrigger } from "./ui/CommandPalette";
 import { updatesSummary } from "@/lib/repo/releases";
 import { Icon } from "./ui/Icon";
 import { NotificationBell } from "./intel/notify/NotificationBell";
+import { VoiceButton } from "./voice/VoiceRecorder";
 
 /**
  * Which page is showing. The rail and tab bar work out the current department from the URL
@@ -86,6 +87,7 @@ export function Shell({ children, active, category }: { children: React.ReactNod
             <Icon d="M12 5v14 M5 12h14" size={16} />
             <span>Add</span>
           </Link>
+          <VoiceButton />
           <QuickCapture />
           <AppSwitcher />
           <NotificationBell />

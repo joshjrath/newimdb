@@ -374,6 +374,9 @@ export function buildInventory(db: DB, opts: { bytes?: number; uploadsDir?: stri
     ["bridge_change", "bridgeChanges", `SELECT seq, resource, resource_id, op, changed_at FROM bridge_change`, (r) => String(r.seq), false],
     ["health_dismissal", "healthDismissals", `SELECT check_key, subject_id, dismissed_at, note FROM health_dismissal`, (r) => `${r.check_key}|${r.subject_id}`, false],
     // Receipts exist since Sprint 04; the resolution columns and the title link arrive in v35 (NULL before), so an older library compares equal.
+    // v36: voice notes (transcript, optional audio, your approve/dismiss decisions) and the titles each mentions.
+    ["voice_note", "voiceNotes", `SELECT uid AS note, mode, transcript, transcript_source, summary, duration_ms, language, context_path, ${M("x")} AS uid, spoiler, audio_url, audio_mime, audio_bytes, analysis, decisions, recorded_at, created_at, updated_at FROM voice_note x`, (r) => String(r.note), true],
+    ["voice_note_link", "voiceNoteLinks", `SELECT ${UID("voice_note", "x.note_id")} AS note, ${M("x")} AS uid FROM voice_note_link x`, (r) => `${r.note}|${r.uid}`, true],
     ["sync_receipt", "syncReceipts", `SELECT op_id, device_id, action, args_hash, status, result, received_at, ${hasColS5("sync_receipt", "resolved_at") ? "resolved_at, resolution" : "NULL AS resolved_at, NULL AS resolution"}, ${hasColS5("sync_receipt", "media_id") ? M("x") : "NULL"} AS uid FROM sync_receipt x`, (r) => String(r.op_id), false],
   ];
   // Ids inside JSON (tournament log details, matchup story positions) are compared by stable reference.

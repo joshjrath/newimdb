@@ -1,4 +1,6 @@
-# Automatic backups and disaster recovery
+# Automated backups
+
+Part of the standing policy in [`CLAUDE.md`](CLAUDE.md). Deployment gates: [`DEPLOYMENT.md`](DEPLOYMENT.md). Recovery runbook: [`DISASTER_RECOVERY.md`](DISASTER_RECOVERY.md).
 
 Backups run by themselves. You don't need to do anything day to day. **Studio → Backups** shows
 the current state, and you get an inbox message (and a push notification, if push is set up) when
@@ -12,7 +14,7 @@ The only files it ever deletes are its own older backups, and only by the retent
 
 | Layer | What | When | Kept | Where |
 |---|---|---|---|---|
-| Verified backup | Library and uploaded files, checked and compressed | Daily | 7 daily, 5 weekly, 12 monthly | `verified-backups/` on the volume |
+| Verified backup | Library and uploaded files (posters, attachments and any voice-note audio you chose to keep), checked and compressed | Daily | 7 daily, 5 weekly, 12 monthly | `verified-backups/` on the volume |
 | Pre-deployment backup | The same, restore-tested | Before every new version starts | 10 | `verified-backups/predeploy/` |
 | Restore test | The newest backup restored into an isolated folder and compared record by record | Weekly | Result on the dashboard | Temporary folder, deleted afterwards |
 | Off-site copy | The newest verified backup, encrypted (RSA-4096 + AES-256-GCM) | Weekly | 8 newest + the newest of each month for 12 months | Your private GitHub repository (release "offsite-backups") |
@@ -63,6 +65,9 @@ A plain restart of the same version with nothing to update starts straight away.
 
 **Emergency override:** setting the Railway variable `RELEASE_GUARD=skip` starts without the guard. Remove it afterwards. The dashboard shows that it was used.
 
+## Retries
+The scheduler checks every 15 minutes, independently of anyone using the app or any Claude session. A step that fails is retried hourly until it succeeds, and you're alerted if it keeps failing (thresholds below). A deployment whose guard fails is retried by redeploying once the cause is fixed; nothing is ever restored over the live library automatically.
+
 ## Alerts
 
 You get an inbox message (Studio → Backups explains each one) and a push notification. Each problem is announced at most once a day. You're alerted when:
@@ -97,7 +102,7 @@ Every restore is a deliberate step that you approve. Before restoring, take a ba
 ### From a verified backup on the volume
 1. Pick the backup on Studio → Backups. Each `.tar.gz` has a `.json` manifest beside it, in `verified-backups/<kind>/`.
 2. Check it on any machine: `tar -xzf <file> -C <new empty folder>`, then `node scripts/verify-backup.ts`, or follow `RESTORE.txt` inside the archive.
-3. Stop the service, move the current `watch.db*` files into a dated folder (don't delete them), copy the backup's `watch.db` and `uploads/` into the volume root, and start the service. The full procedure is in `RECOVERY.md` §3, "Restore production".
+3. Stop the service, move the current `watch.db*` files into a dated folder (don't delete them), copy the backup's `watch.db` and `uploads/` into the volume root, and start the service. The full procedure is in `docs/recovery/RECOVERY.md` §3, "Restore production".
 
 ### From an off-site copy (if Railway or the volume is lost)
 1. Download the `.swbk` file from your backup repository's release "offsite-backups".
@@ -125,7 +130,7 @@ In Railway, open the service's volume, then **Backups**, and choose a snapshot a
 - **This app's repository is public:** `.gitignore` excludes backups, archives (`*.tar`, `*.tar.gz`, `*.swbk`) and keys (`*.pem`) so none of them can be committed by accident.
 
 ## Pushes are checked
-Pushing this branch deploys it, so a pre-push hook (`.githooks/pre-push`) runs the type check and the whole test suite first, and refuses the push if either fails. `npm install` turns it on (`core.hooksPath`). Use `git push --no-verify` only in an emergency.
+Pushing this branch deploys it, so a pre-push hook (`.githooks/pre-push`) first runs the secret scan (no databases, backups, keys or tokens in this public repository), the type check and the whole test suite, and refuses the push if any fails. GitHub Actions (`.github/workflows/ci.yml`) runs the same gates plus the dependency audit and production build on every push. `npm install` turns it on (`core.hooksPath`). Use `git push --no-verify` only in an emergency.
 
 ## Costs
 - **Verified backups:** about 5 MB each, about 35 MB on the volume at full retention.
@@ -137,5 +142,5 @@ Pushing this branch deploys it, so a pre-push hook (`.githooks/pre-push`) runs t
 |---|---|
 | Backup code | `src/lib/backup/guard/`: `verified.ts`, `offsite.ts`, `envelope.ts`, `release.ts`, `runner.ts`, `health.ts`, `alerts.ts` |
 | Scripts | `scripts/release-guard.ts`, `backup-now.ts`, `offsite-restore.ts`, `backup-keygen.ts` |
-| Tests | `tests/backupGuard.test.ts`, `tests/releaseGuard.test.ts` |
+| Tests | `tests/backupGuard.test.ts`, `tests/releaseGuard.test.ts`; restoration regressions in `tests/jsonBackupExact.test.ts`, `tests/backup.test.ts`, `tests/s5-data-backup.test.ts`, `tests/migrationSafety.test.ts`, `tests/safeMerge.test.ts` |
 | Status | `verified-backups/status.json` on the volume |

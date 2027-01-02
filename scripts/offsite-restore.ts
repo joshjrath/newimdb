@@ -60,5 +60,5 @@ db.close();
 if (!d.personalIdentical || d.titlesChanged.length || d.titlesMissing.length || d.titlesAdded.length) fail("personal records differ from the inventory taken at backup time");
 if (d.uploads.missingAfter.length || d.uploads.checksumChanged.length) fail("uploaded files missing or changed");
 console.log(`Personal records: IDENTICAL to the backup's inventory (${Object.keys(saved.perTitle).length} titles, ${saved.uploads.referenced.length} uploaded files)`);
-console.log(`\nVerified restore in ${dir}\nTo put it back into service, follow docs/recovery/AUTOMATIC_BACKUPS.md ("Restoring from an off-site copy").`);
+console.log(`\nVerified restore in ${dir}\nTo put it back into service, follow AUTOMATED_BACKUPS.md ("Restoring from an off-site copy").`);
 void crypto;

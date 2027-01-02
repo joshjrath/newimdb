@@ -142,7 +142,7 @@ export function BackupsDashboard({ initial }: { initial: BackupDashboard }) {
             </tbody>
           </table>
         </div>
-        <p className="hint">Restoring is always a deliberate step you approve. See <code>docs/recovery/AUTOMATIC_BACKUPS.md</code> for how to restore from any of these, from an off-site copy, or from a Railway snapshot.</p>
+        <p className="hint">Restoring is always a deliberate step you approve. See <code>AUTOMATED_BACKUPS.md</code> for how to restore from any of these, from an off-site copy, or from a Railway snapshot.</p>
       </section>
     </div>
   );

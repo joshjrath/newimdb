@@ -43,6 +43,8 @@ Development: `npm run dev` (any password length is accepted there).
 
 The app uses SQLite on local disk, so it needs a host with a **persistent filesystem**: a VPS, Fly.io with a volume, Railway with a volume, or a home server. Serverless hosting without persistent disk, such as default Vercel, would lose data. Moving to Postgres later only means swapping the repository layer in `src/lib/repo/`.
 
+**Standing rules, deployment gates, backups and recovery:** [`CLAUDE.md`](CLAUDE.md), [`DEPLOYMENT.md`](DEPLOYMENT.md), [`AUTOMATED_BACKUPS.md`](AUTOMATED_BACKUPS.md), [`DISASTER_RECOVERY.md`](DISASTER_RECOVERY.md).
+
 Back up `DATA_DIR`. **Studio → Import & backup → Download full backup (.tar)** gives one file with a consistent SQLite snapshot, every uploaded image, an inventory with fingerprints, integrity results and checksums; `node scripts/verify-backup.ts <file>` restores it into a new folder and checks it. `npm run backup` writes a SQLite snapshot to `DATA_DIR/backups/` (same volume, so not an off-site copy). The JSON backup leaves out lists, ranking boards and arcs. Recovery procedures, the data freeze (`DATA_FREEZE`) and the rules for migrations are in [`docs/recovery/RECOVERY.md`](docs/recovery/RECOVERY.md).
 
 ### Updates never touch your data

@@ -1,7 +1,13 @@
 #!/bin/sh
-# Blocks a push (and so a deployment: this branch deploys on push) when the type check or any test fails.
-# Installed by `npm install` (package.json "prepare" sets core.hooksPath). Emergency only: git push --no-verify
-echo "[pre-push] type check and tests before pushing..."
+# Blocks a push (and so a deployment: this branch deploys on push) unless every release gate passes:
+# no secrets or data files, type check, all tests. Installed by `npm install` (package.json "prepare"
+# sets core.hooksPath). On Railway the release guard then backs up and rehearses any migration before
+# the new version starts. Emergency only: git push --no-verify (CI still runs the same gates).
+echo "[pre-push] release gates before pushing..."
+if ! node scripts/secret-scan.mjs; then
+  echo "[pre-push] BLOCKED: a data file or secret is tracked. Nothing was pushed." >&2
+  exit 1
+fi
 if ! npm run -s typecheck; then
   echo "[pre-push] BLOCKED: the type check failed. Nothing was pushed." >&2
   exit 1

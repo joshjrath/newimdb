@@ -2010,6 +2010,39 @@ export const MIGRATIONS: readonly Migration[] = [
     PRIMARY KEY (check_key, subject_id)
   );
   `,
+  // 36 — Voice notes: what you said (transcript, optional audio), where you said it, and which of the
+  // suggested updates you approved or dismissed. Additive only: no existing table changes.
+  `
+  CREATE TABLE voice_note (
+    id                INTEGER PRIMARY KEY,
+    uid               TEXT NOT NULL UNIQUE,
+    mode              TEXT NOT NULL DEFAULT 'note' CHECK (mode IN ('note','review','recap')),
+    transcript        TEXT NOT NULL DEFAULT '',
+    transcript_source TEXT NOT NULL DEFAULT 'device' CHECK (transcript_source IN ('device','typed','edited')),
+    summary           TEXT NOT NULL DEFAULT '',
+    duration_ms       INTEGER,
+    language          TEXT,
+    context_path      TEXT,
+    media_id          INTEGER REFERENCES media(id) ON DELETE SET NULL,
+    spoiler           INTEGER NOT NULL DEFAULT 0,
+    audio_url         TEXT,
+    audio_mime        TEXT,
+    audio_bytes       INTEGER,
+    analysis          TEXT NOT NULL DEFAULT '{}',
+    decisions         TEXT NOT NULL DEFAULT '{}',
+    recorded_at       TEXT NOT NULL,
+    created_at        TEXT NOT NULL,
+    updated_at        TEXT NOT NULL
+  );
+  CREATE INDEX voice_note_recorded ON voice_note(recorded_at);
+  CREATE INDEX voice_note_media ON voice_note(media_id);
+  CREATE TABLE voice_note_link (
+    note_id  INTEGER NOT NULL REFERENCES voice_note(id) ON DELETE CASCADE,
+    media_id INTEGER NOT NULL REFERENCES media(id) ON DELETE CASCADE,
+    PRIMARY KEY (note_id, media_id)
+  );
+  CREATE INDEX voice_note_link_media ON voice_note_link(media_id);
+  `,
 ];
 
 /** Whether the database was created just now (no earlier data), per connection. */

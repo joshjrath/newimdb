@@ -23,7 +23,9 @@ type Ref =
   | "theme_song" | "import_batch" | "bridge_connection" | "plan" | "session" | "rating_template"
   // Sprint 05 (uid-identified rows; draft seats by draft + position; tournament entrants by
   // tournament + seed; matches by tournament + stage + round + slot; challenges by their natural key)
-  | "draft" | "tournament" | "matchup" | "journal" | "draft_participant" | "entrant" | "tournament_match" | "goal" | "genre" | "list";
+  | "draft" | "tournament" | "matchup" | "journal" | "draft_participant" | "entrant" | "tournament_match" | "goal" | "genre" | "list"
+  // v36
+  | "voice";
 /** uid-identified refs → their table. */
 const UID_TABLE: Partial<Record<Ref, string>> = {
   media: "media", edition: "edition", run: "run", service: "service", space: "space", character: "character", franchise: "franchise",
@@ -31,6 +33,7 @@ const UID_TABLE: Partial<Record<Ref, string>> = {
   memory: "memory", wiki: "wiki_note", award_ceremony: "award_ceremony", theme_song: "theme_song", import_batch: "import_batch",
   bridge_connection: "bridge_connection", plan: "plan_event", session: "activity_session", rating_template: "rating_template",
   draft: "draft", tournament: "tournament", matchup: "matchup", journal: "journal_entry",
+  voice: "voice_note",
 };
 
 interface Spec {
@@ -179,6 +182,9 @@ export const ECO_TABLES: Spec[] = [
   { table: "journal_revision", cols: ["entry_id", "title", "body", "saved_at"], refs: { entry_id: "journal" }, manualKey: ["entry_id", "saved_at", "title", "body"] },
   { table: "journal_attachment", cols: ["entry_id", "url", "caption", "created_at"], refs: { entry_id: "journal" }, manualKey: ["entry_id", "url", "created_at"] },
   { table: "journal_prompt_dismissal", cols: ["prompt_key", "dismissed_at"] },
+  // v36: voice notes keep working without the title they were recorded on (it's optional).
+  { table: "voice_note", cols: ["uid", "mode", "transcript", "transcript_source", "summary", "duration_ms", "language", "context_path", "media_id", "spoiler", "audio_url", "audio_mime", "audio_bytes", "analysis", "decisions", "recorded_at", "created_at", "updated_at"], refs: { media_id: "media" }, optional: ["media_id"] },
+  { table: "voice_note_link", cols: ["note_id", "media_id"], refs: { note_id: "voice", media_id: "media" } },
   // The profile is a single row (id 1). Unlisted links are kept by the HASH of their token (the token
   // itself is never stored), so a restored library keeps every shared link working, and revoked ones revoked.
   { table: "profile", cols: ["id", "display_name", "bio", "avatar_url", "banner_url", "accent", "sections", "visibility", "allow_index", "updated_at"] },
@@ -260,7 +266,7 @@ function encoders(db: DB) {
     story_part: byUid("story_part"), viewing_order: byUid("viewing_order"), lore: byUid("lore"), game_item: byUid("game_item"), moment: byUid("moment"),
     moment_list: byUid("moment_list"), memory: byUid("memory"), wiki: byUid("wiki"), award_ceremony: byUid("award_ceremony"), theme_song: byUid("theme_song"),
     import_batch: byUid("import_batch"), bridge_connection: byUid("bridge_connection"), plan: byUid("plan"), session: byUid("session"), rating_template: byUid("rating_template"),
-    draft: byUid("draft"), tournament: byUid("tournament"), matchup: byUid("matchup"), journal: byUid("journal"),
+    draft: byUid("draft"), tournament: byUid("tournament"), matchup: byUid("matchup"), journal: byUid("journal"), voice: byUid("voice"),
     draft_participant: () => (hasTable(db, "draft_participant") ? map("draft_participant", `SELECT p.id, d.uid || char(31) || p.position AS ref FROM draft_participant p JOIN draft d ON d.id = p.draft_id`) : new Map()),
     entrant: () => (hasTable(db, "tournament_entrant") ? map("entrant", `SELECT e.id, t.uid || char(31) || e.seed AS ref FROM tournament_entrant e JOIN tournament t ON t.id = e.tournament_id`) : new Map()),
     tournament_match: () => (hasTable(db, "tournament_match") ? map("tournament_match", `SELECT x.id, t.uid || char(31) || x.stage || char(31) || x.round || char(31) || x.slot AS ref FROM tournament_match x JOIN tournament t ON t.id = x.tournament_id`) : new Map()),
@@ -640,7 +646,9 @@ export function onlyTables(eco: EcoBackup, tables: Set<string>): EcoBackup {
 export const ECO_STANDALONE = ["service", "space", "rating_criterion", "character", "franchise", "plan_event", "saved_filter", "goal", "app_setting", "activity_edit", "arena_match", "rec_feedback", "taste_adjustment", "currency_rate", "notification",
   // Sprint 05 (only when the backup covers them; drafts and tournaments take their seats, picks, matches and logs with them,
   // journal entries their links, revisions and attachments)
-  "history_event", "taste_snapshot", "draft", "tournament", "matchup", "journal_entry", "journal_prompt_dismissal", "profile", "profile_item", "profile_link", "bridge_change", "health_dismissal", "sync_receipt"];
+  "history_event", "taste_snapshot", "draft", "tournament", "matchup", "journal_entry", "journal_prompt_dismissal", "profile", "profile_item", "profile_link", "bridge_change", "health_dismissal", "sync_receipt",
+  // v36 (voice notes take their title links with them)
+  "voice_note"];
 /** What backups made before `covers` existed (Sprint 02) carried. */
 export const LEGACY_STANDALONE = ["service", "space", "rating_criterion", "character", "franchise", "plan_event", "saved_filter", "goal", "app_setting", "activity_edit"];
 export const ecoStamp = nowIso;

@@ -49,7 +49,7 @@ export const DEPARTMENTS: Dept[] = [
   { key: "collections", label: "Collections", href: "/lists", ready: true, blurb: "Lists, franchises, what you own, shared spaces", icon: ICONS.collections, match: ["/lists", "/franchises", "/universe", "/collection", "/together"] },
   { key: "rankings", label: "Rankings", href: "/rankings", ready: true, blurb: "Rankings, Arena, drafts, tournaments, Hall of Fame, awards", icon: ICONS.rankings, match: ["/rankings", "/characters", "/arena", "/lore", "/lab", "/compare", "/hall", "/awards"] },
   { key: "insights", label: "Insights", href: "/stats", ready: true, blurb: "Stats, rating intelligence, Entertainment DNA, Wrapped", icon: ICONS.insights, match: ["/stats", "/insights", "/dna", "/wrapped"] },
-  { key: "history", label: "History", href: "/history", ready: true, blurb: "Time Machine, journal, diary, moments, memories, wiki", icon: ICONS.history, match: ["/history", "/journal", "/diary", "/moments", "/memories", "/wiki"] },
+  { key: "history", label: "History", href: "/history", ready: true, blurb: "Time Machine, journal, diary, moments, memories, wiki", icon: ICONS.history, match: ["/history", "/journal", "/diary", "/moments", "/memories", "/wiki", "/voice"] },
   { key: "assistant", label: "Assistant", href: "/assistant", ready: true, blurb: "Ask about your library, or search everything", icon: ICONS.assistant, match: ["/assistant", "/search"] },
   { key: "studio", label: "Studio", href: "/studio", ready: true, blurb: "Add, import, connections, health, devices, backups, settings", icon: ICONS.studio, match: ["/studio", "/services", "/profile"] },
 ];
@@ -127,6 +127,7 @@ export const SUBPAGES: Record<DeptKey, SubPage[]> = {
     { label: "Diary", href: "/diary", blurb: "Everything you logged, day by day", words: "diary log days watched", group: "Time" },
     { label: "Journal", href: "/journal", blurb: "Your reflections, private unless you share an excerpt", words: "journal reflections writing diary entries", group: "Write" },
     { label: "Moments", href: "/moments", blurb: "Scenes, fights, twists and quotes you loved", words: "moments scenes quotes fights", group: "Write" },
+    { label: "Voice notes", href: "/voice", blurb: "Say what you watched, read or played; approve the updates", words: "voice microphone record speak dictate transcript recap", group: "Write" },
     { label: "Memory Vault", href: "/memories", blurb: "Memories, first experiences, events", words: "memories first time events", group: "Write" },
     { label: "Personal wiki", href: "/wiki", blurb: "Notes, lore, theories, research", words: "wiki notes theories research", group: "Write" },
   ],

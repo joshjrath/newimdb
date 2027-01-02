@@ -1,0 +1,31 @@
+# Release gates, run on every push: the same checks as the pre-push hook, plus the production
+# build and a dependency audit. Railway deploys this branch on push; its start command runs the
+# release guard (verified backup + migration rehearsal on a restored copy) before the app starts,
+# and refuses to start if personal records would change. See DEPLOYMENT.md.
+name: release-gates
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  gates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: No databases, backups, keys or tokens in the repository
+        run: node scripts/secret-scan.mjs
+      - name: Dependency audit (production dependencies)
+        run: npm audit --omit=dev --audit-level=high
+      - name: Type check
+        run: npm run -s typecheck
+      - name: Tests (including backup, restore and migration regression tests)
+        run: npx vitest run --reporter=dot
+      - name: Production build
+        run: npm run -s build
