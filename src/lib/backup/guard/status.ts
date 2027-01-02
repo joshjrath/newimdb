@@ -28,6 +28,8 @@ export interface GuardStatus {
   alerted?: Record<string, string>;
   offsiteBytes?: number;
   offsiteCount?: number;
+  /** The backup repository's Git history size at the last upload (should stay tiny). */
+  offsiteGitBytes?: number;
 }
 
 export function readStatus(file = statusFile()): GuardStatus {

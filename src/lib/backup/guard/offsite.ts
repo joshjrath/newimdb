@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { OFFSITE_RETENTION, type OffsiteConfig } from "./config.ts";
+import { OFFSITE_LIMITS, OFFSITE_RETENTION, type OffsiteConfig } from "./config.ts";
 import { encryptEnvelope, readEnvelopeHeader } from "./envelope.ts";
 import type { VerifiedBackup } from "./verified.ts";
 
@@ -44,9 +44,13 @@ export class GitHubOffsite {
   }
 
   /** The release that holds the copies (created on first use; the repository must be private). */
+  /** Size of the repository's Git history in bytes (GitHub reports it in KB). Release files aren't included. */
+  gitHistoryBytes = 0;
+
   async release(): Promise<{ id: number }> {
     const repo = (await (await this.call(`${API}/repos/${this.cfg.repo}`)).json()) as { private: boolean; size: number };
     if (!repo.private) throw new Error("the backup repository is not private: refusing to store backups there");
+    this.gitHistoryBytes = (repo.size ?? 0) * 1024;
     const got = await this.call(`${API}/repos/${this.cfg.repo}/releases/tags/${OFFSITE_TAG}`, {}, [200, 404]);
     if (got.status === 200) return (await got.json()) as { id: number };
     // A release needs a commit to tag: give an empty repository a README first.
@@ -93,8 +97,12 @@ export class GitHubOffsite {
   }
 }
 
-/** Which off-site copies to delete: keep the newest `weekly`, plus the newest copy of each of the last `monthly` months. */
-export function offsiteToDelete(assets: OffsiteAsset[], keep = OFFSITE_RETENTION): OffsiteAsset[] {
+/**
+ * Which off-site copies to delete: keep the newest `weekly`, plus the newest copy of each of the last
+ * `monthly` months; then, if the kept copies together exceed `maxTotalBytes`, drop the oldest kept ones
+ * until they fit. The newest copy is always kept.
+ */
+export function offsiteToDelete(assets: OffsiteAsset[], keep = OFFSITE_RETENTION, maxTotalBytes = OFFSITE_LIMITS.maxTotalBytes): OffsiteAsset[] {
   const mine = assets.filter((a) => /^specular-watch-.+\.swbk$/.test(a.name)).sort((a, b) => b.name.localeCompare(a.name));
   const kept = new Set(mine.slice(0, Math.max(1, keep.weekly)).map((a) => a.id));
   const months = new Set<string>();
@@ -103,6 +111,13 @@ export function offsiteToDelete(assets: OffsiteAsset[], keep = OFFSITE_RETENTION
     if (!m || months.has(m)) continue;
     months.add(m);
     if (months.size <= keep.monthly) kept.add(a.id);
+  }
+  let total = mine.filter((a) => kept.has(a.id)).reduce((n, a) => n + a.size, 0);
+  for (const a of [...mine].reverse()) {
+    if (total <= maxTotalBytes) break;
+    if (a.id === mine[0].id || !kept.has(a.id)) continue;
+    kept.delete(a.id);
+    total -= a.size;
   }
   return mine.filter((a) => !kept.has(a.id));
 }
@@ -114,6 +129,7 @@ export interface OffsiteResult {
   removed: number;
   totalBytes: number;
   count: number;
+  gitHistoryBytes: number;
 }
 
 /**
@@ -127,6 +143,7 @@ export async function sendOffsite(b: VerifiedBackup, cfg: OffsiteConfig, f: Fetc
   if (crypto.createHash("sha256").update(plain).digest("hex") !== b.manifest.gzSha256) throw new Error("the local backup no longer matches its checksum");
   const name = `${path.basename(b.file).replace(/-[a-z]+\.tar\.gz$/, "")}.tar.gz.swbk`;
   const enc = encryptEnvelope(plain, cfg.publicKeyPem, { name: path.basename(b.file), createdAt: b.manifest.createdAt });
+  if (enc.length > OFFSITE_LIMITS.maxFileBytes) throw new Error(`the encrypted copy is ${Math.round(enc.length / 1048576)} MB, over GitHub's limit for one file`);
   const sha256 = crypto.createHash("sha256").update(enc).digest("hex");
   const rel = await gh.release();
   const existing = (await gh.list(rel.id)).find((a) => a.name === name);
@@ -142,5 +159,5 @@ export async function sendOffsite(b: VerifiedBackup, cfg: OffsiteConfig, f: Fetc
   const drop = offsiteToDelete(all);
   for (const a of drop) if (a.id !== asset.id) await gh.remove(a.id);
   const left = all.filter((a) => !drop.some((d) => d.id === a.id));
-  return { name, bytes: enc.length, sha256: backSha, removed: drop.length, totalBytes: left.reduce((n, a) => n + a.size, 0), count: left.length };
+  return { name, bytes: enc.length, sha256: backSha, removed: drop.length, totalBytes: left.reduce((n, a) => n + a.size, 0), count: left.length, gitHistoryBytes: gh.gitHistoryBytes };
 }

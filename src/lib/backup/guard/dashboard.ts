@@ -1,5 +1,5 @@
 import path from "node:path";
-import { KINDS, OFFSITE_RETENTION, RAILWAY_SCHEDULES, RETENTION, offsiteConfig, backgroundJobsOff } from "./config.ts";
+import { KINDS, OFFSITE_LIMITS, OFFSITE_RETENTION, RAILWAY_SCHEDULES, RETENTION, offsiteConfig, backgroundJobsOff } from "./config.ts";
 import { keyFingerprint } from "./envelope.ts";
 import { assess, diskUsage, upcoming, type Disk } from "./health.ts";
 import { readStatus } from "./status.ts";
@@ -51,7 +51,7 @@ export function backupDashboard(now = Date.now()) {
     perKind: KINDS.map((k) => ({ kind: k, count: backups.filter((b) => b.kind === k).length, keep: RETENTION[k], bytes: backups.filter((b) => b.kind === k).reduce((n, b) => n + b.bytes, 0) })),
     offsite: "missing" in off
       ? { configured: false as const, missing: off.missing, retention: OFFSITE_RETENTION }
-      : { configured: true as const, repo: off.repo, keyFingerprint: fingerprint, count: s.offsiteCount ?? null, bytes: s.offsiteBytes ?? null, retention: OFFSITE_RETENTION },
+      : { configured: true as const, repo: off.repo, keyFingerprint: fingerprint, count: s.offsiteCount ?? null, bytes: s.offsiteBytes ?? null, gitBytes: s.offsiteGitBytes ?? null, maxTotalBytes: OFFSITE_LIMITS.maxTotalBytes, retention: OFFSITE_RETENTION },
     railway: { schedules: RAILWAY_SCHEDULES, onRailway: Boolean(process.env.RAILWAY_ENVIRONMENT_ID || process.env.RAILWAY_VOLUME_MOUNT_PATH) },
     paused: backgroundJobsOff(),
     busy: guardBusy(),

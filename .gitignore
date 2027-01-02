@@ -13,3 +13,11 @@ test-results/
 next-env.d.ts
 .next-*/
 .claude/worktrees/
+
+# Backups, restored copies and keys never belong in this (public) repository: git keeps history forever.
+verified-backups/
+preserved/
+*.tar
+*.tar.gz
+*.swbk
+*.pem

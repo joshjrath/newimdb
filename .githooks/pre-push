@@ -1,0 +1,13 @@
+#!/bin/sh
+# Blocks a push (and so a deployment: this branch deploys on push) when the type check or any test fails.
+# Installed by `npm install` (package.json "prepare" sets core.hooksPath). Emergency only: git push --no-verify
+echo "[pre-push] type check and tests before pushing..."
+if ! npm run -s typecheck; then
+  echo "[pre-push] BLOCKED: the type check failed. Nothing was pushed." >&2
+  exit 1
+fi
+if ! npx vitest run --reporter=dot; then
+  echo "[pre-push] BLOCKED: tests failed. Nothing was pushed." >&2
+  exit 1
+fi
+echo "[pre-push] all checks passed"

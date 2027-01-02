@@ -19,6 +19,20 @@ export const KINDS: BackupKind[] = ["daily", "weekly", "monthly", "predeploy", "
 export const RETENTION: Record<BackupKind, number> = { daily: 7, weekly: 5, monthly: 12, predeploy: 10, manual: 10 };
 /** Off-site copies (weekly), newest first; the newest copy made in each month is also kept for 12 months. */
 export const OFFSITE_RETENTION = { weekly: 8, monthly: 12 };
+/**
+ * Off-site storage limits. Copies are release files, not commits: deleting one really frees its space,
+ * and Git history only ever holds the repository's README. So retention can keep storage bounded,
+ * as long as nothing large is committed to the repository (Git keeps committed files in its history
+ * forever, where retention can't reach them). That is checked on every upload.
+ */
+export const OFFSITE_LIMITS = {
+  /** All off-site copies together; the oldest are removed beyond this (never the newest). */
+  maxTotalBytes: 1024 * 1024 * 1024,
+  /** GitHub refuses release files of 2 GiB or more; stay clear of it. */
+  maxFileBytes: 1900 * 1024 * 1024,
+  /** The repository's Git history (README only) should stay tiny; more means something was committed. */
+  maxGitHistoryBytes: 50 * 1024 * 1024,
+};
 
 const HOUR = 3_600_000;
 export const SCHEDULE = {

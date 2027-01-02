@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { dataDir } from "../../db.ts";
-import { guardDir, offsiteConfig, SCHEDULE, THRESHOLDS, backgroundJobsOff } from "./config.ts";
+import { guardDir, offsiteConfig, OFFSITE_LIMITS, SCHEDULE, THRESHOLDS, backgroundJobsOff } from "./config.ts";
 import type { GuardStatus } from "./status.ts";
 
 export type Level = "ok" | "attention" | "failing";
@@ -44,6 +44,8 @@ export function assess(s: GuardStatus, disk: Disk | null, now = Date.now()): { l
   else {
     if (s.lastOffsite && !s.lastOffsite.ok) issues.push({ key: "offsite-failed", level: "failing", text: `The last off-site copy failed: ${s.lastOffsite.detail}` });
     if (s.lastSuccessfulBackup && age(s.lastSuccessfulOffsite?.at, now) > THRESHOLDS.offsiteStaleMs) issues.push({ key: "offsite-stale", level: "attention", text: "No off-site copy in the last 9 days." });
+    if ((s.offsiteGitBytes ?? 0) > OFFSITE_LIMITS.maxGitHistoryBytes)
+      issues.push({ key: "offsite-git-history", level: "attention", text: `The backup repository's Git history is ${Math.round((s.offsiteGitBytes ?? 0) / 1048576)} MB. Backups are stored as release files, so something large was committed; Git keeps committed files forever and retention can't remove them.` });
   }
   if (s.lastRelease && !s.lastRelease.ok) issues.push({ key: "release-blocked", level: "failing", text: `A deployment was blocked: ${s.lastRelease.detail}` });
   if (disk && disk.totalBytes > 0 && disk.usedBytes / disk.totalBytes > THRESHOLDS.diskWarnFraction)

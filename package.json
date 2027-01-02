@@ -11,6 +11,7 @@
     "backup:offsite-restore": "node scripts/offsite-restore.ts",
     "backup:keygen": "node scripts/backup-keygen.ts",
     "typecheck": "tsc --noEmit",
+    "prepare": "git config core.hooksPath .githooks 2>/dev/null || true",
     "test": "vitest run",
     "test:e2e": "node --test e2e/*.test.mjs",
     "hash-password": "node scripts/hash-password.ts",

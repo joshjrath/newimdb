@@ -104,7 +104,7 @@ export function BackupsDashboard({ initial }: { initial: BackupDashboard }) {
               <tr>
                 <th scope="row">Off-site (private GitHub repository, encrypted)</th>
                 <td>{d.offsite.configured ? (d.offsite.count ?? "—") : "not set up"}</td>
-                <td>newest {d.offsite.retention.weekly} weekly + 1 a month for {d.offsite.retention.monthly} months</td>
+                <td>newest {d.offsite.retention.weekly} weekly + 1 a month for {d.offsite.retention.monthly} months{d.offsite.configured ? `, at most ${mb(d.offsite.maxTotalBytes)} in all` : ""}</td>
                 <td>{d.offsite.configured ? mb(d.offsite.bytes) : "—"}</td>
               </tr>
               {d.railway.schedules.map((r) => (
@@ -115,7 +115,7 @@ export function BackupsDashboard({ initial }: { initial: BackupDashboard }) {
         </div>
         <p className="hint">
           {d.offsite.configured
-            ? <>Off-site copies go to <code>{d.offsite.repo}</code>, encrypted with the public key <code>{d.offsite.keyFingerprint}</code>. Only your private key can open them; the server never has it.</>
+            ? <>Off-site copies go to <code>{d.offsite.repo}</code>, encrypted with the public key <code>{d.offsite.keyFingerprint}</code>. Only your private key can open them; the server never has it. They are release files, not commits, so retention really frees their space{d.offsite.gitBytes != null ? ` (the repository's Git history is ${mb(d.offsite.gitBytes)})` : ""}.</>
             : <>Off-site copies need three server variables: {d.offsite.missing.map((m, i) => <span key={m}>{i ? ", " : ""}<code>{m}</code></span>)}.</>}
           {" "}Your four locked Railway snapshots and the backup sets in <code>preserved/</code> and <code>backups/</code> are never touched by the automatic retention.
         </p>

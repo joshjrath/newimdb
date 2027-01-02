@@ -153,7 +153,7 @@ describe("encryption", () => {
 });
 
 /** A tiny in-memory GitHub: one repository with releases and assets. */
-function fakeGitHub(opts: { private?: boolean; corruptDownload?: boolean } = {}) {
+function fakeGitHub(opts: { private?: boolean; corruptDownload?: boolean; gitKb?: number } = {}) {
   const assets: (OffsiteAsset & { data: Buffer })[] = [];
   let release: { id: number } | null = null;
   let readme = false;
@@ -166,7 +166,7 @@ function fakeGitHub(opts: { private?: boolean; corruptDownload?: boolean } = {})
     calls.push(`${m} ${u.host}${u.pathname}`);
     if ((init.headers as Record<string, string>).Authorization !== "Bearer t0ken") return json(401, { message: "Bad credentials" });
     const p = u.pathname.replace("/repos/me/backups", "");
-    if (p === "" && m === "GET") return json(200, { private: opts.private ?? true, size: 0 });
+    if (p === "" && m === "GET") return json(200, { private: opts.private ?? true, size: opts.gitKb ?? 1 });
     if (p === "/releases/tags/offsite-backups") return release ? json(200, release) : json(404, { message: "Not Found" });
     if (p === "/contents/README.md" && m === "GET") return readme ? json(200, {}) : json(404, {});
     if (p === "/contents/README.md" && m === "PUT") return (readme = true), json(201, {});
@@ -227,6 +227,26 @@ describe("off-site copies", () => {
     expect(kept.length).toBe(8 + 10); // newest 8 (two months) + the newest of each of the 10 earlier months
     expect(drop.some((a) => a.id === 999)).toBe(false);
     expect(offsiteToDelete(names.slice(0, 1))).toEqual([]);
+  });
+
+  it("stay under the total size cap by dropping the oldest, but always keep the newest", () => {
+    const a = (id: number, day: string, size: number): OffsiteAsset => ({ id, name: `specular-watch-2027-01-${day}T03-00-00-000Z.tar.gz.swbk`, size, createdAt: "" });
+    const assets = [a(1, "01", 400), a(2, "08", 400), a(3, "15", 400), a(4, "22", 400)];
+    expect(offsiteToDelete(assets, { weekly: 8, monthly: 12 }, 1000).map((x) => x.id).sort()).toEqual([1, 2]);
+    expect(offsiteToDelete([a(9, "29", 5000), ...assets], { weekly: 8, monthly: 12 }, 1000).map((x) => x.id).sort()).toEqual([1, 2, 3, 4]); // newest kept even alone over the cap
+  });
+
+  it("record the backup repository's Git history size, and flag it when something large was committed", async () => {
+    const b = await createVerifiedBackup("daily", { db, data });
+    expect((await sendOffsite(b, cfg, fakeGitHub({ gitKb: 12 }).f)).gitHistoryBytes).toBe(12 * 1024);
+    const good = { at: "2027-03-01T03:00:00Z", ok: true, detail: "", kind: "daily" };
+    process.env.BACKUP_GITHUB_REPO = "me/backups";
+    process.env.BACKUP_GITHUB_TOKEN = "t0ken";
+    process.env.BACKUP_PUBLIC_KEY = publicKey;
+    const base = { lastBackup: good, lastSuccessfulBackup: good, lastRestoreTest: good, lastSuccessfulRestoreTest: good, lastOffsite: good, lastSuccessfulOffsite: good };
+    const now = Date.parse("2027-03-01T12:00:00Z");
+    expect(assess({ ...base, offsiteGitBytes: 20 * 1024 }, null, now).issues).toEqual([]);
+    expect(assess({ ...base, offsiteGitBytes: 80 * 1048576 }, null, now).issues.map((i) => i.key)).toEqual(["offsite-git-history"]);
   });
 
   it("the off-site step reports when it isn't set up, and records success when it is", async () => {

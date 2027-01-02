@@ -87,6 +87,7 @@ export async function runOffsite(o: { now?: Date; fetchImpl?: typeof fetch } = {
         s.lastSuccessfulOffsite = step;
         s.offsiteBytes = r.totalBytes;
         s.offsiteCount = r.count;
+        s.offsiteGitBytes = r.gitHistoryBytes;
       });
       return r;
     } catch (e) {
