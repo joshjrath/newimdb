@@ -45,9 +45,9 @@ export const THRESHOLDS = {
 
 /** Railway's own scheduled snapshots of the whole volume (managed by Railway, listed on the dashboard). */
 export const RAILWAY_SCHEDULES = [
-  { kind: "Daily", kept: "6 days" },
-  { kind: "Weekly", kept: "1 month" },
-  { kind: "Monthly", kept: "3 months" },
+  { kind: "Daily", kept: "6 days (runs 21:57 UTC)" },
+  { kind: "Weekly", kept: "27 days (Saturdays 15:52 UTC)" },
+  { kind: "Monthly", kept: "89 days (1st of the month, 18:00 UTC)" },
 ];
 
 export interface OffsiteConfig {

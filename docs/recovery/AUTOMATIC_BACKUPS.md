@@ -16,8 +16,8 @@ The only files it ever deletes are its own older backups, and only by the retent
 | Pre-deployment backup | The same, restore-tested | Before every new version starts | 10 | `verified-backups/predeploy/` |
 | Restore test | The newest backup restored into an isolated folder and compared record by record | Weekly | Result on the dashboard | Temporary folder, deleted afterwards |
 | Off-site copy | The newest verified backup, encrypted (RSA-4096 + AES-256-GCM) | Weekly | 8 newest + the newest of each month for 12 months | Your private GitHub repository (release "offsite-backups") |
-| Railway snapshots | The whole volume, incremental | Daily, weekly, monthly (Railway's schedule) | Railway's retention: 6 days, 1 month, 3 months | Railway |
-| Locked snapshots | Your four `pre-sprint05-…` snapshots | Kept as they are | Forever (locked, no expiry) | Railway |
+| Railway snapshots | The whole volume, incremental | Daily 21:57 UTC, Saturdays 15:52 UTC, the 1st at 18:00 UTC | 6 days, 27 days, 89 days (Railway's retention) | Railway |
+| Locked snapshots | Your four `pre-sprint05-…` snapshots and `pre-backup-system-20270102T0549Z-live` | Kept as they are | Forever (locked, no expiry) | Railway |
 
 The automatic retention never touches:
 - `preserved/` or `backups/` (the earlier manual sets and the app's own safety copies);
