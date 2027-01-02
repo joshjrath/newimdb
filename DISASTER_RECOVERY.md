@@ -27,6 +27,13 @@ shows when that last happened.
 | Railway project or account lost | Decrypt the newest off-site copy with `scripts/offsite-restore.ts`, which verifies everything, and deploy onto a new host with that data. |
 | A single record was deleted by mistake | Use Studio → Recently deleted, or undo. Otherwise, pull that record from a verified backup restored into an isolated folder and re-enter or merge it carefully. Never restore the whole library over newer work. |
 
+## Credentials after a recovery
+- A restored Railway snapshot includes `secrets/offsite-github-token` from the time of the snapshot. App backups never
+  include it. If that token was revoked since, reconnect on Studio → Backups (AUTOMATED_BACKUPS.md, "Where the token lives").
+- The backup private key is never on the server: it is in the owner's password manager (fingerprint starting `54e9:6eb7`).
+  Without it off-site copies can't be decrypted, so it must never be deleted.
+- The owner password is a Railway variable, so it survives any data restore unchanged.
+
 ## Rules while recovering
 - Before any restore, copy the current state aside, even if it's broken, and never delete it.
 - Restore into an isolated folder first, and verify it with `scripts/verify-backup.ts` or `scripts/offsite-restore.ts`.

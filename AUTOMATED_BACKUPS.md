@@ -90,6 +90,22 @@ Railway also emails you when a deployment fails.
 
 To stop, use **Remove** on the same page, and revoke the token on GitHub.
 
+### Where the token lives, and what to do if it leaks or expires
+- **App backups never contain it.** Verified, pre-deployment and off-site backups hold only `watch.db`, `uploads/` and
+  their manifests (checked by `tests/offsiteToken.test.ts`; confirmed on the first real off-site copy).
+- **Railway volume snapshots do contain it.** They copy the whole volume, `secrets/offsite-github-token` included, and
+  stay private inside the Railway project. Anyone who can restore a snapshot in that project can read the token, so
+  it gives access to nothing that project access doesn't already.
+- **The token can only write to `newimdb-backups`.** It can't read your library, and the backups it uploads are encrypted to
+  a key the server doesn't hold.
+- **If you think it leaked:** revoke it on GitHub (Settings, Developer settings, Fine-grained tokens). Then click **Remove**
+  on Studio → Backups, create a new one with **Create the token on GitHub**, and paste it in. Revoking it on GitHub
+  immediately makes any copy useless, including copies inside older Railway snapshots.
+- **After restoring a Railway snapshot:** the restored volume brings back the token that was current then. If you've
+  revoked it since, off-site uploads will fail and the dashboard says so; reconnect with a new token.
+- **Before it expires** (one year after creation, as set by the creation link), create a new one the same way. If it
+  lapses, the next weekly upload fails and the dashboard and alerts flag it (a failed or overdue off-site copy).
+
 Alternatively, set the Railway variables. A token set as a variable takes precedence over one saved on the page. Off-site copies need three values:
 
 | Variable | Value |
