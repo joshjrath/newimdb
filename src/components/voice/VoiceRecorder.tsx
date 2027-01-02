@@ -1,12 +1,14 @@
 "use client";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Sheet } from "@/components/ui/Sheet";
 import { useToast } from "@/components/Toasts";
 
 /**
- * The microphone. Nothing listens until you press record, and it stops when you press stop or
- * close the sheet: there is no background or continuous listening. Speech is transcribed by
+ * The microphone. Nothing listens until you press record, and it keeps listening until you press
+ * Stop (pauses in speech, closing the sheet and moving between pages don't end it); there is no
+ * listening before you press record. Speech is transcribed by
  * your browser's own recognition (Chrome, Edge and Safari; some send audio to their maker's
  * service to do it). Where it isn't available you can type instead. Audio is kept only if you
  * switch "Keep the audio" on.
@@ -28,27 +30,37 @@ const fmt = (ms: number) => {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 };
 
+/** The top-bar button. The recorder itself lives in the root layout (VoiceHost), so it survives navigation. */
 export function VoiceButton() {
+  return (
+    <button className="btn small vc-mic-btn" onClick={() => window.dispatchEvent(new Event("voice:open"))} aria-haspopup="dialog" aria-label="Voice note: record what you watched, read or played">
+      <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg>
+      <span>Voice</span>
+    </button>
+  );
+}
+
+/**
+ * Mounted once in the root layout. Website-wide rule: a recording only ends when you press Stop.
+ * Moving between pages keeps it going (this host never unmounts), and closing the sheet while
+ * recording tucks it into a small "Recording" pill instead of stopping it.
+ */
+export function VoiceHost() {
   const [open, setOpen] = useState(false);
+  const [live, setLive] = useState(false);
   useEffect(() => {
     const onOpen = () => setOpen(true);
     window.addEventListener("voice:open", onOpen);
     return () => window.removeEventListener("voice:open", onOpen);
   }, []);
   return (
-    <>
-      <button className="btn small vc-mic-btn" onClick={() => setOpen(true)} aria-haspopup="dialog" aria-label="Voice note: record what you watched, read or played">
-        <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg>
-        <span>Voice</span>
-      </button>
-      <Sheet open={open} onClose={() => setOpen(false)} title="Voice note">
-        {open && <Recorder onClose={() => setOpen(false)} />}
-      </Sheet>
-    </>
+    <Sheet open={open} onClose={() => setOpen(false)} title="Voice note">
+      {(open || live) && <Recorder open={open} onLive={setLive} onOpen={() => setOpen(true)} onClose={() => setOpen(false)} />}
+    </Sheet>
   );
 }
 
-function Recorder({ onClose }: { onClose: () => void }) {
+function Recorder({ open, onLive, onOpen, onClose }: { open: boolean; onLive: (live: boolean) => void; onOpen: () => void; onClose: () => void }) {
   const pathname = usePathname();
   const router = useRouter();
   const toast = useToast();
@@ -77,6 +89,8 @@ function Recorder({ onClose }: { onClose: () => void }) {
   const clock = useRef<{ started: number; banked: number }>({ started: 0, banked: 0 });
   const startedAt = useRef<string | null>(null);
   const finalRef = useRef("");
+  const restartTimer = useRef<number>(0);
+  const lastEnd = useRef(0);
 
   useEffect(() => {
     fetch(`/api/voice?context=${encodeURIComponent(pathname)}`).then((r) => (r.ok ? r.json() : null)).then((c: Ctx | null) => {
@@ -88,6 +102,7 @@ function Recorder({ onClose }: { onClose: () => void }) {
 
   const teardown = useCallback(() => {
     wantListening.current = false;
+    window.clearTimeout(restartTimer.current);
     try { rec.current?.abort(); } catch {}
     rec.current = null;
     if (media.current && media.current.state !== "inactive") try { media.current.stop(); } catch {}
@@ -141,13 +156,19 @@ function Recorder({ onClose }: { onClose: () => void }) {
     r.continuous = true;
     r.interimResults = true;
     r.lang = navigator.language || "en-US";
+    let pending = "";
+    const commit = (t: string) => {
+      const x = t.trim();
+      if (x) finalRef.current = `${finalRef.current}${finalRef.current && !/\s$/.test(finalRef.current) ? " " : ""}${x}`;
+    };
     r.onresult = (e) => {
       let live = "";
       for (let i = e.resultIndex; i < e.results.length; i++) {
         const res = e.results[i];
-        if (res.isFinal) finalRef.current = `${finalRef.current}${finalRef.current && !/\s$/.test(finalRef.current) ? " " : ""}${res[0].transcript.trim()}`;
+        if (res.isFinal) commit(res[0].transcript);
         else live += res[0].transcript;
       }
+      pending = live;
       setFinalText(finalRef.current);
       setInterim(live);
     };
@@ -156,16 +177,40 @@ function Recorder({ onClose }: { onClose: () => void }) {
         setError("Speech recognition isn't allowed in this browser. You can type your note instead.");
         wantListening.current = false;
       }
+      // anything else (no-speech, network, audio-capture, aborted): onend follows and listening resumes
     };
-    // Browsers end recognition after a pause; restart while you're still recording.
+    // Browsers end recognition after a pause or a time limit; keep going until you press Stop.
     r.onend = () => {
+      // words still being recognised when the browser cut off are kept, not dropped
+      if (pending) commit(pending);
+      pending = "";
+      setFinalText(finalRef.current);
       setInterim("");
-      if (wantListening.current) try { r.start(); } catch {}
+      if (rec.current !== r || !wantListening.current) return;
+      // back-to-back ends (a browser refusing to restart) back off a little, then use a fresh recogniser
+      const quick = Date.now() - lastEnd.current < 1000;
+      lastEnd.current = Date.now();
+      window.clearTimeout(restartTimer.current);
+      restartTimer.current = window.setTimeout(() => {
+        if (rec.current !== r || !wantListening.current) return;
+        try {
+          if (quick) throw new Error("fresh");
+          r.start();
+        } catch {
+          listen();
+        }
+      }, quick ? 400 : 60);
     };
     rec.current = r;
     wantListening.current = true;
     try { r.start(); } catch {}
   }, []);
+
+  // Tell the host whether a recording is running (so it stays mounted with the sheet closed).
+  useEffect(() => {
+    onLive(phase === "recording" || phase === "paused");
+  }, [phase, onLive]);
+  useEffect(() => () => onLive(false), [onLive]);
 
   const start = async () => {
     setError(null);
@@ -251,7 +296,23 @@ function Recorder({ onClose }: { onClose: () => void }) {
     }
   };
 
+  const recording = phase === "recording" || phase === "paused";
+  const pill =
+    !open && recording && typeof document !== "undefined"
+      ? createPortal(
+          <div className="vc-live-pill" role="status">
+            <button type="button" className="vc-live-open" onClick={onOpen} aria-label="Return to the voice note">
+              <span className={`vc-live-dot${phase === "paused" ? " paused" : ""}`} aria-hidden="true" />
+              {phase === "paused" ? "Paused" : "Recording"} {fmt(elapsed)}
+            </button>
+            <button type="button" className="vc-live-stop" onClick={() => { stop(); onOpen(); }}>Stop</button>
+          </div>,
+          document.body,
+        )
+      : null;
   return (
+    <>
+    {pill}
     <div className="vc-rec" data-phase={phase}>
       {ctx?.media && (
         <p className="vc-context">
@@ -311,5 +372,6 @@ function Recorder({ onClose }: { onClose: () => void }) {
         {supported ? "Only records while the red light is on. Your browser does the transcription (Chrome and Safari may use Google's or Apple's speech service). Nothing is sent anywhere else, and nothing updates until you approve it." : "Voice transcription isn't available in this browser, so type your note. Nothing updates until you approve it."}
       </p>
     </div>
+    </>
   );
 }

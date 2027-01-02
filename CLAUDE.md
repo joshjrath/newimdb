@@ -75,3 +75,6 @@ Railway runs its own daily, weekly and monthly volume snapshots. Recovery runboo
 - Reuse the existing write paths (`src/lib/repo/*`, `src/lib/s4/track/capture.ts`) so checks, audit and undo apply.
 - Don't open pull requests unless asked. Commit only what the change needs.
 - Stop only the processes you started. Don't run `playwright install`.
+- Voice capture, site-wide: once recording starts it keeps listening until the owner presses Stop. Pauses in speech,
+  the browser ending recognition, closing the sheet and navigating must not end it (`tests/voiceListening.test.ts`).
+- Clicks must respond immediately: `src/app/loading.tsx` shows the real frame at once; keep heavy work cached or streamed.

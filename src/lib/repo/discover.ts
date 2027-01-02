@@ -67,6 +67,30 @@ function load(db = getDb()): Ctx {
   const titleIdx = new Map<string, CatalogEntry[]>();
   for (const e of catalog) for (const t of [e.title, e.romaji]) if (t) titleIdx.set(seriesKey(t), [...(titleIdx.get(seriesKey(t)) ?? []), e]);
 
+  const { mine, examples, passed } = matchLibrary(db, catalog, byId, lib, reviews, segAvg, titleIdx);
+  const model = learn(examples);
+  const fans = fanVotes(examples, model.mean);
+  const scored = new Map(scoreAll(model, catalog, fans).map((s) => [s.entry.anilistId, s]));
+  const dismissed = new Set(
+    (db.prepare(`SELECT key FROM recommendation_dismissed WHERE key LIKE 'anilist:%'`).all() as { key: string }[]).map((r) => Number(r.key.slice(8))),
+  );
+  return { db, catalog, byId, model, examples, scored, mine, dismissed, passed };
+}
+
+/**
+ * Which catalogue entries are yours: matched by AniList/MAL id, by name for titles added without ids,
+ * and (for a show kept as one title with all its seasons) every later season you've watched into.
+ * `passed` holds films and specials placed before where you've watched to.
+ */
+function matchLibrary(
+  db: DB,
+  catalog: CatalogEntry[],
+  byId: Map<number, CatalogEntry>,
+  lib: ReturnType<typeof libraryIndex>,
+  reviews: Map<number, { rating: number | null; status: string | null }>,
+  segAvg: Map<number, number>,
+  titleIdx: Map<string, CatalogEntry[]>,
+) {
   const mine: Ctx["mine"] = new Map();
   const examples: Example[] = [];
   const addMine = (e: CatalogEntry, hit: { mediaId: number; seg?: { id: number; watched: number; total: number } }) => {
@@ -90,9 +114,13 @@ function load(db = getDb()): Ctx {
   }
   // library titles added without ids (TMDB, IMDb imports): match them by name
   for (const [id, row] of lib.byId) {
-    if ([...mine.values()].some((m) => m.mediaId === id)) continue;
+    // Already matched as a series (by a season, cour or the series itself)? A match through a film or
+    // special alone (e.g. a movie segment linked to AniList) doesn't line up the show's seasons.
+    if ([...mine.entries()].some(([aid, m]) => m.mediaId === id && EPISODIC.has(byId.get(aid)?.format ?? ""))) continue;
     for (const t of [row.title, row.original_title]) {
-      const list = t ? titleIdx.get(seriesKey(t)) : undefined;
+      const found = t ? titleIdx.get(seriesKey(t)) : undefined;
+      // the series itself before its films (a show's title also names its movies)
+      const list = found ? [...found].sort((a, b) => Number(EPISODIC.has(b.format ?? "")) - Number(EPISODIC.has(a.format ?? ""))) : undefined;
       const e = list?.find((x) => row.year == null || x.year == null || Math.abs(x.year - row.year) <= 1) ?? list?.[0];
       if (e) {
         addMine(e, { mediaId: id });
@@ -101,13 +129,19 @@ function load(db = getDb()): Ctx {
     }
   }
   const passed = markSeasonsYouHave(db, byId, mine, lib, reviews);
-  const model = learn(examples);
-  const fans = fanVotes(examples, model.mean);
-  const scored = new Map(scoreAll(model, catalog, fans).map((s) => [s.entry.anilistId, s]));
-  const dismissed = new Set(
-    (db.prepare(`SELECT key FROM recommendation_dismissed WHERE key LIKE 'anilist:%'`).all() as { key: string }[]).map((r) => Number(r.key.slice(8))),
-  );
-  return { db, catalog, byId, model, examples, scored, mine, dismissed, passed };
+  return { mine, examples, passed };
+}
+
+/** AniList ids the recommendation engine must treat as already yours (every season you've watched into, and films behind you). */
+export function anilistYouHave(db: DB = getDb()): Set<number> {
+  const catalog = allCatalog(db);
+  const byId = new Map(catalog.map((e) => [e.anilistId, e]));
+  const lib = libraryIndex(db);
+  const reviews = new Map((db.prepare(`SELECT m.id, r.rating, r.status FROM media m LEFT JOIN review r ON r.media_id = m.id WHERE m.type = 'anime'`).all() as { id: number; rating: number | null; status: string | null }[]).map((r) => [r.id, r]));
+  const titleIdx = new Map<string, CatalogEntry[]>();
+  for (const e of catalog) for (const t of [e.title, e.romaji]) if (t) titleIdx.set(seriesKey(t), [...(titleIdx.get(seriesKey(t)) ?? []), e]);
+  const { mine, passed } = matchLibrary(db, catalog, byId, lib, reviews, new Map(), titleIdx);
+  return new Set([...mine.keys(), ...passed]);
 }
 
 const EPISODIC = new Set(["TV", "TV_SHORT", "ONA"]);

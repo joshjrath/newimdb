@@ -3,7 +3,7 @@ import { freshDb } from "./helpers";
 import { getDb } from "@/lib/db";
 import { createMedia } from "@/lib/repo/media";
 import { crawlCatalog, getCatalog, upsertCatalog } from "@/lib/repo/catalog";
-import { discoverBrowse, discoverHome, discoverTitle } from "@/lib/repo/discover";
+import { anilistYouHave, discoverBrowse, discoverHome, discoverTitle } from "@/lib/repo/discover";
 import { learn, featuresOf } from "@/lib/domain/animeTaste";
 import type { CatalogEntry } from "@/lib/providers/anilistCatalog";
 
@@ -205,5 +205,60 @@ describe("seasons of a show you added from TMDB (one title, all seasons, no AniL
     for (const e of getMediaDetail(show.id)!.segments[1].episodes) setAssessment(show.id, e.id, { state: "watched" });
     const cont2 = discoverHome().rows.find((r) => r.key === "continue")?.cards ?? [];
     expect(cont2.map((c) => c.title)).toEqual(["Blade Saga Season 3"]);
+  });
+});
+
+describe("recommendations elsewhere (Home) use the same matching", () => {
+  it("a finished show kept as one title covers every season, so none is recommended as new", () => {
+    nextId = 500;
+    const a1 = anime("Cursed Academy", { year: 2020, episodes: 24 });
+    const a2 = anime("CURSED ACADEMY Season 2", { year: 2023, episodes: 23 });
+    const a3 = anime("Cursed Academy: Culling", { year: 2026, episodes: 12 });
+    const link = (a: CatalogEntry, b: CatalogEntry) => {
+      a.relations.push({ type: "SEQUEL", id: b.anilistId, format: b.format });
+      b.relations.push({ type: "PREQUEL", id: a.anilistId, format: a.format });
+    };
+    link(a1, a2); link(a2, a3);
+    upsertCatalog([a1, a2, a3]);
+    const ep = (n: number) => ({ number: n, title: null, airDate: null, overview: null, providerRef: null });
+    createMedia({
+      type: "anime",
+      metadata: { title: "Cursed Academy", year: 2020 },
+      review: { status: "completed", rating: 5 },
+      segments: [
+        { kind: "season", label: "Season 1", seasonNumber: 1, courNumber: null, episodeCount: 24, episodes: Array.from({ length: 24 }, (_, i) => ep(i + 1)) },
+        { kind: "season", label: "Season 2", seasonNumber: 2, courNumber: null, episodeCount: 23, episodes: Array.from({ length: 23 }, (_, i) => ep(i + 1)) },
+      ],
+    });
+    const have = anilistYouHave();
+    expect(have.has(a1.anilistId)).toBe(true);
+    expect(have.has(a2.anilistId)).toBe(true); // finished, so season 2 is yours even with no episode marks
+    expect(have.has(a3.anilistId)).toBe(false); // a part beyond your library can still be suggested
+  });
+});
+
+describe("a show whose only AniList link is one of its films", () => {
+  it("still lines up its TV seasons (the film link doesn't stand in for the series)", () => {
+    nextId = 700;
+    const tv1 = anime("Spirit Hunters", { year: 2020, episodes: 24 });
+    const film = anime("SPIRIT HUNTERS 0", { year: 2021, format: "MOVIE", episodes: 1 });
+    const tv2 = anime("SPIRIT HUNTERS Season 2", { year: 2023, episodes: 23 });
+    film.relations.push({ type: "SEQUEL", id: tv1.anilistId, format: "TV" });
+    tv1.relations.push({ type: "PREQUEL", id: film.anilistId, format: "MOVIE" }, { type: "SEQUEL", id: tv2.anilistId, format: "TV" });
+    tv2.relations.push({ type: "PREQUEL", id: tv1.anilistId, format: "TV" });
+    upsertCatalog([tv1, film, tv2]);
+    const ep = (n: number) => ({ number: n, title: null, airDate: null, overview: null, providerRef: null });
+    createMedia({
+      type: "anime",
+      metadata: { title: "Spirit Hunters", year: 2020 },
+      review: { status: "completed", rating: 5 },
+      segments: [
+        { kind: "season", label: "Season 1", seasonNumber: 1, courNumber: null, episodeCount: 24, episodes: Array.from({ length: 24 }, (_, i) => ep(i + 1)) },
+        { kind: "season", label: "Season 2", seasonNumber: 2, courNumber: null, episodeCount: 23, episodes: Array.from({ length: 23 }, (_, i) => ep(i + 1)) },
+        { kind: "movie", label: "SPIRIT HUNTERS 0", seasonNumber: null, courNumber: null, episodeCount: 1, provider: "anilist", providerRef: String(film.anilistId), episodes: [ep(1)] },
+      ],
+    });
+    const have = anilistYouHave();
+    expect([have.has(film.anilistId), have.has(tv1.anilistId), have.has(tv2.anilistId)]).toEqual([true, true, true]);
   });
 });

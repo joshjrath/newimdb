@@ -3,6 +3,7 @@
 /* cinematic hero: the top artwork bleeds behind the greeting, fading into the stage */
 .cmd-cinematic { position: relative; isolation: isolate; }
 .cmd-hero-art { position: absolute; inset: calc(var(--s-6) * -1) calc(var(--s-6) * -1) auto; height: min(62vh, 520px); z-index: -1; overflow: hidden; pointer-events: none; border-radius: 0 0 var(--r) var(--r); }
+.cmd-hero-art { -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 120px, #000 65%, transparent 100%); mask-image: linear-gradient(180deg, transparent 0, #000 120px, #000 65%, transparent 100%); }
 .cmd-hero-art img { width: 100%; height: 100%; object-fit: cover; object-position: center 25%; opacity: .5; filter: saturate(1.05);
   -webkit-mask-image: linear-gradient(to bottom, #000 0%, rgba(0,0,0,.75) 45%, transparent 100%); mask-image: linear-gradient(to bottom, #000 0%, rgba(0,0,0,.75) 45%, transparent 100%);
   animation: cmd-hero-in .9s var(--ease-out) both; }

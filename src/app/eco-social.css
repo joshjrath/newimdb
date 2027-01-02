@@ -185,9 +185,9 @@ ol.sb-list { counter-reset: none; }
 @media (prefers-reduced-motion: reduce) { .timer-dot { animation: none; } }
 
 /* ── Settings ────────────────────────────────────────────────────────── */
-.saved-filters, .cat-status { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-.saved-filters li, .cat-status li { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: var(--t-sm); }
-.saved-filters li a { flex: 1 1 auto; color: var(--ink); }
+ul.saved-filters, .cat-status { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+ul.saved-filters li, .cat-status li { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: var(--t-sm); }
+ul.saved-filters li a { flex: 1 1 auto; color: var(--ink); }
 .cat-dot { width: 9px; height: 9px; border-radius: 50%; }
 .cat-dot.on { background: var(--ok); }
 .cat-dot.off { background: var(--ink3); }

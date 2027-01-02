@@ -9,6 +9,7 @@ import { featureId, loadLibrary, type Feature, type LibItem } from "../dna/libra
 import { buildModel, featureWeight, loadAdjustments, loadPenalties, stars, type TasteModel } from "../dna/model";
 import { anilistToLibrary, catalogueCandidates, inLibraryMatcher, libraryCandidates, type Candidate, type ProviderState } from "./candidates";
 import { activeFeedback, feedbackIndex } from "./feedback";
+import { anilistYouHave } from "../../repo/discover";
 
 /**
  * Recommendations in ten modes, all scored from your own records (see RECOMMENDATIONS.md).
@@ -164,7 +165,37 @@ function basisText(m: TasteModel, lib: LibItem[]) {
   return `${m.ratedCount} rating${m.ratedCount === 1 ? "" : "s"} across ${kinds.size} format${kinds.size === 1 ? "" : "s"}, ${m.experiencedCount} titles experienced`;
 }
 
+/**
+ * Recommendations are expensive to build (the whole library and catalogue are scored), so a result is
+ * kept until the database changes at all: SQLite's count of rows changed on this connection, plus
+ * data_version for writes from any other connection. Any write (a rating, progress, feedback, a
+ * catalogue refresh) therefore rebuilds it; nothing can be missed. Never older than 10 minutes either.
+ */
+const REC_TTL_MS = 10 * 60_000;
+const recCaches = new WeakMap<DB, Map<string, { fp: string; at: number; result: RecResult }>>();
+function recFingerprint(db: DB): string {
+  const changes = (db.prepare(`SELECT total_changes() AS n`).get() as { n: number }).n;
+  const version = db.pragma("data_version", { simple: true }) as number;
+  return `${changes}:${version}`;
+}
+export function clearRecommendationCache(db: DB = getDb()) {
+  recCaches.delete(db);
+}
+
 export function recommend(mode: RecMode, opts: RecOptions = {}, db: DB = getDb()): RecResult {
+  const key = `${mode}|${JSON.stringify(opts)}|${process.env.CATALOG_FIXTURES ?? ""}`;
+  let recCache = recCaches.get(db);
+  if (!recCache) recCaches.set(db, (recCache = new Map()));
+  const fp = recFingerprint(db);
+  const hit = recCache.get(key);
+  if (hit && hit.fp === fp && Date.now() - hit.at < REC_TTL_MS) return hit.result;
+  const result = computeRecommend(mode, opts, db);
+  if (recCache.size > 60) recCache.delete(recCache.keys().next().value!);
+  recCache.set(key, { fp, at: Date.now(), result });
+  return result;
+}
+
+function computeRecommend(mode: RecMode, opts: RecOptions = {}, db: DB = getDb()): RecResult {
   const limit = Math.max(1, Math.min(100, opts.limit ?? 20));
   const lib = loadLibrary(db);
   const m = buildModel(lib, loadAdjustments(db), loadPenalties(db));
@@ -184,11 +215,13 @@ export function recommend(mode: RecMode, opts: RecOptions = {}, db: DB = getDb()
   for (const t of lib) libByTitle.set(t.title.toLowerCase(), [...(libByTitle.get(t.title.toLowerCase()) ?? []), t]);
 
   const aniLib = needsCatalogue ? anilistToLibrary(db, lib) : new Map<number, LibItem>();
+  // Seasons of a show you keep as one title (all seasons inside it) are yours once you've watched into them.
+  const youHave = needsCatalogue ? anilistYouHave(db) : new Set<number>();
   /** A catalogue continuation: what it follows in your library, if anything. */
   const follows = (c: Candidate) => {
     for (const r of c.relations ?? []) if (r.type === "PREQUEL" || r.type === "PARENT") {
       const t = aniLib.get(r.id);
-      if (t) return t;
+      if (t) return { ...t, side: r.type === "PARENT" };
     }
     return null;
   };
@@ -202,6 +235,7 @@ export function recommend(mode: RecMode, opts: RecOptions = {}, db: DB = getDb()
       if (prequelOpen) return false;
     } else {
       if (inLib(c)) return false;
+      if (c.ids.anilist != null && youHave.has(c.ids.anilist)) return false;
       const f = follows(c);
       // A continuation of something you haven't finished waits (viewing order, and spoilers).
       if (f && f.status !== "completed") return false;
@@ -221,7 +255,7 @@ export function recommend(mode: RecMode, opts: RecOptions = {}, db: DB = getDb()
     if (c.lib) for (const l of links.get(c.lib.id) ?? []) if (l.other.type !== c.type && l.other.rating != null && (l.relation === "adaptation" || l.relation === "source"))
       reasons.push({ text: `${l.relation === "source" ? "An adaptation of" : "The source material for"} ${l.other.title} (${TYPE_LABEL[l.other.type]}), which you rated ${l.other.rating}★`, href: mediaHref(l.other) });
     const fw = c.lib ? null : follows(c);
-    if (fw) reasons.unshift({ text: `Continues ${fw.title}, which you finished${fw.rating != null ? ` and rated ${fw.rating}★` : ""}`, href: mediaHref(fw) });
+    if (fw) reasons.unshift({ text: `${fw.side ? "A side story of" : "Continues"} ${fw.title}, which you finished${fw.rating != null ? ` and rated ${fw.rating}★` : ""}`, href: mediaHref(fw) });
     if (!c.lib) for (const o of libByTitle.get(c.title.toLowerCase()) ?? []) if (o.type !== c.type)
       reasons.push({ text: `Shares its title with your ${TYPE_LABEL[o.type].toLowerCase()} ${o.title}${o.rating != null ? ` (${o.rating}★)` : ""}: a related work, not the same entry`, href: mediaHref(o) });
     // Every pick needs at least one reason grounded in your records; "where it came from" isn't one.

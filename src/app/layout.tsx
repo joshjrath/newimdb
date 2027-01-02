@@ -30,6 +30,7 @@ import "./area5-history.css";
 import "./area5-bridge.css";
 import "./area5-sync.css";
 import { ToastProvider } from "@/components/Toasts";
+import { VoiceHost } from "@/components/voice/VoiceRecorder";
 
 // Everything is private and per-request; nothing is ever statically generated.
 export const dynamic = "force-dynamic";
@@ -49,7 +50,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en">
       <body>
         <a className="skip-link" href="#main">Skip to content</a>
-        <ToastProvider>{children}</ToastProvider>
+        <ToastProvider>
+          {children}
+          <VoiceHost />
+        </ToastProvider>
       </body>
     </html>
   );
