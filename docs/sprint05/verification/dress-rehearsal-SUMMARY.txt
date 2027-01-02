@@ -1,54 +1,61 @@
-SYNTHETIC DRESS REHEARSAL: a fictional v24 library (not production data), set up like a Railway volume.
-Server side: scripts/rehearse/server-backup.sh run with the b867977 checkout's own scripts. Transfer simulated through base64.
+SYNTHETIC DRESS REHEARSAL (fictional v24 library, not production data), set up like a Railway volume
+with 9 existing backups. Backup set downloaded (simulated) from <volume>/preserved/, checked against SHA256SUMS.
 
-Sprint 05 production rehearsal (isolated). Started 2027-01-01T21:12Z
-Code under test: 63137fe sprint05-complete, schema target v35
+Sprint 05 production rehearsal (isolated). Started 2027-01-02T01:27Z
+Code under test: 5924f94 (not a tag), schema target v35
 Production commit for rollback: b867977
 
-[0] input checksums recorded (reports/00-inputs.sha256)
-    7c33c753343e18e810dd79e20d7da6fd8ec2a8b3d804690090739c4c9628098c  specular-watch-full-2027-01-01T21-10-27-543Z.tar
-    b5c54fb6f685079f0e45712ca00b42b9f42d3891ff70271691206ff9e0c9e62e  prod-inventory.json
+[0] backup set checksums (from the server's SHA256SUMS)
+    c79edf69b46de8f398b63be42e2066d18680bf9814bce930ffd0d07805a054a6  specular-watch-full-2027-01-02T01-26-47-792Z.tar
+    f72fe6a5fb511f1283d3b7a9dccb5c6dcbb8fdace01d5e4cf399b2ae022a3c20  prod-inventory.json
     9f156949e13158d984145ddc8997e804e259dd38923628bb56ab6b30c5487cba  uploads.sha256
-    8a57ef18bc5f2796ed192460c22b01830dfe2ea4cb295733381aa5c60128b960  volume-raw.tar
-[1] prepare-production-commit
+    8dce7b471ef793439f7f79a87f528cb9fe047c63fbbf79d950fca824e4517069  backups.sha256
+    1182f325c34c941537de54b56760b4c56cc5716e7e0a3731eacb0197f9dd74ec  volume-raw.tar
+[1] transfer-matches-server
     PASS
-[2] prepare-sprint-tags
+[2] code-is-reviewed-sprint05
     PASS
-[3] verify-with-production-code
+[3] prepare-production-commit
     PASS
-[4] verify-with-sprint05-code
+[4] prepare-sprint-tags
     PASS
-[5] uploads-match-server
+[5] verify-with-production-code
     PASS
-[6] inventory-restore-vs-production
+[6] verify-with-sprint05-code
     PASS
-[7] raw-volume-copy-matches
+[7] uploads-match-server
     PASS
-[8] migrate-direct-v35
+[8] inventory-restore-vs-production
     PASS
-[9] migrate-stepped-s01-s05
+[9] raw-volume-copy-matches
     PASS
-[10] direct-equals-stepped
+[10] existing-backups-preserved
     PASS
-[11] inventory-migrated-vs-production
+[11] migrate-direct-v35
     PASS
-[12] interrupted-migration
+[12] migrate-stepped-s01-s05
     PASS
-[13] v35-full-backup-restore
+[13] direct-equals-stepped
     PASS
-[14] v35-logical-round-trip
+[14] inventory-migrated-vs-production
     PASS
-[15] v35-app-opens
+[15] interrupted-migration
     PASS
-[16] rollback-drill
+[16] v35-full-backup-restore
     PASS
-[17] rollback-inventory-vs-production
+[17] v35-logical-round-trip
     PASS
-[18] rollback-app-opens
+[18] v35-app-opens
     PASS
-[19] inputs-unchanged
+[19] rollback-drill
+    PASS
+[20] rollback-inventory-vs-production
+    PASS
+[21] rollback-app-opens
+    PASS
+[22] inputs-unchanged
     PASS
 
-ALL STEPS PASSED. Finished 2027-01-01T21:13Z.
+ALL STEPS PASSED. Finished 2027-01-02T01:27Z.
 Share SUMMARY.txt and reports/ for review. Keep everything else in the work folder private, and delete it when done
 (first: git worktree remove --force for each wt-* folder in it, then delete the folder).

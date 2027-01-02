@@ -4,12 +4,12 @@
 # first failed check.
 #
 #   scripts/rehearse/production-rehearsal.sh \
-#     --backup   <specular-watch-full-….tar>   (made on the server by b867977's `npm run backup:full`)
-#     --inventory <prod-inventory.json>        (made on the server by b867977's `npm run inventory`)
-#     --uploads-sha <uploads.sha256>           (made on the server: sha256sum of every file in uploads/)
-#     --raw <volume-raw.tar>                   (optional: raw copy of the stopped volume, a second independent copy)
-#     --prod-commit b867977                    (the deployed commit you confirmed in Railway)
+#     --set  <downloaded backup-<time> folder>   (made on the server by server-backup.sh)
+#     --prod-commit b867977                      (the deployed commit server-backup.sh printed)
 #     --work <new empty folder outside this checkout>
+#
+# The backup folder must hold SHA256SUMS, specular-watch-full-<time>.tar, prod-inventory.json,
+# uploads.sha256, backups.sha256 and volume-raw.tar. It is only read, never changed.
 #
 # Run it from a checkout of the final Sprint 05 code (`sprint05-complete`) after `npm ci` and
 # `npm run build`, in a plain terminal: NOT under `railway run` / `railway shell`, and with no
@@ -23,21 +23,23 @@
 set -uo pipefail
 
 usage() { sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
-BACKUP="" INV="" UPSHA="" RAW="" PROD="" W=""
+SET="" PROD="" W=""
 while [ $# -gt 0 ]; do
   case "$1" in
-    --backup) BACKUP="$2"; shift 2 ;; --inventory) INV="$2"; shift 2 ;; --uploads-sha) UPSHA="$2"; shift 2 ;;
-    --raw) RAW="$2"; shift 2 ;; --prod-commit) PROD="$2"; shift 2 ;; --work) W="$2"; shift 2 ;;
+    --set) SET="$2"; shift 2 ;; --prod-commit) PROD="$2"; shift 2 ;; --work) W="$2"; shift 2 ;;
     *) usage ;;
   esac
 done
-[ -n "$BACKUP" ] && [ -n "$INV" ] && [ -n "$UPSHA" ] && [ -n "$PROD" ] && [ -n "$W" ] || usage
-for f in "$BACKUP" "$INV" "$UPSHA" ${RAW:+"$RAW"}; do [ -f "$f" ] || { echo "Missing file: $f"; exit 2; }; done
+[ -n "$SET" ] && [ -n "$PROD" ] && [ -n "$W" ] || usage
+[ -d "$SET" ] || { echo "Missing folder: $SET"; exit 2; }
+SET=$(cd "$SET" && pwd)
+BACKUP=$(ls "$SET"/specular-watch-full-*.tar 2>/dev/null); [ "$(echo "$BACKUP" | grep -c .)" -eq 1 ] || { echo "Expected exactly one specular-watch-full-*.tar in $SET"; exit 2; }
+INV="$SET/prod-inventory.json" UPSHA="$SET/uploads.sha256" BKSHA="$SET/backups.sha256" RAW="$SET/volume-raw.tar"
+for f in "$SET/SHA256SUMS" "$INV" "$UPSHA" "$BKSHA" "$RAW"; do [ -f "$f" ] || { echo "Missing file: $f"; exit 2; }; done
 
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$REPO"
-abs() { (cd "$(dirname "$1")" && echo "$(pwd)/$(basename "$1")"); }
-BACKUP=$(abs "$BACKUP"); INV=$(abs "$INV"); UPSHA=$(abs "$UPSHA"); [ -n "$RAW" ] && RAW=$(abs "$RAW")
+case "$SET/" in "$REPO"/*) echo "Refused: keep the backup folder outside this checkout."; exit 3 ;; esac
 
 # ---- isolation, before anything else ------------------------------------------------------------
 if env | grep -q '^RAILWAY_'; then echo "Refused: Railway variables are present. Run this in a plain terminal, not under railway run/shell."; exit 3; fi
@@ -60,17 +62,27 @@ step=0
 # Each step must succeed; on failure, stop immediately (nothing later runs).
 run() { step=$((step+1)); local name="$1"; shift; say "[$step] $name"; if "$@" > "$R/$(printf %02d $step)-$name.log" 2>&1; then say "    PASS"; else say "    FAIL: see reports/$(printf %02d $step)-$name.log. STOPPED. Investigate before anything else."; exit 1; fi; }
 sha() { if command -v sha256sum >/dev/null; then sha256sum "$@"; else shasum -a 256 "$@"; fi; }
-INDIRS=$(for f in "$BACKUP" "$INV" "$UPSHA" ${RAW:+"$RAW"}; do dirname "$f"; done | sort -u)
-strip() { local args=(-e "s#$W#<work>#g" -e "s#$REPO#<checkout>#g"); local d; for d in $INDIRS; do args+=(-e "s#$d#<inputs>#g"); done; sed "${args[@]}" -e "s#$HOME#~#g"; }
+strip() { sed -e "s#$W#<work>#g" -e "s#$SET#<backup-set>#g" -e "s#$REPO#<checkout>#g" -e "s#$HOME#~#g"; }
 
 say "Sprint 05 production rehearsal (isolated). Started $(date -u +%Y-%m-%dT%H:%MZ)"
 say "Code under test: $(git rev-parse --short HEAD) $(git describe --tags --exact-match 2>/dev/null || echo '(not a tag)'), schema target v$(node -e 'import("./src/lib/db.ts").then(m=>console.log(m.MIGRATIONS.length))' 2>/dev/null)"
 say "Production commit for rollback: $PROD"
 say ""
 
-# ---- 0. input checksums (re-checked at the end) ---------------------------------------------------
-sha "$BACKUP" "$INV" "$UPSHA" ${RAW:+"$RAW"} | sed 's#  .*/#  #' > "$R/00-inputs.sha256"
-say "[0] input checksums recorded (reports/00-inputs.sha256)"; sed 's/^/    /' "$R/00-inputs.sha256" | tee -a "$SUM" > /dev/null
+# ---- 0. the downloaded set matches the server's checksums (re-checked at the end) -----------------
+say "[0] backup set checksums (from the server's SHA256SUMS)"; sed 's/^/    /' "$SET/SHA256SUMS" | tee -a "$SUM" > /dev/null
+run transfer-matches-server bash -c 'cd "$1" && if command -v sha256sum >/dev/null; then sha256sum -c SHA256SUMS; else shasum -a 256 -c SHA256SUMS; fi' _ "$SET"
+# The code under test must be the reviewed Sprint 05 application: same source tree and dependencies.
+same_code() {
+  local ref=sprint05-complete p a b ok=0
+  for p in src package.json package-lock.json next.config.ts; do
+    a=$(git rev-parse "HEAD:$p") b=$(git rev-parse "$ref:$p") || return 1
+    echo "$p: $a $([ "$a" = "$b" ] && echo "= $ref" || { ok=1; echo "DIFFERS from $ref ($b)"; })"
+  done
+  git diff --quiet HEAD -- src package.json package-lock.json next.config.ts || { echo "uncommitted changes in the app source"; ok=1; }
+  return $ok
+}
+run code-is-reviewed-sprint05 same_code
 
 # ---- worktrees: production commit (full build, for the rollback UI check) and sprint tags ---------
 mkwt() { [ -d "$W/wt-$1" ] || git worktree add --detach "$W/wt-$1" "$1" >/dev/null 2>&1; }
@@ -94,11 +106,25 @@ check_uploads() {
 }
 run uploads-match-server check_uploads
 run inventory-restore-vs-production iso node scripts/inventory.ts "$W/restore/watch.db" --uploads "$W/restore/uploads" --compare "$INV"
-# ---- 4. optional: the raw volume copy says the same thing -----------------------------------------
-if [ -n "$RAW" ]; then
-  raw_check() { mkdir -p "$W/raw" && tar -xf "$RAW" -C "$W/raw" && db=$(find "$W/raw" -name watch.db -not -path '*/backups/*' | head -1) && [ -n "$db" ] && mkdir -p "$W/raw-copy" && cp "$db" "$W/raw-copy/watch.db" && { [ -f "$db-wal" ] && cp "$db-wal" "$W/raw-copy/watch.db-wal" || true; } && iso node scripts/inventory.ts "$W/raw-copy/watch.db" --compare "$INV" && echo "backups/ files in the raw copy: $(find "$W/raw" -path '*/backups/*' -type f | wc -l | tr -d ' ')"; }
-  run raw-volume-copy-matches raw_check
-fi
+# ---- 4. the raw volume copy says the same thing, and holds every existing backup -----------------
+raw_check() { mkdir -p "$W/raw" && tar -xf "$RAW" -C "$W/raw" && db=$(find "$W/raw" -name watch.db -not -path '*/backups/*' | head -1) && [ -n "$db" ] && mkdir -p "$W/raw-copy" && cp "$db" "$W/raw-copy/watch.db" && { [ -f "$db-wal" ] && cp "$db-wal" "$W/raw-copy/watch.db-wal" || true; } && iso node scripts/inventory.ts "$W/raw-copy/watch.db" --compare "$INV" && echo "backups/ files in the raw copy: $(find "$W/raw" -path '*/backups/*' -type f | wc -l | tr -d ' ')"; }
+run raw-volume-copy-matches raw_check
+check_backups() {
+  local n_srv n_raw bad=0 f
+  n_srv=$(grep -c . "$BKSHA"); [ "$n_srv" -gt 0 ] || { echo "the server listed no existing backups"; return 0; }
+  [ -d "$W/raw/backups" ] || { echo "backups/ missing from the raw copy"; return 1; }
+  (cd "$W/raw/backups" && sha -c --quiet "$BKSHA") || return 1
+  n_raw=$(find "$W/raw/backups" -type f | wc -l | tr -d ' ')
+  echo "server listed $n_srv backups; raw copy holds $n_raw; every listed backup present and identical"
+  [ "$n_srv" -eq "$n_raw" ] || return 1
+  for f in "$W"/raw/backups/*.db; do
+    [ -f "$f" ] || continue
+    iso node -e 'const d=require("better-sqlite3")(process.argv[1],{readonly:true,fileMustExist:true});const r=d.pragma("quick_check",{simple:true});d.close();if(r!=="ok"){console.log("not ok");process.exit(1)}' "$f" || { echo "backup $(basename "$f") fails its SQLite check"; bad=1; }
+  done
+  [ $bad -eq 0 ] && echo "every backup database opens and passes the SQLite quick check"
+  return $bad
+}
+run existing-backups-preserved check_backups
 # ---- 5-8. migration rehearsals ------------------------------------------------------------------
 run migrate-direct-v35 iso node scripts/rehearse/migrate.ts --in "$W/restore/watch.db" --work "$W/rh-direct" --out "$R/migrate-direct.txt" --label "production copy: direct to v35" --scratch "$W"
 run migrate-stepped-s01-s05 iso node scripts/rehearse/migrate.ts --in "$W/restore/watch.db" --work "$W/rh-stepped" --out "$R/migrate-stepped.txt" --label "production copy: stepped through Sprint 01–05" --scratch "$W" \
@@ -115,7 +141,7 @@ run rollback-drill iso node scripts/rehearse/restore.ts --in "$W/restore/watch.d
 run rollback-inventory-vs-production iso node scripts/inventory.ts "$W/rh-rollback/rollback/watch.db" --compare "$INV"
 run rollback-app-opens iso node scripts/rehearse/serve.ts --code "$W/wt-$PROD" --data "$W/rh-rollback/rollback" --port 3291 --out "$R/rollback-app.txt" --scratch "$W"
 # ---- 11. inputs unchanged -----------------------------------------------------------------------
-inputs_same() { sha "$BACKUP" "$INV" "$UPSHA" ${RAW:+"$RAW"} | sed 's#  .*/#  #' | diff - "$R/00-inputs.sha256"; }
+inputs_same() { (cd "$SET" && sha -c --quiet SHA256SUMS) && echo "every file in the backup set still matches the server's SHA256SUMS"; }
 run inputs-unchanged inputs_same
 
 say ""

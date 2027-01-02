@@ -75,11 +75,15 @@ documented in `docs/sprint04/LIMITATIONS.md`.
 ## Production rehearsal (added after owner review)
 - This session has no Railway access, so **no production backup, restore or rehearsal has been
   performed**. The owner runs `DEPLOYMENT_CHECKLIST.md` §A–E.
-- Untested Railway specifics:
-  - the `railway ssh` transfer form. The checklist requires a checksum check whichever channel is
-    used;
-  - whether a healthcheck path blocks a `sleep infinity` deployment.
-- The first start of Sprint 05 prunes the oldest automatic backups in `backups/`; copy them off
-  first (the server backup set does).
+- docs.railway.com was unreachable from the build session. The Railway commands were checked
+  against the official CLI source (v5.90.6) and Railway's published agent reference instead.
+  Dashboard button names are unverified, so each step gives a CLI equivalent and checks its own
+  result.
+- Untested on real Railway:
+  - whether a healthcheck path holds back a `sleep infinity` deployment (the checklist clears it);
+  - whether a dashboard rollback restores that deployment's start command (the checklist checks
+    it before continuing).
+- Both releases rotate `backups/`; production's rotation also removes before-schema copies. The
+  server backup set preserves every existing backup first.
 - The previous release (`b867977`) does not refuse a newer database. Rollback must restore the
   database before the old version starts.

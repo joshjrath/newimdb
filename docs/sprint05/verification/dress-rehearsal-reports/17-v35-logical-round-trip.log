@@ -6,10 +6,10 @@ Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
 
 [90mstdout[2m | scripts/rehearse/logical.rehearse.ts[2m > [22m[2mlogical backup round trip
 [22m[39mLogical (JSON) backup rehearsal: <scratch>/rh-direct/watch.db
-Exported: 0.0 MB JSON in 14 ms (17 titles, 4 uploads referenced)
+Exported: 0.0 MB JSON in 15 ms (17 titles, 4 uploads referenced)
 
 [90mstdout[2m | scripts/rehearse/logical.rehearse.ts[2m > [22m[2mlogical backup round trip
-[22m[39mRestored (replace) into a new empty library in 17 ms: {"created":17,"unresolved":{}}
+[22m[39mRestored (replace) into a new empty library in 16 ms: {"created":17,"unresolved":{}}
 PASS  personal fingerprints identical (145 kinds; 0 differ)
 PASS  per-title fingerprints identical (17 titles)
 PASS  uploads: 4 referenced, 0 missing, 0 changed
@@ -22,10 +22,10 @@ PASS  source database unchanged (SHA-256 identical)
 
 ALL CHECKS PASSED
 
- [32m✓[39m scripts/rehearse/logical.rehearse.ts [2m([22m[2m1 test[22m[2m)[22m[32m 270[2mms[22m[39m
+ [32m✓[39m scripts/rehearse/logical.rehearse.ts [2m([22m[2m1 test[22m[2m)[22m[32m 247[2mms[22m[39m
 
 [2m Test Files [22m [1m[32m1 passed[39m[22m[90m (1)[39m
 [2m      Tests [22m [1m[32m1 passed[39m[22m[90m (1)[39m
-[2m   Start at [22m 21:13:41
-[2m   Duration [22m 484ms[2m (tests 67%, import 20%, transform 12%, worker 1%)[22m
+[2m   Start at [22m 01:27:42
+[2m   Duration [22m 601ms[2m (tests 47%, transform 35%, import 17%, worker 1%)[22m
 

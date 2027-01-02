@@ -1,21 +1,45 @@
-SYNTHETIC: section F.3 (manual migration in maintenance mode) and section G (rollback), fictional library
-Before: backups/ held 8 files (6 older automatic + 1 automatic + 1 manual).
-F.3 output:
-Schema now: v35 / Integrity: ok, foreign-key violations: 0 / Uploads: 4 referenced, 0 missing / Personal records: IDENTICAL
-backups/ after: 7 files: the 2 oldest automatic copies pruned by the new release; manual copy and new before-schema-25 copy kept.
+SYNTHETIC: DEPLOYMENT_CHECKLIST.md §F.3 (manual migration while sleeping) and §G (rollback), fictional library.
+Every step used only files on the (simulated) volume. The container's /tmp was treated as empty after each
+redeploy; nothing read from it.
 
-G output: preserved watch.db, -wal, -shm into preserved-v35-<time>/; restored before-schema-25 copy: Schema v24, integrity ok, Personal records IDENTICAL
-b867977 app on the restored data:
-PASS  server started
-PASS  an uploaded file is private before signing in (HTTP 401)
-PASS  signed in as the owner (HTTP 200)
-PASS  /studio/1 → HTTP 200, shows the record's name
-PASS  /watch/movies → HTTP 200
-PASS  /lists → HTTP 200
-PASS  /rankings → HTTP 200
-PASS  /stats → HTTP 200
-PASS  /studio → HTTP 200
-PASS  every uploaded file a record uses is served to the owner byte-identical to the restored file (4/4)
-ALL CHECKS PASSED
+Volume before: backups/ held 9 files (7 automatic, 1 before-schema-24, 1 manual).
 
-Also tested: b867977 opens a v35 database without refusing (so the old app must never start on a migrated database).
+===== §F.3 (Sprint 05 code deployed, start command still `sleep infinity`) =====
+Preserved set: <volume>/preserved/backup-20270102T012647Z
+Preserved set ...: all files match SHA256SUMS
+Backups listed when the set was taken: 9
+  in backups/, unchanged:       9
+  kept in volume-raw.tar only:  0
+Every earlier backup is accounted for.
+Schema now: v35
+Integrity: ok, foreign-key violations: 0
+Uploads: 4 referenced, 0 missing
+  Personal records: IDENTICAL (every fingerprint matches)
+Preserved set ...: all files match SHA256SUMS
+  kept in volume-raw.tar only: watch-2026-11-01T00-00-00-000Z-auto-after-update.db
+  kept in volume-raw.tar only: watch-2026-11-02T00-00-00-000Z-auto-after-update.db
+Backups listed when the set was taken: 9
+  in backups/, unchanged:       7
+  kept in volume-raw.tar only:  2
+Every earlier backup is accounted for.
+(Sprint 05's rotation removed the 2 oldest automatic copies; both are preserved.)
+
+===== §G.2–G.3 (stopped; rollback) =====
+preserved/rollback-<time>/ SHA256SUMS: watch.db, watch.db-shm, watch.db-wal (the v35 files, moved) and a copy of
+the before-schema-25 snapshot
+Schema: v24, integrity ok
+  Personal records: IDENTICAL (every fingerprint matches)
+
+===== §G.4 (b867977 deployed, still sleeping) =====
+Deployed commit: b86797700c6ebf30b82027e263ad1c695ce99b61
+Old release code: OK
+Schema: v24
+
+===== After rollback: what the old release's own rotation does =====
+Three routine automatic backups by b867977 (its snapshot function, as used by episode repair and updates):
+backups/ went from 8 to 6 files; before-schema copies from 2 to 1. b867977 does not exempt before-schema copies.
+preserved/rollback-<time>/: intact (SHA256SUMS OK)
+check-preserved.sh on the original set: 9 listed; 2 still in backups/, 7 kept in volume-raw.tar only;
+"Every earlier backup is accounted for."
+
+The b867977 app opening a rolled-back copy is covered by production-rehearsal.sh step 21 (rollback-app-opens): PASS.

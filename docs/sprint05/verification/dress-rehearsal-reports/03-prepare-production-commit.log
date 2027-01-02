@@ -9,7 +9,7 @@ added 74 packages in 6s
    Creating an optimized production build ...
 <w> [webpack.cache.PackFileCacheStrategy] Skipped not serializable cache item 'Compilation/modules|<work>/wt-b867977/node_modules/next/dist/build/webpack/loaders/css-loader/src/index.js??ruleSet[1].rules[14].oneOf[10].use[2]!<work>/wt-b867977/node_modules/next/dist/build/webpack/loaders/postcss-loader/src/index.js??ruleSet[1].rules[14].oneOf[10].use[3]!<work>/wt-b867977/src/app/globals.css': No serializer registered for Warning
 <w> while serializing webpack/lib/cache/PackFileCacheStrategy.PackContentItems -> webpack/lib/NormalModule -> Array { 1 items } -> webpack/lib/ModuleWarning -> Warning
- ⚠ Compiled with warnings in 3.0s
+ ⚠ Compiled with warnings in 2.7s
 
 ./src/app/globals.css.webpack[javascript/auto]!=!./node_modules/next/dist/build/webpack/loaders/css-loader/src/index.js??ruleSet[1].rules[14].oneOf[10].use[2]!./node_modules/next/dist/build/webpack/loaders/postcss-loader/src/index.js??ruleSet[1].rules[14].oneOf[10].use[3]!./src/app/globals.css
 Warning
@@ -20,7 +20,7 @@ Import trace for requested module:
 ./src/app/globals.css.webpack[javascript/auto]!=!./node_modules/next/dist/build/webpack/loaders/css-loader/src/index.js??ruleSet[1].rules[14].oneOf[10].use[2]!./node_modules/next/dist/build/webpack/loaders/postcss-loader/src/index.js??ruleSet[1].rules[14].oneOf[10].use[3]!./src/app/globals.css
 ./src/app/globals.css
 
- ✓ Compiled successfully in 11.1s
+ ✓ Compiled successfully in 9.9s
    Linting and checking validity of types ...
    Collecting page data ...
    Generating static pages (0/37) ...
@@ -102,12 +102,12 @@ Route (app)                                        Size  First Load JS
 ├ ƒ /api/uploads/[name]                           300 B         103 kB
 ├ ƒ /calendar                                   11.3 kB         123 kB
 ├ ƒ /discover/anime                             2.69 kB         114 kB
-├ ƒ /discover/anime/[id]                        2.01 kB         113 kB
+├ ƒ /discover/anime/[id]                           2 kB         113 kB
 ├ ƒ /lists                                      2.76 kB         114 kB
 ├ ƒ /lists/[id]                                 5.36 kB         117 kB
 ├ ƒ /login                                      1.39 kB         104 kB
 ├ ƒ /rankings                                   9.33 kB         121 kB
-├ ƒ /recommended                                7.56 kB         119 kB
+├ ƒ /recommended                                7.55 kB         119 kB
 ├ ƒ /s/[token]                                    300 B         103 kB
 ├ ƒ /s/[token]/opengraph-image                    300 B         103 kB
 ├ ƒ /stats                                      1.76 kB         113 kB
@@ -115,7 +115,7 @@ Route (app)                                        Size  First Load JS
 ├ ƒ /studio/[id]                                5.57 kB         122 kB
 ├ ƒ /studio/import                              9.75 kB         121 kB
 ├ ƒ /studio/new                                 2.84 kB         114 kB
-├ ƒ /studio/settings                            6.74 kB         118 kB
+├ ƒ /studio/settings                            6.75 kB         118 kB
 ├ ƒ /watch                                        300 B         103 kB
 ├ ƒ /watch/[category]                           15.8 kB         127 kB
 └ ƒ /watch/[category]/[slug]                    28.8 kB         145 kB
@@ -125,7 +125,7 @@ Route (app)                                        Size  First Load JS
   └ other shared chunks (total)                 1.94 kB
 
 
-ƒ Middleware                                      35 kB
+ƒ Middleware                                    34.8 kB
 
 ƒ  (Dynamic)  server-rendered on demand
 

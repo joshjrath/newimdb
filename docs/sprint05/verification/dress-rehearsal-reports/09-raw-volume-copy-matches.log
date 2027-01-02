@@ -59,6 +59,6 @@ Summary: {
 }
 Uploads: 4 referenced (no uploads folder checked)
 
-Compared with <inputs>/prod-inventory.json:
+Compared with <backup-set>/prod-inventory.json:
   Personal records: IDENTICAL (every fingerprint matches)
-backups/ files in the raw copy: 2
+backups/ files in the raw copy: 9

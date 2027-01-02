@@ -1,6 +1,6 @@
 Logical (JSON) backup rehearsal: <scratch>/rh-direct/watch.db
-Exported: 0.0 MB JSON in 14 ms (17 titles, 4 uploads referenced)
-Restored (replace) into a new empty library in 17 ms: {"created":17,"unresolved":{}}
+Exported: 0.0 MB JSON in 15 ms (17 titles, 4 uploads referenced)
+Restored (replace) into a new empty library in 16 ms: {"created":17,"unresolved":{}}
 PASS  personal fingerprints identical (145 kinds; 0 differ)
 PASS  per-title fingerprints identical (17 titles)
 PASS  uploads: 4 referenced, 0 missing, 0 changed

@@ -3,7 +3,7 @@ Source: <scratch>/rh-direct/watch.db (SHA-256 watch.db:161c5d02b6ebf449705c7e15f
 Library copy: schema v35, 148 tables, 286 rows, 5 uploaded files
 
 Full backup and restore
-  backup specular-watch-full-2027-01-01T21-13-41-282Z.tar: 1.5 MB in 52 ms
+  backup specular-watch-full-2027-01-02T01-27-40-625Z.tar: 1.5 MB in 46 ms
   verify-backup: PASS  archive extracted (10 files)
   verify-backup: PASS  every file matches MANIFEST.sha256 (9 checked)
   verify-backup: PASS  PRAGMA integrity_check: ok

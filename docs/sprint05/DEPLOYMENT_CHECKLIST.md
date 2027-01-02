@@ -1,271 +1,294 @@
 # Sprint 05: production backup, isolated rehearsal, deployment and rollback
 
-**Status:**
-- **Authorised (by the owner):** the production backup, isolated restore and migration rehearsal
-  against the Sprint 05 code.
-- **Not authorised:** pushing, deploying, or migrating the live database. Each needs separate,
-  explicit approval after the rehearsal results have been reviewed.
+**Status**
+- **Authorised by the owner:** the production backup, the isolated restore and the migration
+  rehearsal (parts 0 and A–E).
+- **Not authorised:** pushing, deploying or migrating the live database (parts F–G). Each needs
+  separate, explicit approval after the results have been reviewed.
 - **Live Ecosystem Bridge connections stay disabled throughout.**
 - Railway auto-deploys `claude/new-session-hzjnbk`, so **a push is a deployment**.
 
-**What has and hasn't been done:**
-- Claude's session has **no Railway access**: no CLI, no token, and the network blocks Railway. So
-  **none of the production steps below has been performed**, and no production verification is
-  claimed.
-- Every command below was dress-rehearsed end to end on a **synthetic** stand-in: a fictional v24
-  library with uploaded images, existing backups and a poster cache, in a folder set up like a
-  Railway volume. The server side used the production commit's own scripts. The results are in
-  `verification/dress-rehearsal-*.txt`.
-- Two Railway-specific points could not be tested, and are marked ⚠ below:
-  - the `railway ssh` file-transfer form;
-  - how Railway handles a start-command change.
+**What has been done so far**
+- Claude's session has no Railway access, so **none of the production steps has been performed**,
+  and no production verification is claimed.
+- Every command below was dress-rehearsed on a **synthetic** library set up like a Railway volume,
+  with uploads, 9 existing backups and a poster cache. The server side ran with the production
+  commit's own scripts. The results are in `verification/dress-rehearsal-*.txt`.
 
-## Facts established from the code
+**Where the Railway facts come from**
+- docs.railway.com is not reachable from Claude's session. The Railway commands below were
+  checked instead against:
+  - the official Railway CLI source (`github.com/railwayapp/cli`, v5.90.6, 2026-12-18);
+  - Railway's published agent reference (`github.com/railwayapp/railway-skills`).
+- Dashboard button names could not be checked. Where a step says "click", a CLI command that does
+  the same thing is also given. Every step then checks its own result, so a wording difference
+  can't go unnoticed.
+
+## Facts this procedure is built on
 
 | Fact | Source |
 |---|---|
-| GitHub's deployment branch points at `b867977` (checked with `git ls-remote`). The running deployment's commit must still be confirmed in Railway. | verified in this session |
-| **Where the database is.** Production (`b867977`) resolves its database as `DATABASE_FILE` if set. Otherwise it uses `<data folder>/watch.db`, where the data folder is `DATA_DIR`, else `RAILWAY_VOLUME_MOUNT_PATH`, else `/data` (if it's a separate disk), else `./data` (not persistent). | `b867977:src/lib/db.ts` |
-| **Where uploads, cache and backups are.** Uploads, the poster cache and `backups/` live in the **data folder**, not next to `DATABASE_FILE`. If the two differ, the production backup script looks for uploads in the wrong place; the server block below stops in that case. | `b867977:scripts/full-backup.ts` |
-| **`inventory` needs the database path.** It is `npm run inventory -- <watch.db> [--out file] [--compare file]`; without a path it exits with a usage error. This corrects the earlier checklist. | `b867977:scripts/inventory.ts` |
-| **`DATA_FREEZE` is not a write lock.** At `b867977` it only pauses 8 named automations. Your own edits still write. The episode sync (every 15 minutes) and the release record on startup also write. `BACKGROUND_JOBS` does not exist at `b867977`. | `b867977:src/lib/freeze.ts`, `src/instrumentation-node.ts` |
-| **No offline queue in production.** `b867977` has no service worker or offline queue, so nothing can sync in by itself once the app is stopped. | `b867977` tree |
-| **The old app doesn't refuse a newer database.** `b867977` **opens a v35 database without refusing** (tested). Starting the old app on a migrated database must therefore never happen. | dress rehearsal |
-| **Migration prunes old automatic backups.** The Sprint 05 migration's pre-migration snapshot **deletes the oldest automatic backups** in `backups/`, keeping the newest few; manual and "before-schema" copies are kept. This was tested: 6 older automatic copies became 4. The backup set below copies `backups/` off the volume first. | dress rehearsal |
+| The deployment branch on GitHub points at `b867977`. Inside the container, `RAILWAY_GIT_COMMIT_SHA` shows the commit actually running. | `git ls-remote`; Railway agent reference (configure.md) |
+| **Database location.** Production resolves the database as `DATABASE_FILE` if set. Otherwise it's `<data folder>/watch.db`, where the data folder is the first of: `DATA_DIR`, the Railway volume, `/data` (if it's a separate disk), `./data`. | `b867977:src/lib/db.ts` |
+| **Uploads and backups.** Uploads, the poster cache and `backups/` live in the data folder. | `b867977` source |
+| **Inventory path.** `npm run inventory` needs the database path: `npm run inventory -- <watch.db> --out <file>`. | `b867977:scripts/inventory.ts` |
+| **`DATA_FREEZE` is not a write lock.** It pauses 8 automations. Your own edits, the 15-minute episode sync and the startup release record still write. | `b867977:src/lib/freeze.ts` |
+| **`/tmp` is lost on every redeploy.** Files outside the volume are lost whenever Railway replaces the container (a redeploy, a start-command change, a rollback). **Nothing here keeps anything in `/tmp`.** Every backup set is written to `<data folder>/preserved/` on the persistent volume and copied off Railway. | Railway volumes model; this procedure |
+| **Both releases rotate automatic backups.** Both delete older automatic copies in `backups/`: production (`b867977`) keeps 4 plus the new one, **including "before-schema" copies**; Sprint 05 keeps 5 and never deletes "before-schema" copies. The dress rehearsal saw both happen. So every existing backup is copied, checksummed, **before** anything changes. | `src/lib/db.ts` in both releases; dress rehearsal |
+| **The old app doesn't refuse a newer database.** `b867977` opens a v35 database without refusing, so it must never start on a migrated database. | dress rehearsal |
+| **Downloading files.** `railway volume files download <remote> <local>` downloads a file or whole folder from the volume over SFTP. It needs the service to have an active deployment; a `sleep infinity` deployment counts. `upload` doesn't create missing folders. | CLI source, `commands/volume/*` |
+| **Running commands with `railway ssh`.** `railway ssh -- '<command>'` runs one command. Give it as **one quoted string**: a single word is passed raw to the remote shell, so `$RAILWAY_VOLUME_MOUNT_PATH` expands there. Several words are quoted one by one, so a variable wouldn't expand. It needs an SSH key registered with Railway; the first `railway ssh` offers to register one. | CLI source, `commands/ssh/*` |
+| **No config-as-code.** Neither release has `railway.json` or `railway.toml`, so the dashboard's start command is the one used. | repository |
 
-## A. Maintenance window: a real write lock
+## Part 0. Prepare your computer (once)
 
-Because `DATA_FREEZE` doesn't stop writes, the window works by **not running the app at all**,
-while keeping the container (and its volume) available for `railway ssh`.
+You need macOS or Linux (on Windows, use WSL), `git`, Node 22, `sha256sum` (macOS:
+`shasum -a 256`), about 3× your library's size of free disk, and an internet connection.
 
-1. **Stop using the app everywhere.** Close it on every device and browser tab. Don't import
-   anything. (Production has no offline queue, so nothing is waiting to sync.)
-2. **In Railway, confirm which deployment is active and its commit.** It should be `b867977`. The
-   branch on GitHub is at `b867977`, so a redeploy builds the same code. If the active deployment
-   is anything else, **stop** and report it.
-3. **Service → Settings → Deploy → Custom Start Command:** `sleep infinity`.
-   - ⚠ If a **Healthcheck Path** is set, clear it for the window. Otherwise the sleeping
-     deployment never becomes healthy, and Railway keeps the old (running) one active.
-   - Apply the change. Railway redeploys the same commit, with the volume mounted and no app
-     running.
-4. **Check that the app is really stopped:**
-   - the site no longer loads;
-   - the block in B.1 prints no "STOP: the app is still running" line.
-5. **Leave these service variables as they are.** Don't add `DATABASE_FILE`, and don't change
-   `DATA_DIR`.
-6. **Ending the window** (after B.5, or when you choose):
-   - clear the custom start command;
-   - restore the healthcheck path;
-   - apply.
+1. **Check the package.** In the folder where you saved `Specular_ProdPrep.zip` and
+   `specular-sprint05-prodprep.bundle`:
+   ```sh
+   unzip Specular_ProdPrep.zip -d prodprep
+   cd prodprep && sha256sum -c CHECKSUMS.sha256 && cd ..      # every line: OK
+   sha256sum specular-sprint05-prodprep.bundle                  # must equal the value in prodprep/BUNDLE.sha256
+   git bundle verify specular-sprint05-prodprep.bundle          # "... is okay"
+   ```
+2. **Make the checkout and build it.** Keep it outside any synced or shared folder:
+   ```sh
+   git clone -b claude/new-session-hzjnbk specular-sprint05-prodprep.bundle specular-prep
+   cd specular-prep
+   git describe --tags        # must print sprint05-prodprep
+   npm ci && npm run build
+   ```
+3. **Install and sign in to the Railway CLI.** Use one of:
+   - `bash <(curl -fsSL railway.com/install.sh) -y`
+   - `brew install railway`
+   - `npm i -g @railway/cli`
 
-   The same `b867977` code starts again. It doesn't write a new "after-update" snapshot, because
-   this release is already recorded. Anything you change after this point is **not** in the
-   backup. That's fine for the rehearsal; the final backup before any deployment (section D) is
-   taken in a new window.
+   Then:
+   ```sh
+   railway --version          # 5.90 or newer; if older: railway upgrade
+   railway login              # opens your browser
+   railway link               # pick this project, the production environment, and the app service
+   railway status             # shows the project, environment and service you picked
+   railway volume list        # note the volume's name and mount path
+   ```
+4. **Set up SSH.** If `ls ~/.ssh/id_ed25519.pub` shows nothing, run `ssh-keygen -t ed25519`
+   (press Enter through the prompts). The first `railway ssh` will offer to register the key.
+   Say yes.
 
-## B. Backup on the server (inside `railway ssh`)
+## Part A. Maintenance window (a real write lock)
 
-**1.** Open `railway ssh` for the service, go to the app folder (where `package.json` is), and
-paste `scripts/rehearse/server-backup.sh`. It's in the Sprint 05 package; it is plain shell plus
-the **deployed** commit's own `npm run inventory` / `npm run backup:full`. It:
-- prints `DATABASE_FILE`, `DATA_DIR`, `RAILWAY_VOLUME_MOUNT_PATH` and the resolved data folder and
-  database (the app's own rules);
-- stops if the database is missing, outside the data folder, or in a non-persistent folder;
-- stops if an app process is still running;
-- prints the schema version (expected **v24**);
-- checks free space (needs about 3× the data folder, in `/tmp` so nothing is written to the
-  volume);
-- writes, in a new private folder `/tmp/specular-backup-<time>/`:
-  - `prod-inventory.json`: counts and fingerprints, no content;
-  - `specular-watch-full-<time>.tar`: a consistent SQLite backup plus uploads, poster cache,
-    checks and manifest;
-  - `uploads.sha256`: the SHA-256 of every file in `uploads/`;
-  - `volume-raw.tar`: the **whole data folder**, including every existing file in `backups/`.
-    It's consistent because the app is stopped;
-  - `SHA256SUMS` for all four.
-- lists `backups/` so you can see every existing backup. Nothing on the volume is changed or
-  deleted; the dress rehearsal checked every file byte-identical before and after.
+`DATA_FREEZE` doesn't stop writes, so the window works by **not running the app at all**. The
+container keeps running `sleep infinity`, so the volume stays reachable.
 
-**Any line starting with `STOP` means: don't continue; report it.**
+1. **Stop using Specular Watch everywhere.** Close it on every phone, tablet and browser tab, and
+   don't start any import. Production has no offline queue, so nothing will sync in later.
+2. **Confirm the active deployment.** In the Railway dashboard, open the project → the app
+   service → **Deployments**. The active deployment should show commit `b867977`. If it shows
+   anything else, **stop** and send me what it shows.
+3. **Note the current settings.** Open the service → **Settings** → **Deploy**. Write down:
+   - the **Custom Start Command** (probably empty);
+   - the **Healthcheck Path** (if any).
+4. **Turn on maintenance mode.**
+   - Set **Custom Start Command** to `sleep infinity`.
+   - If a **Healthcheck Path** is set, clear it for now. Otherwise the sleeping deployment never
+     passes its healthcheck, and Railway keeps the running app active.
+   - If the dashboard shows the change as staged, click **Deploy** / **Apply changes**.
+   - CLI equivalent: `railway environment edit --service-config <service> deploy.startCommand "sleep infinity" --message "Maintenance: stop app for backup"`.
+5. **Wait for the new deployment to become active** (same commit `b867977`, status running/active).
+   Open your site: it should no longer load.
+6. **Check from inside the container.** Run exactly this:
+   ```sh
+   railway ssh -- 'echo "commit=$RAILWAY_GIT_COMMIT_SHA mount=$RAILWAY_VOLUME_MOUNT_PATH"; for c in /proc/[0-9]*/cmdline; do tr "\0" " " < "$c"; echo; done 2>/dev/null | grep -E "[n]ext|[n]ode" || echo "no app process running"'
+   ```
+   - It should show `commit=b867977…`, your volume's mount path, and `no app process running`.
+   - If `mount=` is empty, or any process line is printed instead, **stop** and send me the output.
 
-**2.** Note the printed schema version, the database path and the `SHA256SUMS` lines.
+## Part B. Backup set on the volume
 
-## C. Copy off the service and store securely (on your computer)
+1. **Put the two tools on the volume.** From your `specular-prep` folder:
+   ```sh
+   railway ssh -- 'mkdir -p -m 700 "$RAILWAY_VOLUME_MOUNT_PATH/preserved/tools"'
+   railway volume files upload scripts/rehearse/server-backup.sh   /preserved/tools/server-backup.sh
+   railway volume files upload scripts/rehearse/check-preserved.sh /preserved/tools/check-preserved.sh
+   sha256sum scripts/rehearse/server-backup.sh scripts/rehearse/check-preserved.sh
+   railway ssh -- 'sha256sum "$RAILWAY_VOLUME_MOUNT_PATH"/preserved/tools/*.sh'
+   ```
+   If the CLI asks which volume, pick the app's (or add `--volume <name>`). The two checksum lists
+   must match.
+2. **Take the backup set:**
+   ```sh
+   railway ssh -- 'bash "$RAILWAY_VOLUME_MOUNT_PATH/preserved/tools/server-backup.sh" b867977' | tee server-backup-output.txt
+   ```
+   It:
+   - confirms the deployed commit, the database location, that no app is running, the schema
+     (expect **v24**), and free space on the volume;
+   - writes a new folder `<data folder>/preserved/backup-<time>/` on the persistent volume;
+   - reads everything back and checks it.
 
-**1. Transfer.** ⚠ `railway ssh` isn't designed for file transfer, and its command form varies by
-CLI version. The base64 form below survives a text channel. If your CLI runs a command after
-`--`:
+   It never changes or deletes anything that already exists.
+3. **If it prints a line starting with `STOP`,** don't continue: send me the output. If it
+   reports "not enough free space", grow the volume in the dashboard (service → the volume →
+   its settings) and run step 2 again.
+4. **Send me the block between `SEND THIS BLOCK` and `END`.** It holds no titles, notes or
+   personal records.
+
+## Part C. Two verified copies off Railway
+
+1. **Download the set.** Use the "Backup folder" path the script printed:
+   ```sh
+   railway volume files download <Backup folder path> ./backup-<time>
+   cd backup-<time> && sha256sum -c SHA256SUMS && cd ..      # all five lines: OK
+   ```
+2. **Make copy 1**, on your computer's encrypted disk (for example FileVault on macOS), and
+   **copy 2** on an encrypted external drive or a private, encrypted cloud folder. If the storage
+   isn't encrypted, encrypt the files first (for example `tar -cf - backup-<time> | age -p > backup-<time>.tar.age`).
+3. **Read each copy back and check it:** `sha256sum -c SHA256SUMS` in the copied folder (after
+   decrypting, if you encrypted it). Both must say OK for every file.
+4. **Don't delete anything:**
+   - Leave `preserved/` on the volume, and every file in `backups/`.
+   - If your plan offers volume backups in the dashboard, taking one now is a useful extra copy.
+     It lives inside Railway, so it doesn't count as one of the two.
+5. These files are your complete personal library. **Never** attach them to a review, a chat or
+   a ZIP.
+
+## Part D. Isolated rehearsal (your computer)
+
+Run this in a **plain terminal** in `specular-prep`: not under `railway run` or `railway shell`.
+The work folder must be new, empty, and outside `specular-prep`:
 ```sh
-B=/tmp/specular-backup-<time>            # from step B
-railway ssh -- cat $B/SHA256SUMS > SHA256SUMS
-for f in prod-inventory.json uploads.sha256 volume-raw.tar specular-watch-full-<time>.tar; do
-  railway ssh -- base64 -w0 "$B/$f" | base64 -d > "$f"
-done
-sha256sum -c SHA256SUMS                  # every line must say OK (macOS: shasum -a 256 -c)
-```
-If that form isn't available, any channel works as long as `sha256sum -c SHA256SUMS` says OK for
-every file afterwards, for example uploading from the container to storage you control with a
-pre-signed URL. **Never skip the checksum check.**
-
-**2. Two verified copies, encrypted, outside Railway.** For example:
-- copy 1 on your computer's encrypted disk;
-- copy 2 on an encrypted external drive or a private, encrypted cloud bucket.
-
-Encrypt the files themselves if the storage isn't encrypted (for example with
-`age -p`). After storing each copy, read it back and run `sha256sum -c SHA256SUMS` on the
-read-back files.
-
-These files are your complete personal library. **Never** attach them to a review, a chat or a
-ZIP.
-
-**3. Preserve what's on the volume.** Don't delete anything in `backups/`. Optionally also take a
-Railway volume backup in the dashboard. It's a useful extra copy, but it doesn't count as
-off-service.
-
-## D. Isolated rehearsal (on your computer)
-
-Use a checkout of the final Sprint 05 code, in a **plain terminal**: not `railway run` or
-`railway shell`, and with no production variables loaded.
-```sh
-git clone -b claude/new-session-hzjnbk specular-sprint05.bundle specular && cd specular
-npm ci && npm run build
 unset DATABASE_FILE
-scripts/rehearse/production-rehearsal.sh \
-  --backup      /path/to/specular-watch-full-<time>.tar \
-  --inventory   /path/to/prod-inventory.json \
-  --uploads-sha /path/to/uploads.sha256 \
-  --raw         /path/to/volume-raw.tar \
-  --prod-commit b867977 \
-  --work        ~/specular-rehearsal-<date>          # new, empty, outside the checkout
+scripts/rehearse/production-rehearsal.sh --set ../backup-<time> --prod-commit b867977 --work ../rehearsal-<date>
 ```
+It takes a few minutes, because it installs and builds the production commit once.
 
-**Isolation.** The script and every rehearsal process:
-- **refuse to run** if any `RAILWAY_*` variable is present, if `DATABASE_FILE` is set, or if a
-  path is inside `/data`, your `DATA_DIR` or the checkout's `./data`;
-- give every child process a **minimal environment**. `DATA_DIR` and `DATABASE_FILE` point at the
-  isolated copy. No provider keys, bridge keys, passwords, VAPID or WebAuthn settings, or database
-  variables are passed on;
-- **block all outbound network** (`scripts/rehearse/no-network.mjs`): only loopback works, so
-  nothing can reach Railway, a provider, or a live Ash HQ / Specular HQ;
-- start test servers on **127.0.0.1 only**, with throwaway passwords, and stop them by PID;
-- only ever read the backup files, and check at the end that their checksums are unchanged.
+**Isolation.** The script and every process it starts:
+- refuse to run if a `RAILWAY_*` variable or `DATABASE_FILE` is present, or if a path is inside
+  `/data`, your `DATA_DIR` or the checkout's `./data`;
+- get a minimal set of environment variables, with the database path pointing at the isolated
+  copy, and no keys, passwords or database settings;
+- have **all outbound network blocked**; only loopback works;
+- start test servers on 127.0.0.1 only, and stop them by PID;
+- never write to the backup set.
 
-**What it checks.** The work folder holds copies; it stops at the **first** failed check:
+**What it checks.** It stops at the first failure.
 
 | # | Step |
 |---|---|
-| 0 | Record the input checksums. |
-| 1–2 | Create worktrees: `b867977` (installed and built, for the rollback check) and `sprint01…04-complete`. |
-| 3 | Verify the backup with the **production commit's own verifier**: manifest, integrity, foreign keys, every table, fingerprints against the backup-time and production inventories, uploads present and valid images. |
-| 4 | A second, independent restore with the Sprint 05 verifier. |
-| 5 | Every file in `uploads/` matches the server's `uploads.sha256`, and the counts match. |
-| 6 | The restored copy's inventory (with upload checksums) matches `prod-inventory.json`. |
-| 7 | The raw volume copy's database matches `prod-inventory.json`, and its `backups/` count is reported. |
-| 8 | Direct migration to **v35**: every pre-existing table row-by-row identical (ids, values, soft-delete stamps), fingerprints identical, uploads unchanged, verified pre-migration snapshot, re-run changes nothing, source unchanged. |
-| 9 | Stepped migration through **Sprint 01 → 02 → 03 → 04 → 05** code, with the same checks. |
-| 10 | Direct and stepped results identical (schema and every row). |
-| 11 | The migrated copy's inventory against `prod-inventory.json`: **Personal records: IDENTICAL**. Only record kinds the old schema couldn't hold are listed, as "new". |
-| 12 | Interrupted migrations (an injected failure in the first and the last step, and SIGKILL at several points): the library is always left intact and completes next time. |
-| 13 | A v35 full backup → restore of the migrated copy, with uploads byte-identical. |
-| 14 | A v35 logical (JSON) round trip, with fingerprints identical. |
-| 15 | The **restored Sprint 05 app** opens: sign-in, record pages, every upload served byte-identical, uploads private before sign-in. |
-| 16 | **Rollback drill:** take the pre-migration backup, migrate, restore the backup into a new folder, and open it with `b867977`. The result must be identical to the original, uploads included. |
-| 17 | The rolled-back copy's inventory against `prod-inventory.json`: IDENTICAL. |
-| 18 | The **actual deployed version (`b867977`) app** opens the rolled-back copy: sign-in, library, lists, rankings, stats and Studio, with every upload byte-identical. |
-| 19 | The input files' checksums are unchanged. |
+| 1 | The download matches the server's `SHA256SUMS`. |
+| 2 | The code under test is the reviewed Sprint 05 application: the `src`, `package.json`, `package-lock.json` and `next.config.ts` trees are identical to `sprint05-complete`. |
+| 3–4 | Create worktrees: `b867977` (installed and built) and `sprint01…04-complete`. |
+| 5 | The backup passes the **production commit's own verifier**: manifest, integrity, foreign keys, every table, fingerprints, uploads. |
+| 6 | A second, independent restore passes with the Sprint 05 verifier. |
+| 7 | Every uploaded file matches the server's list, and the counts match. |
+| 8 | The restored inventory, with upload checksums, matches `prod-inventory.json`. |
+| 9 | The raw volume copy's database matches `prod-inventory.json`. |
+| 10 | **Every existing backup** in the raw copy matches the server's `backups.sha256`, the counts match, and each database passes SQLite's quick check. |
+| 11 | Direct migration to **v35**: every pre-existing table row-by-row identical, fingerprints identical, uploads unchanged, a verified pre-migration snapshot, a re-run changes nothing. |
+| 12 | Stepped migration through the **Sprint 01 → 02 → 03 → 04 → 05** code, with the same checks. |
+| 13 | Direct and stepped results are identical. |
+| 14 | The migrated copy against `prod-inventory.json`: **Personal records: IDENTICAL**. |
+| 15 | Interrupted migrations (injected failures, and SIGKILL) always leave the library intact. |
+| 16–17 | A v35 full backup → restore, and a logical (JSON) round trip, both identical. |
+| 18 | The **restored Sprint 05 app** opens: sign-in, record pages, every upload byte-identical, uploads private before sign-in. |
+| 19–20 | **Rollback drill:** the restored pre-migration backup is identical to production. |
+| 21 | The **deployed version (`b867977`)** opens the rolled-back copy: library, lists, rankings, stats, Studio, uploads. |
+| 22 | Every file in the backup set still matches `SHA256SUMS`. |
 
-**Output.** `SUMMARY.txt` and `reports/` in the work folder. They contain **no titles, names,
-notes or row values**: only counts, ids, fingerprints, checksums and PASS/FAIL. Paths are replaced
-with `<work>`, `<inputs>` and `~`. In the dress rehearsal, a search of the output for every title,
-name and note in the test library found none. Share those for review. Everything else in the work
-folder is your real data: keep it private, and delete it when done (`git worktree remove --force`
-for each `wt-*` folder first).
+**If anything fails, stop.** Send me the step number and `SUMMARY.txt`. Don't retry with changed
+settings.
 
-**If anything fails, stop.** Don't retry with changed settings. Report the step number and the
-failing line. To investigate privately on your own computer, `REHEARSE_SHOW_VALUES=1` shows the
-differing values. Never share output made that way.
-
-**Then check by eye** (optional, private):
+**Optional, private check by eye.** This serves the migrated copy on 127.0.0.1 only, with a
+throwaway password shown in your terminal:
 ```sh
-node scripts/rehearse/serve.ts --data ~/specular-rehearsal-<date>/rh-backup/restored-1 --port 3290 --out /dev/null --keep-open
+node scripts/rehearse/serve.ts --data ../rehearsal-<date>/rh-backup/restored-1 --port 3290 --out /dev/null --keep-open
 ```
-This serves the migrated copy on 127.0.0.1, with no outbound network and a throwaway password
-printed in the terminal. Look at ratings, reviews, episode states and rewatches, rankings, lists,
-artwork and attachments.
 
-## E. Present the results
-Send:
-- the deployed commit you saw in Railway;
-- the schema version and `SHA256SUMS` from B;
-- confirmation that both stored copies passed the read-back checksum check;
-- `SUMMARY.txt` and `reports/`.
+## Part E. Send the results, then end the window
 
-Deployment is then a **separate decision**.
+1. **Send me:**
+   - the block from B.4;
+   - "both copies verified: yes/no";
+   - `../rehearsal-<date>/SUMMARY.txt` and the `reports/` folder.
 
-## F. Later, only with separate deployment approval (not authorised now)
-
-1. **New maintenance window** (A.1–A.4) and a **fresh backup set** (B, C). Compare the new
-   `prod-inventory.json` with the rehearsed one:
+   These hold only counts, fingerprints, checksums and PASS/FAIL. Paths show as `<work>`,
+   `<backup-set>` and `~`.
+2. **End maintenance mode.**
+   - Set **Custom Start Command** back to what you wrote down in A.3 (clear it if it was empty),
+     and restore the **Healthcheck Path**.
+   - Deploy / apply the change.
+   - CLI equivalent: `railway environment edit --service-config <service> deploy.startCommand "<value from A.3>" --message "End maintenance"`.
+   - The same `b867977` code starts again; open the site to check.
+   - Anything you change after this point isn't in the backup. That's fine for the review. A
+     fresh set is taken before any deployment (F.1).
+3. **Keep** `preserved/` on the volume, and your two copies, at least until after any deployment
+   has been accepted. Deleting them is your decision alone.
+4. **The rehearsal work folder holds your real data.** Once I've reviewed the results:
    ```sh
-   node scripts/inventory.ts <restored-new>/watch.db --compare <rehearsed>/prod-inventory.json
+   for w in ../rehearsal-<date>/wt-*; do git worktree remove --force "$w"; done
+   rm -rf ../rehearsal-<date>
    ```
-   If it's not IDENTICAL, re-run D on the new backup first.
-2. **Push `sprint05-complete` to the branch, with the start command still `sleep infinity`.**
-   Railway builds Sprint 05 and starts the sleeping container, so the app doesn't run and the
-   database isn't migrated yet.
-3. **Migrate by hand, inside `railway ssh`,** from the app folder:
+
+## Part F. Deployment (later; only with separate approval, not authorised now)
+
+1. **New window and fresh set.** Repeat A, B and C. In a new container, check that the earlier set
+   on the volume is intact:
    ```sh
-   DATADIR="${DATA_DIR:-${RAILWAY_VOLUME_MOUNT_PATH:-}}"; DB="${DATABASE_FILE:-$DATADIR/watch.db}"
-   node --input-type=module -e 'const { openDatabase } = await import("./src/lib/db.ts"); const db = openDatabase(process.argv[1]); console.log("Schema now: v" + db.prepare("SELECT MAX(version) v FROM schema_version").get().v); db.close();' "$DB"
-   node scripts/inventory.ts "$DB" --compare /tmp/specular-backup-<time>/prod-inventory.json   # must say IDENTICAL
+   railway ssh -- 'bash "$RAILWAY_VOLUME_MOUNT_PATH/preserved/tools/check-preserved.sh" "$RAILWAY_VOLUME_MOUNT_PATH/preserved/backup-<earlier time>"'
    ```
-   This writes the verified permanent copy `backups/…-auto-before-schema-25.db`, then migrates.
-   It was tested in the dress rehearsal and printed IDENTICAL.
-4. **Only then** clear the start command and restore the healthcheck. Keep `BACKGROUND_JOBS=off`
-   and `DATA_FREEZE` on until you've checked the app. Bridge connections stay unauthorised until
-   you decide otherwise.
-
-## G. Rollback (if something is wrong after a deployment)
-
-The previous app must **never** run against the migrated database: `b867977` doesn't refuse a v35
-database (tested). The order below was dress-rehearsed, and the old release then opened the
-restored data with every check passing.
-
-1. **Stop all writes.** Set the start command to `sleep infinity` (and clear the healthcheck).
-   The Sprint 05 container now sleeps, so no app is running. Confirm it with the process check in
-   B.1.
-2. **Preserve the migrated database.** Inside `railway ssh`:
+   If the new `prod-inventory.json` differs from the rehearsed one (`node scripts/inventory.ts`
+   compare), re-run D on the new set first.
+2. **Push the reviewed commit**, with the start command still `sleep infinity`. Railway builds
+   Sprint 05 and starts it sleeping, so the database isn't touched. Confirm with the A.6 command:
+   the commit is the Sprint 05 one, and no app process is running.
+3. **Migrate by hand while sleeping.** This uses only files on the volume:
    ```sh
-   DATADIR="${DATA_DIR:-${RAILWAY_VOLUME_MOUNT_PATH:-}}"; DB="${DATABASE_FILE:-$DATADIR/watch.db}"
-   PRES="$DATADIR/preserved-v35-$(date -u +%Y%m%dT%H%MZ)"; mkdir -m 700 "$PRES"
-   for f in "$DB" "$DB-wal" "$DB-shm"; do [ -f "$f" ] && mv "$f" "$PRES/"; done
+   railway ssh -- 'cd /app 2>/dev/null; D="${DATA_DIR:-$RAILWAY_VOLUME_MOUNT_PATH}"; DB="${DATABASE_FILE:-$D/watch.db}"; SET=$(ls -d "$D"/preserved/backup-* | tail -1); bash "$RAILWAY_VOLUME_MOUNT_PATH/preserved/tools/check-preserved.sh" "$SET" && node --input-type=module -e "const { openDatabase } = await import(\"./src/lib/db.ts\"); const db = openDatabase(process.argv[1]); console.log(\"Schema now: v\" + db.prepare(\"SELECT MAX(version) v FROM schema_version\").get().v); db.close();" "$DB" && node scripts/inventory.ts "$DB" --compare "$SET/prod-inventory.json" | grep -E "^Integrity|^Uploads|Personal records" && bash "$RAILWAY_VOLUME_MOUNT_PATH/preserved/tools/check-preserved.sh" "$SET"'
    ```
-   Also copy `$PRES` off the service (as in C) before going on. It holds anything recorded after
-   the deployment. Never delete it.
-3. **Restore the verified pre-migration database.** Use the migration's own permanent copy; it is
-   exactly the state at migration time. Alternatively, use the final backup set from F.1.
-   ```sh
-   SNAP=$(ls "$DATADIR"/backups/*-auto-before-schema-25.db | tail -1); cp "$SNAP" "$DB"
-   node -e "const d=require('better-sqlite3')(process.argv[1],{readonly:true});console.log('Schema: v'+d.prepare('SELECT version FROM schema_version').get().version+', integrity '+d.pragma('integrity_check',{simple:true}));d.close()" "$DB"
-   node scripts/inventory.ts "$DB" --compare /tmp/specular-backup-<time>/prod-inventory.json   # v24, ok, IDENTICAL
-   ```
-4. **Switch the code back to `b867977` while still sleeping.** In Railway, redeploy the previous
-   `b867977` deployment. Then check inside `railway ssh` that the old code is in place:
-   `[ -d scripts/rehearse ] && echo "STOP: still the Sprint 05 code"`.
-5. **Only then** clear the start command and restore the healthcheck, so `b867977` starts on the
-   restored v24 database.
-6. **Stop auto-deploy from re-applying Sprint 05.** The branch on GitHub still points at Sprint 05,
-   so any later auto-deploy would migrate again. Before ending the rollback, either disconnect
-   auto-deploy in Railway, or reset the branch to `b867977`. Resetting the branch is a force push
-   and needs your explicit approval at that time.
+   Expected output:
+   - `Schema now: v35`, `Integrity: ok`, `Personal records: IDENTICAL`;
+   - "Every earlier backup is accounted for". Copies removed by rotation are listed as kept in
+     `volume-raw.tar`.
+4. **Only then start the app:**
+   - restore the start command and healthcheck;
+   - keep `DATA_FREEZE` on until you've checked the app;
+   - bridge connections stay unauthorised.
 
-Anything recorded between deployment and rollback exists only in the preserved v35 copy. The old
-version can't hold Sprint 05 record types, so don't import a v35 backup into it.
+## Part G. Rollback (if something is wrong after a deployment)
+
+The previous app must **never** run against the migrated database. Every step uses only files on
+the volume.
+
+1. **Stop all writes.**
+   - Set the start command to `sleep infinity` (clear the healthcheck) and wait for it to become
+     active.
+   - Check with the A.6 command: no app process.
+2. **Preserve the migrated database, then restore the pre-migration copy:**
+   ```sh
+   railway ssh -- 'cd /app 2>/dev/null; D="${DATA_DIR:-$RAILWAY_VOLUME_MOUNT_PATH}"; DB="${DATABASE_FILE:-$D/watch.db}"; SET=$(ls -d "$D"/preserved/backup-* | tail -1); RB="$D/preserved/rollback-$(date -u +%Y%m%dT%H%M%SZ)"; mkdir -m 700 "$RB" && for f in "$DB" "$DB-wal" "$DB-shm"; do [ -f "$f" ] && mv "$f" "$RB/"; done; SNAP=$(ls "$D"/backups/*-auto-before-schema-25.db | tail -1); cp "$SNAP" "$RB/" && (cd "$RB" && sha256sum * > SHA256SUMS && cat SHA256SUMS) && cp "$SNAP" "$DB" && node -e "const d=require(\"better-sqlite3\")(process.argv[1],{readonly:true});console.log(\"Schema: v\"+d.prepare(\"SELECT version FROM schema_version\").get().version+\", integrity \"+d.pragma(\"integrity_check\",{simple:true}));d.close()" "$DB" && node scripts/inventory.ts "$DB" --compare "$SET/prod-inventory.json" | grep "Personal records"'
+   ```
+   - Expected: `Schema: v24, integrity ok`, `Personal records: IDENTICAL`.
+   - The migrated files, and a copy of the pre-migration snapshot, are now in
+     `preserved/rollback-<time>/`. The old release's rotation can't delete them there.
+   - Download that folder as in C, and check its `SHA256SUMS`.
+3. **Switch the code back to `b867977` while still sleeping.**
+   - In the dashboard: **Deployments**, then open the earlier `b867977` deployment's menu (⋮) and
+     choose **Rollback** / **Redeploy**.
+   - After it's active, check: `railway ssh -- 'echo "$RAILWAY_GIT_COMMIT_SHA"; [ -d /app/scripts/rehearse ] && echo "STOP: still Sprint 05 code" || echo "old code: OK"'`
+   - **Check the start command is still `sleep infinity`** before going on, because a rollback
+     may bring back that deployment's settings. If the app started, go back to step 1.
+4. **Only then start the old release:**
+   - restore the start command and healthcheck (A.3 values);
+   - stop auto-deploy from rebuilding Sprint 05. Either disconnect the branch in the service's
+     **Settings → Source**, or reset the branch to `b867977`. Resetting is a force push, and needs
+     your explicit approval at the time.
+
+Anything recorded between deployment and rollback exists only in `preserved/rollback-<time>/`.
+The old release can't hold Sprint 05 record types.
 
 ## Configuration notes (unchanged)
 - **`PORT`:** Railway sets it. The public profile's robots check calls `127.0.0.1:$PORT`.
 - **Recommended:** set `WEBAUTHN_RP_ID` and `WEBAUTHN_ORIGIN` to the production host.
-- **Bridge connections created before Sprint 05** have no approved host and send nothing until you
-  re-authorise them.
+- **Bridge connections created before Sprint 05** send nothing until re-authorised.
 - **After any restore:** sign in again, re-enable push per device, and re-issue bridge tokens.
-  Profile links keep working, because only their hashes are stored.

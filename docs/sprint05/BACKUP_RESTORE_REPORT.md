@@ -222,8 +222,20 @@ Tested: `b867977` opens a v35 database without refusing, so this order matters.
 - The maintenance window now stops the app entirely: start command `sleep infinity`, with a
   process check.
 
-**Backups pruning (new finding)**
-- Starting Sprint 05 on the production volume deletes the oldest automatic snapshots in
-  `backups/`, keeping the newest few plus manual and before-schema copies.
-- The server backup set includes a raw copy of the whole volume, `backups/` included, taken
-  before any deployment.
+**Backups rotation (new finding; corrected after the second review)**
+- Both releases rotate `backups/`:
+  - Production `b867977` keeps 4 automatic copies plus the new one, **and does not exempt
+    before-schema copies**.
+  - Sprint 05 keeps 5 and never removes before-schema copies.
+- `server-backup.sh` preserves every existing backup:
+  - it lists each with its SHA-256 (`backups.sha256`);
+  - it puts all of them in `volume-raw.tar` inside `<volume>/preserved/backup-<time>/`, a folder
+    neither release touches;
+  - the set is also downloaded into two verified copies off Railway.
+- `check-preserved.sh` accounts for every listed backup later: still in `backups/` unchanged, or
+  kept in `volume-raw.tar`.
+- The rehearsal verifies each preserved backup's checksum and SQLite quick check.
+
+**No reliance on `/tmp`**
+- Backup sets, tools and rollback folders all live on the persistent volume under `preserved/`.
+- Files are downloaded with `railway volume files download` and verified against `SHA256SUMS`.

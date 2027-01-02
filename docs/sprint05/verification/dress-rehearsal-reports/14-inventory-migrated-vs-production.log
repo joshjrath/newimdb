@@ -1,4 +1,4 @@
-Database: <work>/rh-rollback/rollback/watch.db (schema v24, 0.3 MB)
+Database: <work>/rh-direct/watch.db (schema v35, 1.4 MB)
 Integrity: ok, foreign-key violations: 0
 Summary: {
   "titles": 17,
@@ -54,10 +54,32 @@ Summary: {
   "titlesWithMalId": 5,
   "titlesWithAnilistId": 1,
   "titlesWithTvmazeId": 0,
-  "externalIds": 0,
+  "sessions": 0,
+  "runs": 0,
+  "editions": 0,
+  "readingUnits": 0,
+  "readingUnitsRead": 0,
+  "milestones": 0,
+  "criterionScores": 0,
+  "characters": 0,
+  "franchises": 0,
+  "relations": 0,
+  "queueItems": 0,
+  "plans": 0,
+  "releaseEvents": 0,
+  "spaces": 0,
+  "services": 0,
+  "externalIds": 7,
   "titlesWithUploadedPoster": 4
 }
 Uploads: 4 referenced, 0 missing
 
-Compared with <inputs>/prod-inventory.json:
+Compared with <backup-set>/prod-inventory.json:
   Personal records: IDENTICAL (every fingerprint matches)
+  + externalIds: 7 records (a kind of record the older schema couldn't hold; not a loss)
+  - table list: 2 -> 2 rows, content changed
+  - table list_item: 9 -> 9 rows, content changed
+  - table schema_version: 1 -> 1 rows, content changed
+  - table media_external_id: absent -> 7 rows, content changed
+  - table search_index_config (cache/log): absent -> 1 rows, content changed
+  - table search_index_data (cache/log): absent -> 2 rows, content changed

@@ -1,0 +1,2 @@
+server listed 9 backups; raw copy holds 9; every listed backup present and identical
+every backup database opens and passes the SQLite quick check

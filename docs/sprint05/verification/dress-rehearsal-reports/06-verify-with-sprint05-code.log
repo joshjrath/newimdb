@@ -1,5 +1,5 @@
-Archive:   <inputs>/specular-watch-full-2027-01-01T21-10-27-543Z.tar
-SHA-256:   7c33c753343e18e810dd79e20d7da6fd8ec2a8b3d804690090739c4c9628098c
+Archive:   <backup-set>/specular-watch-full-2027-01-02T01-26-47-792Z.tar
+SHA-256:   c79edf69b46de8f398b63be42e2066d18680bf9814bce930ffd0d07805a054a6
 Restoring into: <work>/restore
 
 PASS  archive extracted (11 files)
@@ -8,7 +8,7 @@ PASS  PRAGMA integrity_check: ok
 PASS  PRAGMA foreign_key_check: 0 violations
 PASS  personal records identical to backup-time inventory (22 kinds, 17 titles)
 PASS  every table byte-identical (33 tables)
-PASS  personal records identical to <inputs>/prod-inventory.json
+PASS  personal records identical to <backup-set>/prod-inventory.json
 PASS  uploaded images used by the library present and readable (4 referenced)
 
 Summary: {"anime":6,"movie":10,"tv":1}; 20 episodes watched, 4 rated; 1 rewatches; 9 list memberships

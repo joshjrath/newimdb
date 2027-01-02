@@ -169,8 +169,10 @@ Follow `DEPLOYMENT_CHECKLIST.md` in order. In short:
 2. Inside `railway ssh`:
    - confirm the deployed commit, the database location and the schema;
    - take the backup set with `scripts/rehearse/server-backup.sh`: a full backup, the inventory,
-     upload checksums, and a raw copy of the volume including every existing backup.
-3. Copy it off the service with checksum checks, and keep two encrypted, verified copies.
+     checksums for uploads and existing backups, and a raw copy of the volume including every
+     existing backup. It goes into `preserved/` on the persistent volume; nothing relies on `/tmp`.
+3. Download it with `railway volume files download`, check it, and keep two encrypted, verified
+   copies.
 4. On your computer, run `scripts/rehearse/production-rehearsal.sh`. It is isolated (no Railway
    variables, no network, loopback servers) and covers:
    - restoring the backup;
@@ -182,8 +184,8 @@ Follow `DEPLOYMENT_CHECKLIST.md` in order. In short:
 5. Present `SUMMARY.txt`. It holds no titles, notes or values.
 
 The rollback order is fixed (section G): stop writes, preserve the migrated database, restore the
-verified pre-migration database, and only then let the old version start. Note that the Sprint 05
-migration prunes the oldest automatic backups in `backups/`; the backup set copies them first.
+verified pre-migration database, and only then let the old version start. Both releases rotate
+old automatic backups out of `backups/`; the backup set preserves every one of them first.
 
 Then, and only with your **separate explicit approval**, push the branch. Approval of the backup
 and rehearsal is not approval to deploy.

@@ -1,90 +1,56 @@
-SYNTHETIC: server-backup.sh output (fictional library)
-DATABASE_FILE=<unset>  DATA_DIR=<unset>  RAILWAY_VOLUME_MOUNT_PATH=<scratch>/s05/dress/volume
-Data folder: <scratch>/s05/dress/volume
-Database:    <scratch>/s05/dress/volume/watch.db
-Schema: v24
-1.1M	<scratch>/s05/dress/volume
-Filesystem      Size  Used Avail Use% Mounted on
-/dev/vda        252G   35G   34G  51% /
-/dev/vda        252G   35G   34G  51% /
-Space: OK (35607516 KB free in <scratch>/s05/dress/tmp, about 3168 KB needed)
-Writing to <scratch>/s05/dress/tmp/specular-backup-20270101T2110Z
-Database: <scratch>/s05/dress/volume/watch.db (schema v24, 0.3 MB)
-Integrity: ok, foreign-key violations: 0
-Summary: {
-  "titles": 17,
-  "titlesByType": {
-    "anime": 6,
-    "movie": 10,
-    "tv": 1
-  },
-  "reviewsByStatus": {
-    "completed": 12,
-    "dropped": 1,
-    "plan": 2,
-    "watching": 2
-  },
-  "titlesRated": 11,
-  "writtenReviews": 3,
-  "titlesWithWatchDate": 17,
-  "seasons": 6,
-  "episodes": 81,
-  "episodesWatched": 20,
-  "episodesSkipped": 0,
-  "episodesRated": 4,
-  "episodesFavorite": 0,
-  "episodesFiller": 0,
-  "episodesSoloOrTogether": 20,
-  "episodesWithWatchDate": 20,
-  "watchHistoryEntries": 1,
-  "titlesRewatched": 1,
-  "watchLocationsRecorded": 9,
-  "lists": 2,
-  "listMemberships": 9,
-  "rankingEntriesByKind": {
-    "anime": 3,
-    "movie": 6
-  },
-  "tierEntries": 9,
-  "rankingBoards": 0,
-  "rankingBoardEntries": 0,
-  "releaseRankEntries": 8,
-  "tags": 6,
-  "tagAssignments": 7,
-  "genres": 1,
-  "genreAssignments": 4,
-  "arcs": 0,
-  "people": 1,
-  "companionLinks": 2,
-  "aliases": 1,
-  "importRecordsBySource": {},
-  "releaseWatchlist": 0,
-  "dismissedRecommendations": 0,
-  "titlesWithTmdbId": 0,
-  "titlesWithImdbId": 1,
-  "titlesWithMalId": 5,
-  "titlesWithAnilistId": 1,
-  "titlesWithTvmazeId": 0,
-  "titlesWithUploadedPoster": 4
-}
-Inventory written to <scratch>/s05/dress/tmp/specular-backup-20270101T2110Z/prod-inventory.json
-Backup:    <scratch>/s05/dress/tmp/specular-backup-20270101T2110Z/specular-watch-full-2027-01-01T21-10-27-543Z.tar
-Created:   2027-01-01T21:10:27.543Z
-Size:      0.4 MB, 11 files
-SHA-256:   7c33c753343e18e810dd79e20d7da6fd8ec2a8b3d804690090739c4c9628098c
-Integrity: ok, foreign-key violations: 0
-Titles:    {"anime":6,"movie":10,"tv":1}
-Uploads on the volume: 5
-Existing backups on the volume (kept; copied in volume-raw.tar):
-total 680
-drwxr-xr-x 2 root root   4096 Jan  1 21:07 .
-drwxr-xr-x 5 root root   4096 Jan  1 21:07 ..
--rw-r--r-- 1 root root 344064 Jan  1 21:07 watch-2026-12-01T00-00-00-000Z-auto-after-update.db
--rw-r--r-- 1 root root 344064 Jan  1 21:07 watch-2026-12-15-manual.db
-b5c54fb6f685079f0e45712ca00b42b9f42d3891ff70271691206ff9e0c9e62e  prod-inventory.json
-9f156949e13158d984145ddc8997e804e259dd38923628bb56ab6b30c5487cba  uploads.sha256
-8a57ef18bc5f2796ed192460c22b01830dfe2ea4cb295733381aa5c60128b960  volume-raw.tar
-7c33c753343e18e810dd79e20d7da6fd8ec2a8b3d804690090739c4c9628098c  specular-watch-full-2027-01-01T21-10-27-543Z.tar
-Done. Nothing in <scratch>/s05/dress/volume was changed.
+SYNTHETIC: server-backup.sh inside a simulated container (cwd = b867977 checkout, only RAILWAY_VOLUME_MOUNT_PATH and
+RAILWAY_GIT_COMMIT_SHA set). Simulation-only change: the 'separate volume' check was removed, because the test folder is
+on the same disk as /; the unmodified script correctly stopped there.
 
-Volume files before/after: byte-identical (9 files).
+Deployed commit: b86797700c6ebf30b82027e263ad1c695ce99b61
+DATABASE_FILE=<unset>  DATA_DIR=<unset>  RAILWAY_VOLUME_MOUNT_PATH=<volume>
+Data folder: <volume>
+Database:    <volume>/watch.db
+App process: none running
+Schema: v24
+Volume: data 3 MB, free 34464 MB, needed about 17 MB
+Writing to <volume>/preserved/backup-20270102T012647Z
+Integrity: ok, foreign-key violations: 0
+Inventory written to <volume>/preserved/backup-20270102T012647Z/prod-inventory.json
+Size:      0.4 MB, 11 files
+SHA-256:   c79edf69b46de8f398b63be42e2066d18680bf9814bce930ffd0d07805a054a6
+Integrity: ok, foreign-key violations: 0
+
+===== SEND THIS BLOCK FOR REVIEW (it holds no titles, notes or personal records) =====
+Deployed commit: b86797700c6ebf30b82027e263ad1c695ce99b61
+Schema:          v24
+Database:        <volume>/watch.db
+Backup folder:   <volume>/preserved/backup-20270102T012647Z
+Uploads:         5 files (checksummed)
+Existing backups preserved: 9 files (checksummed, all inside volume-raw.tar)
+--- SHA256SUMS
+c79edf69b46de8f398b63be42e2066d18680bf9814bce930ffd0d07805a054a6  specular-watch-full-2027-01-02T01-26-47-792Z.tar
+f72fe6a5fb511f1283d3b7a9dccb5c6dcbb8fdace01d5e4cf399b2ae022a3c20  prod-inventory.json
+9f156949e13158d984145ddc8997e804e259dd38923628bb56ab6b30c5487cba  uploads.sha256
+8dce7b471ef793439f7f79a87f528cb9fe047c63fbbf79d950fca824e4517069  backups.sha256
+1182f325c34c941537de54b56760b4c56cc5716e7e0a3731eacb0197f9dd74ec  volume-raw.tar
+Read-back check: OK
+===== END =====
+Nothing that already existed in <volume> was changed or deleted.
+
+Existing volume files before/after: byte-identical.
+
+STOP guards tested (each stopped before writing anything):
+  wrong deployed commit        -> STOP: the deployed commit is not b867977
+  volume not a separate disk   -> STOP: the data folder is not on a separate (persistent) volume
+  app process still running    -> STOP: the app is still running (PID …): maintenance mode is not active
+  one byte changed in download -> production-rehearsal.sh step 1 transfer-matches-server FAIL, stopped
+
+===== Second pass: every `railway ssh -- '…'` command in DEPLOYMENT_CHECKLIST.md, run verbatim =====
+The synthetic volume was on its own filesystem (tmpfs), so the UNMODIFIED server-backup.sh ran. Each quoted command
+string was given to a fresh shell as one raw line, as the Railway CLI does, with only RAILWAY_VOLUME_MOUNT_PATH and
+RAILWAY_GIT_COMMIT_SHA set (uploads/downloads simulated with file copies).
+A.6  sleeping: "commit=b86797700c6e… mount=<mount>" / "no app process running";
+     with a fake `node …/next start` process: the process line was printed (correctly flagged).
+B.1  tools folder created; tool checksums on the volume = local checksums.
+B.2  exit 0, schema v24, 5 uploads, 9 existing backups preserved, read-back OK; existing files unchanged.
+F.1  check-preserved.sh: all files match SHA256SUMS; 9 backups, 9 in backups/ unchanged.
+F.3  Schema now: v35; Integrity ok; Uploads 4 referenced, 0 missing; Personal records IDENTICAL;
+     afterwards 7 in backups/ unchanged, 2 kept in volume-raw.tar only; every earlier backup accounted for.
+G.2  v35 files + before-schema-25 copy preserved with SHA256SUMS; Schema v24, integrity ok; Personal records IDENTICAL.
+G.3  b86797700c6e…; "old code: OK".

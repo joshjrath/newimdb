@@ -1,4 +1,4 @@
-UI access check against <scratch>/rh-backup/restored-1 with this checkout (next start on 127.0.0.1:3290, PID 26543, background jobs off, no outbound network)
+UI access check against <scratch>/rh-backup/restored-1 with this checkout (next start on 127.0.0.1:3290, PID 548, background jobs off, no outbound network)
 PASS  server started
 PASS  an uploaded file is private before signing in (HTTP 401)
 PASS  signed in as the owner (HTTP 200)
@@ -12,6 +12,6 @@ PASS  /studio/review → HTTP 200
 PASS  /studio/connections → HTTP 200
 PASS  /studio/devices → HTTP 200
 PASS  every uploaded file a record uses is served to the owner byte-identical to the restored file (4/4)
-server (PID 26543) stopped
+server (PID 548) stopped
 
 ALL CHECKS PASSED

@@ -101,20 +101,34 @@ These are code review only, or proposed:
 - **Load from several concurrent users:** not applicable to an owner-only app; not tested.
 
 ## Production procedure dress rehearsal (synthetic library)
-`verification/dress-rehearsal-*.txt`:
-- `server-backup.sh` ran with the `b867977` checkout's own scripts against a fictional v24
-  volume with uploads, existing backups and a poster cache. Every volume file was byte-identical
-  afterwards.
-- The transfer was checksum-verified.
-- `production-rehearsal.sh`: **19/19 steps PASS**, including the production commit's own
-  verifier, direct and stepped migration, rollback opened in the `b867977` app, and unchanged
-  inputs.
-- Manual migration in maintenance mode: IDENTICAL.
-- Rollback order: restored v24 IDENTICAL; the `b867977` app passed all checks.
+`verification/dress-rehearsal-*.txt`. The synthetic v24 volume held uploads, 9 existing backups
+and a poster cache.
 
-Two earlier runs failed and were fixed before the passing run:
-1. The test images were random bytes; production's verifier rightly requires real images.
-2. The rollback page list used `/`, which redirects at `b867977`.
+**Server side**
+- `server-backup.sh` ran with the `b867977` checkout's own scripts. It wrote its set to
+  `<volume>/preserved/` and read it back; every existing volume file was byte-identical afterwards.
+- STOP guards tested: wrong commit, app running, volume not a separate disk, and a damaged
+  download (caught by rehearsal step 1).
+- Every `railway ssh` command in the checklist ran verbatim on a volume on its own filesystem:
+  - maintenance check;
+  - tool upload check;
+  - backup;
+  - preserved-set check;
+  - manual migration: IDENTICAL, with rotated-out backups accounted for;
+  - rollback restore: IDENTICAL;
+  - old-code check.
+
+**Your computer**
+- `production-rehearsal.sh --set`: **22/22 steps PASS**, including:
+  - the code-identity check;
+  - every existing backup verified;
+  - direct and stepped migration;
+  - the rollback opened in the `b867977` app.
+
+**Backup rotation**
+- After rollback, three routine `b867977` snapshots pruned `backups/` from 8 to 6 files, including
+  a before-schema copy.
+- The preserved copies stayed intact.
 
 This is not production verification.
 
