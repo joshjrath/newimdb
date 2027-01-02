@@ -177,7 +177,7 @@ It takes a few minutes, because it installs and builds the production commit onc
 | # | Step |
 |---|---|
 | 1 | The download matches the server's `SHA256SUMS`. |
-| 2 | The code under test is the reviewed Sprint 05 application: the `src`, `package.json`, `package-lock.json` and `next.config.ts` trees are identical to `sprint05-complete`. |
+| 2 | The code under test is the reviewed Sprint 05 application: the `src`, `package.json`, `package-lock.json` and `next.config.ts` trees are identical to `sprint05-release` (`sprint05-complete` plus the JSON backup fix). |
 | 3–4 | Create worktrees: `b867977` (installed and built) and `sprint01…04-complete`. |
 | 5 | The backup passes the **production commit's own verifier**: manifest, integrity, foreign keys, every table, fingerprints, uploads. |
 | 6 | A second, independent restore passes with the Sprint 05 verifier. |

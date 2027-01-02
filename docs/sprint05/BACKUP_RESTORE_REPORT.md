@@ -239,3 +239,22 @@ Tested: `b867977` opens a v35 database without refusing, so this order matters.
 **No reliance on `/tmp`**
 - Backup sets, tools and rollback folders all live on the persistent volume under `preserved/`.
 - Files are downloaded with `railway volume files download` and verified against `SHA256SUMS`.
+
+## JSON backup: exact restore (fix from the real-data rehearsal)
+
+The production rehearsal (step 17, JSON round trip on a migrated copy of the real library) found that a
+JSON backup restored into an empty library was not identical. Fixed in `src/lib/repo/backup.ts` and
+`src/lib/repo/rankings.ts`; older backups still restore as before.
+
+| Found | Cause | Now |
+|---|---|---|
+| 2 top-list entries dropped | the restore re-filtered the top list: a finished show back to "watching" (new season) was not accepted | every saved entry restored at its recorded position |
+| 235 rule-added genre links missing | the backup left out keywords, and links were recalculated | rule-added links carried and restored verbatim; keywords and the title's other stored columns carried in `record` |
+| 119 "set manually" status marks lost | `status_manual_at` not carried | carried |
+| season times reset, 3 season positions renumbered | not carried | position, created and updated times carried |
+| episode provider references and assessment times reset | not carried | carried (an assessment row with default values is kept too) |
+
+Verified on the real data: after the fix, every column of every title-related table matches the source
+(internal ids aside), and restoring the same backup again (merge) now really replaces each title and
+changes nothing. Before the fix that check passed only because every restored title looked "changed since
+the backup" and was skipped. Regression tests: `tests/jsonBackupExact.test.ts` (all 7 fail on the old code).

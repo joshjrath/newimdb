@@ -86,14 +86,17 @@ export function setTierList(kind: MediaType, tiers: Partial<Record<Tier, number[
 /* ---------------- backups ---------------- */
 
 export interface RankingsBackup {
-  top: { kind: MediaType; uids: string[] }[];
+  /** positions (Sprint 05 fix): each title's recorded place, parallel to uids (older backups: 1, 2, 3…). */
+  top: { kind: MediaType; uids: string[]; positions?: number[] }[];
   tiers: { uid: string; tier: Tier; position: number }[];
 }
 
 export function exportRankings(db = getDb()): RankingsBackup {
   const top = (["movie", "tv", "anime"] as MediaType[]).map((kind) => ({
     kind,
-    uids: (db.prepare(`SELECT m.uid FROM ranking_item ri JOIN media m ON m.id = ri.media_id WHERE ri.kind = ? ORDER BY ri.position`).all(kind) as { uid: string }[]).map((r) => r.uid),
+    ...((rows) => ({ uids: rows.map((r) => r.uid), positions: rows.map((r) => r.position) }))(
+      db.prepare(`SELECT m.uid, ri.position FROM ranking_item ri JOIN media m ON m.id = ri.media_id WHERE ri.kind = ? ORDER BY ri.position, m.uid`).all(kind) as { uid: string; position: number }[],
+    ),
   }));
   const tiers = db.prepare(`SELECT m.uid, t.tier, t.position FROM tier_item t JOIN media m ON m.id = t.media_id`).all() as RankingsBackup["tiers"];
   return { top, tiers };
@@ -101,9 +104,17 @@ export function exportRankings(db = getDb()): RankingsBackup {
 
 export function restoreRankings(b: RankingsBackup, db = getDb()) {
   const idOf = db.prepare(`SELECT id FROM media WHERE uid = ?`);
+  // Exactly as recorded (Sprint 05 fix): every saved entry keeps its place. The top list is not re-filtered,
+  // so a finished show that has since got a new season (status back to watching) keeps its rank, as it
+  // does in the app. The entries replaced are the same ones setTopList replaces, plus the saved titles.
   for (const t of b.top) {
-    const ids = t.uids.map((u) => (idOf.get(u) as { id: number } | undefined)?.id).filter((x): x is number => x != null);
-    if (ids.length) setTopList(t.kind, ids, db);
+    const entries = t.uids
+      .map((u, i) => ({ id: (idOf.get(u) as { id: number } | undefined)?.id, position: t.positions?.[i] ?? i + 1 }))
+      .filter((e): e is { id: number; position: number } => e.id != null);
+    if (!entries.length) continue;
+    db.prepare(`DELETE FROM ranking_item WHERE kind = ? AND media_id IN (SELECT m.id FROM media m LEFT JOIN review r ON r.media_id = m.id WHERE ${RANKABLE_SQL})`).run(t.kind);
+    const ins = db.prepare(`INSERT OR REPLACE INTO ranking_item (kind, media_id, position) VALUES (?, ?, ?)`);
+    for (const e of entries) ins.run(t.kind, e.id, e.position);
   }
   const ins = db.prepare(`INSERT OR REPLACE INTO tier_item (media_id, tier, position) VALUES (?, ?, ?)`);
   for (const t of b.tiers) {

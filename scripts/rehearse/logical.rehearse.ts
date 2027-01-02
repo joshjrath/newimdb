@@ -64,7 +64,11 @@ it.runIf(Boolean(src && work && out))("logical backup round trip", async () => {
   r.check((after.personal.recoverableDeletes?.sha256 ?? "") === (before.personal.recoverableDeletes?.sha256 ?? ""), `Recently deleted carried verbatim (${undoA} entries; kept, not auto-restorable onto new ids)`);
   await restoreBackup(backup, "merge", b);
   const again = compareInventories(after, buildInventory(b, { uploadsDir: fs.existsSync(upB) ? upB : undefined }));
-  r.check(again.personalIdentical && again.tables.filter((t) => !["audit_event", "app_setting"].includes(t.table)).length === 0, `restoring the same backup again (merge) changes nothing (${again.personal.length} personal kinds differ)`);
+  // A merge rebuilds every title it restores, so internal row ids (and with them the raw table checksums)
+  // change. What must not change: any personal record, any title, or the number of rows in any table.
+  const rowsChanged = again.tables.filter((t) => !["audit_event", "app_setting"].includes(t.table) && t.before !== t.after);
+  r.check(again.personalIdentical && again.titlesChanged.length === 0 && again.titlesMissing.length === 0 && again.titlesAdded.length === 0 && rowsChanged.length === 0,
+    `restoring the same backup again (merge) changes nothing (${again.personal.length} personal kinds, ${again.titlesChanged.length} titles, ${rowsChanged.length} table row counts differ)`);
   b.close();
   r.check(sourceDigest(src) === digest, "source database unchanged (SHA-256 identical)");
   r.save(out);

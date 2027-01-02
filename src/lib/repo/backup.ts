@@ -3,7 +3,7 @@ import { z } from "zod";
 import { dataSubdir, getDb, nowIso, type DB } from "../db";
 import { REVIEW_SOURCES } from "../domain/types";
 import { ECO_STANDALONE, ECO_TABLES, LEGACY_STANDALONE, exportEco, importEco, onlyTables, repointEco, POLYMORPHIC_TABLES, type EcoImportResult } from "./ecoBackup";
-import { backupSegmentSchema, metadataSchema, mediaTypeSchema, reviewSchema } from "../schemas";
+import { backupEpisodeSchema, backupSegmentSchema, metadataSchema, mediaTypeSchema, reviewSchema } from "../schemas";
 import { audit } from "./audit";
 import { withoutHistory } from "../s5/history/record";
 import { RESTORE_EPOCH_KEY, RESTORED_UNDO_KEY } from "./eco/exactDelete";
@@ -18,6 +18,14 @@ import { genreRulesSchema } from "../schemas";
 
 export const BACKUP_FORMAT = "specular-watch-backup";
 
+/**
+ * Sprint 05 fix: media columns a backup carries verbatim in `record` (refreshed metadata, keywords, sync
+ * notes, timestamps). Identity and external-id columns are carried by `metadata` (and feed a trigger), so
+ * they are left out here.
+ */
+const MEDIA_RECORD_SKIP = new Set(["id", "uid", "type", "title", "original_title", "year", "poster_url", "backdrop_url", "tmdb_id", "imdb_id", "mal_id", "tvmaze_id", "anilist_id", "letterboxd_url", "locked_fields", "type_locked", "episode_view", "watch_default", "created_at"]);
+const recordValue = z.union([z.string().max(2_000_000), z.number(), z.null()]);
+
 const mediaBackup = z.object({
   uid: z.string().min(8).max(64),
   type: mediaTypeSchema,
@@ -31,6 +39,8 @@ const mediaBackup = z.object({
     lastWatchedAt: z.string().nullable(),
     createdAt: z.string(),
     updatedAt: z.string(),
+    /** Sprint 05 fix: when you set the status yourself (older backups don't have it). */
+    statusManualAt: z.string().nullable().optional(),
   }),
   tags: z.array(z.string()),
   /** Names of the people you watched it with (older backups don't have this). */
@@ -39,7 +49,25 @@ const mediaBackup = z.object({
   genreChoices: z.array(z.object({ name: z.string().max(40), on: z.boolean() })).max(200).optional(),
   /** Shows you watch with someone: usually together, or usually on your own. */
   watchDefault: z.enum(["together", "alone"]).optional(),
-  segments: z.array(backupSegmentSchema),
+  /** Sprint 05 fix: genre filters the rules added, exactly as recorded (older backups: recalculated). */
+  autoGenres: z.array(z.string().max(40)).max(200).optional(),
+  /** Sprint 05 fix: the rest of the title's stored columns, verbatim (older backups don't have it). */
+  record: z.record(z.string().regex(/^[a-z_]{1,40}$/), recordValue).optional(),
+  segments: z.array(
+    backupSegmentSchema.extend({
+      /** Sprint 05 fix: stored position and times (older backups: renumbered, and the restore time). */
+      position: z.number().int().optional(),
+      createdAt: z.string().max(40).optional(),
+      updatedAt: z.string().max(40).optional(),
+      episodes: z.array(
+        backupEpisodeSchema.extend({
+          providerRef: z.string().max(500).nullable().optional(),
+          /** Set when the episode has an assessment row: that row's last-updated time. */
+          assessmentUpdatedAt: z.string().max(40).optional(),
+        }),
+      ).max(5000),
+    }),
+  ),
   createdAt: z.string(),
   /** v2: how the episodes are grouped on its page (season, cour, arc, ...). */
   episodeView: z.string().max(40).nullable().optional(),
@@ -62,7 +90,7 @@ export const backupSchema = z.object({
   /** Your top lists and tier list (older backups don't have them). */
   rankings: z
     .object({
-      top: z.array(z.object({ kind: mediaTypeSchema, uids: z.array(z.string()).max(5000) })).max(3),
+      top: z.array(z.object({ kind: mediaTypeSchema, uids: z.array(z.string()).max(5000), positions: z.array(z.number().int()).max(5000).optional() })).max(3),
       tiers: z.array(z.object({ uid: z.string(), tier: z.enum(["S", "A", "B", "C", "D", "F"]), position: z.number().int() })).max(20000),
     })
     .optional(),
@@ -157,11 +185,14 @@ export function exportAll(db = getDb()): Backup {
     state: string;
   }[])
     choices.set(c.media_id, [...(choices.get(c.media_id) ?? []), { name: c.name, on: c.state === "manual" }]);
+  const autoGenres = new Map<number, string[]>();
+  for (const c of db.prepare(`SELECT mg.media_id, g.name FROM media_genre mg JOIN genre g ON g.id = mg.genre_id WHERE mg.state = 'auto' ORDER BY g.name`).all() as { media_id: number; name: string }[])
+    autoGenres.set(c.media_id, [...(autoGenres.get(c.media_id) ?? []), c.name]);
   const uidOf = new Map((db.prepare(`SELECT id, uid FROM media`).all() as { id: number; uid: string }[]).map((r) => [r.id, r.uid]));
   const rows = <T,>(sql: string, ...a: unknown[]) => db.prepare(sql).all(...a) as T[];
   const extra = (id: number) => {
     const m = db.prepare(`SELECT episode_view, locked_fields, type_locked FROM media WHERE id = ?`).get(id) as { episode_view: string | null; locked_fields: string; type_locked: number };
-    const segIds = rows<{ id: number }>(`SELECT id FROM segment WHERE media_id = ? ORDER BY position`, id).map((r) => r.id);
+    const segIds = rows<{ id: number }>(`SELECT id FROM segment WHERE media_id = ? ORDER BY position, id`, id).map((r) => r.id);
     return {
       episodeView: m.episode_view,
       lockedFields: JSON.parse(m.locked_fields || "[]") as string[],
@@ -207,24 +238,41 @@ export function exportAll(db = getDb()): Backup {
     anticipation: exportAnticipation(db),
     media: ids.map((id) => {
       const m = getMediaDetail(id, db)!;
+      const raw = db.prepare(`SELECT * FROM media WHERE id = ?`).get(id) as Record<string, string | number | null>;
+      const statusManualAt = (db.prepare(`SELECT status_manual_at FROM review WHERE media_id = ?`).get(id) as { status_manual_at: string | null } | undefined)?.status_manual_at ?? null;
+      const segRow = db.prepare(`SELECT position, created_at, updated_at FROM segment WHERE id = ?`);
+      const epRows = db.prepare(`SELECT e.number, e.provider_ref, a.updated_at FROM episode e LEFT JOIN episode_assessment a ON a.episode_id = e.id WHERE e.segment_id = ?`);
       return {
         uid: m.uid,
         type: m.type,
         metadata: metadataOf(m),
-        review: m.review,
+        review: m.review ? { ...m.review, statusManualAt } : m.review,
+        autoGenres: autoGenres.get(id) ?? [],
+        record: Object.fromEntries(Object.entries(raw).filter(([k]) => !MEDIA_RECORD_SKIP.has(k))),
         tags: m.tags,
         people: m.people.map((p) => p.name),
         genreChoices: choices.get(id) ?? [],
         ...(m.watchDefault ? { watchDefault: m.watchDefault } : {}),
-        segments: m.segments.map(({ kind, label, seasonNumber, courNumber, provider, providerRef, episodes }) => ({
-          kind,
-          label,
-          seasonNumber,
-          courNumber,
-          provider,
-          providerRef,
-          episodes: episodes.map(({ number, title, airDate, overview, state, rating, filler, favorite, company, watchedAt }) => ({ number, title, airDate, overview, state, rating, filler, favorite: Boolean(favorite), ...(company ? { company } : {}), watchedAt })),
-        })),
+        segments: m.segments.map(({ id: segmentId, kind, label, seasonNumber, courNumber, provider, providerRef, episodes }) => {
+          const sr = segRow.get(segmentId) as { position: number; created_at: string; updated_at: string };
+          const er = new Map((epRows.all(segmentId) as { number: number; provider_ref: string | null; updated_at: string | null }[]).map((r) => [r.number, r]));
+          return {
+            kind,
+            label,
+            seasonNumber,
+            courNumber,
+            provider,
+            providerRef,
+            position: sr.position,
+            createdAt: sr.created_at,
+            updatedAt: sr.updated_at,
+            episodes: episodes.map(({ number, title, airDate, overview, state, rating, filler, favorite, company, watchedAt }) => ({
+              number, title, airDate, overview, state, rating, filler, favorite: Boolean(favorite), ...(company ? { company } : {}), watchedAt,
+              providerRef: er.get(number)?.provider_ref ?? null,
+              ...(er.get(number)?.updated_at ? { assessmentUpdatedAt: er.get(number)!.updated_at! } : {}),
+            })),
+          };
+        }),
         createdAt: m.createdAt,
         ...extra(id),
       };
@@ -377,6 +425,8 @@ export async function restoreBackup(b: Backup, mode: "merge" | "replace", db = g
     const insGenre = db.prepare(`INSERT INTO genre (name, rules, created_at) VALUES (?, ?, ?)`);
     for (const g of b.genres ?? []) if (!have.has(g.name.toLowerCase())) insGenre.run(g.name, JSON.stringify(g.rules), g.createdAt ?? nowIso());
     const genreId = new Map(listGenres(db).map((g) => [g.name.toLowerCase(), g.id]));
+    const mediaCols = new Set((db.prepare(`SELECT name FROM pragma_table_info('media')`).all() as { name: string }[]).map((c) => c.name));
+    const restoredUids = new Set<string>();
     for (const p of b.people ?? [])
       if (!db.prepare(`SELECT 1 FROM person WHERE name = ? COLLATE NOCASE`).get(p.name)) db.prepare(`INSERT INTO person (name, created_at) VALUES (?, ?)`).run(p.name, p.createdAt);
     for (const m of b.media) {
@@ -390,7 +440,8 @@ export async function restoreBackup(b: Backup, mode: "merge" | "replace", db = g
         db.prepare(`DELETE FROM media WHERE id = ?`).run(existing.id);
         counts.replaced++;
       } else counts.created++;
-      const { source, sourceRef, lastWatchedAt, createdAt, updatedAt, ...review } = m.review;
+      restoredUids.add(m.uid);
+      const { source, sourceRef, lastWatchedAt, createdAt, updatedAt, statusManualAt, ...review } = m.review;
       const id = insertMedia(
         {
           type: m.type,
@@ -408,12 +459,28 @@ export async function restoreBackup(b: Backup, mode: "merge" | "replace", db = g
         db,
       );
       db.prepare(`UPDATE review SET last_watched_at = ?, created_at = ?, updated_at = ? WHERE media_id = ?`).run(lastWatchedAt, createdAt, updatedAt, id);
+      if (statusManualAt !== undefined) db.prepare(`UPDATE review SET status_manual_at = ? WHERE media_id = ?`).run(statusManualAt, id);
       db.prepare(`UPDATE media SET created_at = ?, watch_default = ? WHERE id = ?`).run(m.createdAt, m.watchDefault ?? null, id);
       if (m.episodeView !== undefined) db.prepare(`UPDATE media SET episode_view = ? WHERE id = ?`).run(m.episodeView, id);
       if (m.lockedFields) db.prepare(`UPDATE media SET locked_fields = ? WHERE id = ?`).run(JSON.stringify(m.lockedFields), id);
       if (m.typeLocked !== undefined) db.prepare(`UPDATE media SET type_locked = ? WHERE id = ?`).run(m.typeLocked ? 1 : 0, id);
-      const segIds = (db.prepare(`SELECT id FROM segment WHERE media_id = ? ORDER BY position`).all(id) as { id: number }[]).map((r) => r.id);
+      const segIds = (db.prepare(`SELECT id FROM segment WHERE media_id = ? ORDER BY position, id`).all(id) as { id: number }[]).map((r) => r.id);
       m.segments.forEach((s, i) => restoreAssessments(db, segIds[i], s.episodes));
+      // Sprint 05 fix: stored positions, times, episode provider references and assessment times, verbatim.
+      m.segments.forEach((s, i) => {
+        const sid = segIds[i];
+        if (sid == null) return;
+        if (s.position !== undefined) db.prepare(`UPDATE segment SET position = ? WHERE id = ?`).run(s.position, sid);
+        if (s.createdAt !== undefined) db.prepare(`UPDATE segment SET created_at = ? WHERE id = ?`).run(s.createdAt, sid);
+        if (s.updatedAt !== undefined) db.prepare(`UPDATE segment SET updated_at = ? WHERE id = ?`).run(s.updatedAt, sid);
+        for (const e of s.episodes) {
+          if (e.providerRef !== undefined) db.prepare(`UPDATE episode SET provider_ref = ? WHERE segment_id = ? AND number = ?`).run(e.providerRef, sid, e.number);
+          if (e.assessmentUpdatedAt !== undefined) {
+            db.prepare(`INSERT OR IGNORE INTO episode_assessment (episode_id, updated_at) SELECT id, ? FROM episode WHERE segment_id = ? AND number = ?`).run(e.assessmentUpdatedAt, sid, e.number);
+            db.prepare(`UPDATE episode_assessment SET updated_at = ? WHERE episode_id = (SELECT id FROM episode WHERE segment_id = ? AND number = ?)`).run(e.assessmentUpdatedAt, sid, e.number);
+          }
+        }
+      });
       for (const c of m.genreChoices ?? []) {
         const gid = genreId.get(c.name.toLowerCase());
         if (gid) setMediaGenre(db, id, gid, c.on);
@@ -424,6 +491,18 @@ export async function restoreBackup(b: Backup, mode: "merge" | "replace", db = g
       for (const a of m.aliases ?? [])
         insertAliasOnce(db, id, a.segmentIndex == null ? null : segIds[a.segmentIndex] ?? null, { imdb_id: a.imdbId, tmdb_id: a.tmdbId, title: a.title, year: a.year, created_at: a.createdAt });
       if (links) relink(db, id, links);
+      // Sprint 05 fix: the rule-added genre filters exactly as recorded (yours, manual or removed, stay as set above).
+      if (m.autoGenres !== undefined) {
+        const keep = new Set(m.autoGenres.map((n) => genreId.get(n.toLowerCase())).filter((g): g is number => g != null));
+        for (const r of db.prepare(`SELECT genre_id FROM media_genre WHERE media_id = ? AND state = 'auto'`).all(id) as { genre_id: number }[])
+          if (!keep.has(r.genre_id)) db.prepare(`DELETE FROM media_genre WHERE media_id = ? AND genre_id = ? AND state = 'auto'`).run(id, r.genre_id);
+        for (const g of keep) db.prepare(`INSERT OR IGNORE INTO media_genre (media_id, genre_id, state) VALUES (?, ?, 'auto')`).run(id, g);
+      }
+      // Sprint 05 fix: the title's remaining stored columns, verbatim, last (earlier steps may touch them).
+      if (m.record) {
+        const cols = Object.keys(m.record).filter((k) => mediaCols.has(k) && !MEDIA_RECORD_SKIP.has(k));
+        if (cols.length) db.prepare(`UPDATE media SET ${cols.map((c) => `"${c}" = ?`).join(", ")} WHERE id = ?`).run(...cols.map((c) => m.record![c]), id);
+      }
     }
     const idOf = (uid: string | null) => (uid ? ((db.prepare(`SELECT id FROM media WHERE uid = ?`).get(uid) as { id: number } | undefined)?.id ?? null) : null);
     for (const l of b.lists ?? []) {
@@ -466,7 +545,15 @@ export async function restoreBackup(b: Backup, mode: "merge" | "replace", db = g
       );
     for (const j of b.jobSettings ?? [])
       db.prepare(`INSERT ${mode === "replace" ? "OR REPLACE" : "OR IGNORE"} INTO job_setting (key, enabled, updated_at) VALUES (?, ?, ?)`).run(j.key, j.enabled ? 1 : 0, nowIso());
-    if (b.genres?.length) applyGenres(db);
+    if (b.genres?.length) {
+      // Sprint 05 fix: titles restored from a backup that records its rule-added genres keep exactly those;
+      // only the library's other titles are recalculated (older backups: everything, as before).
+      if (!b.media.some((m) => m.autoGenres !== undefined)) applyGenres(db);
+      else {
+        const others = (db.prepare(`SELECT id, uid FROM media`).all() as { id: number; uid: string }[]).filter((r) => !restoredUids.has(r.uid)).map((r) => r.id);
+        if (others.length) applyGenres(db, { mediaIds: others });
+      }
+    }
     if (b.rankings) restoreRankings(b.rankings, db);
     if (b.releaseOrder) restoreReleaseOrder(b.releaseOrder, db);
     if (b.rewatches) restoreRewatches(b.rewatches, db);

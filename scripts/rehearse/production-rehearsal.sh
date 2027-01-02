@@ -11,7 +11,7 @@
 # The backup folder must hold SHA256SUMS, specular-watch-full-<time>.tar, prod-inventory.json,
 # uploads.sha256, backups.sha256 and volume-raw.tar. It is only read, never changed.
 #
-# Run it from a checkout of the final Sprint 05 code (`sprint05-complete`) after `npm ci` and
+# Run it from a checkout of the final Sprint 05 code (`sprint05-release`) after `npm ci` and
 # `npm run build`, in a plain terminal: NOT under `railway run` / `railway shell`, and with no
 # DATABASE_FILE set. Every rehearsal process runs with a minimal environment, no outbound network
 # (scripts/rehearse/no-network.mjs), and test servers on 127.0.0.1 only.
@@ -74,7 +74,8 @@ say "[0] backup set checksums (from the server's SHA256SUMS)"; sed 's/^/    /' "
 run transfer-matches-server bash -c 'cd "$1" && if command -v sha256sum >/dev/null; then sha256sum -c SHA256SUMS; else shasum -a 256 -c SHA256SUMS; fi' _ "$SET"
 # The code under test must be the reviewed Sprint 05 application: same source tree and dependencies.
 same_code() {
-  local ref=sprint05-complete p a b ok=0
+  # The reviewed release: sprint05-complete plus the JSON backup fix found by the real-data rehearsal.
+  local ref=sprint05-release p a b ok=0
   for p in src package.json package-lock.json next.config.ts; do
     a=$(git rev-parse "HEAD:$p") b=$(git rev-parse "$ref:$p") || return 1
     echo "$p: $a $([ "$a" = "$b" ] && echo "= $ref" || { ok=1; echo "DIFFERS from $ref ($b)"; })"
