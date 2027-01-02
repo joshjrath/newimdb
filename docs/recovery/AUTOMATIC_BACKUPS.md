@@ -118,6 +118,15 @@ In Railway, open the service's volume, then **Backups**, and choose a snapshot a
 - Take a manual snapshot first, and lock it.
 - The four locked `pre-sprint05-…` snapshots are the long-term recovery points from before Sprint 05.
 
+## Off-site storage limits and Git history
+- **Copies are release files, not commits.** Deleting a release file really frees its space. The backup repository's Git history only holds its README.
+- **Limits:** off-site copies together are capped at 1 GB, and the oldest are dropped beyond that (never the newest). A single file over 1.9 GB is refused, to stay under GitHub's 2 GB limit per release file.
+- **Git history check:** every upload records the size of the repository's Git history. If it passes 50 MB, something large was committed, and you get an alert, because Git keeps committed files forever and retention can't remove them.
+- **This app's repository is public:** `.gitignore` excludes backups, archives (`*.tar`, `*.tar.gz`, `*.swbk`) and keys (`*.pem`) so none of them can be committed by accident.
+
+## Pushes are checked
+Pushing this branch deploys it, so a pre-push hook (`.githooks/pre-push`) runs the type check and the whole test suite first, and refuses the push if either fails. `npm install` turns it on (`core.hooksPath`). Use `git push --no-verify` only in an emergency.
+
 ## Costs
 - **Verified backups:** about 5 MB each, about 35 MB on the volume at full retention.
 - **Off-site copies:** about 100 MB at full retention, inside GitHub's free limits for release files.
