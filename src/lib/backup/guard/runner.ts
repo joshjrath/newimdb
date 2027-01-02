@@ -123,19 +123,37 @@ export async function tick(now = new Date()) {
   };
   // after a failure, retry hourly rather than every pass
   const backoff = (last: { at: string; ok: boolean } | undefined) => Boolean(last && !last.ok && now.getTime() - Date.parse(last.at) < 60 * 60_000);
-  if (due(s.lastByKind?.daily, SCHEDULE.dailyEveryMs) && !backoff(s.lastBackup)) await quiet(() => runBackup("daily", { now }));
+  if (due(s.lastByKind?.daily, SCHEDULE.dailyEveryMs) && !backoff(s.lastBackup)) await quiet(async () => {
+    await runBackup("daily", { now });
+    console.log(`[backup] ${readStatus().lastBackup?.detail}`);
+  });
   const s1 = readStatus();
-  if (due(s1.lastSuccessfulRestoreTest?.at, SCHEDULE.restoreTestEveryMs) && !backoff(s1.lastRestoreTest)) await quiet(() => runRestoreTest({ now }));
+  if (due(s1.lastSuccessfulRestoreTest?.at, SCHEDULE.restoreTestEveryMs) && !backoff(s1.lastRestoreTest)) await quiet(async () => {
+    const r = await runRestoreTest({ now });
+    console[r.ok ? "log" : "error"](`[backup] restore test ${r.ok ? "passed" : "FAILED"}: ${r.detail}`);
+  });
   const s2 = readStatus();
-  if (!("missing" in offsiteConfig()) && due(s2.lastSuccessfulOffsite?.at, SCHEDULE.offsiteEveryMs) && !backoff(s2.lastOffsite)) await quiet(() => runOffsite({ now }));
-  await quiet(() => checkAndAnnounce());
+  if (!("missing" in offsiteConfig()) && due(s2.lastSuccessfulOffsite?.at, SCHEDULE.offsiteEveryMs) && !backoff(s2.lastOffsite)) await quiet(async () => {
+    await runOffsite({ now });
+    console.log(`[backup] off-site: ${readStatus().lastOffsite?.detail}`);
+  });
+  await quiet(async () => {
+    const a = await checkAndAnnounce();
+    if (a.issues.length) console.log(`[backup] health: ${a.level}: ${a.issues.map((i) => i.key).join(", ")}`);
+  });
 }
 
 /** Start the schedule (once per server process). */
 export function startBackupScheduler() {
   if (g.__backupGuardTimer || backgroundJobsOff()) return;
   const run = () => void tick().catch((e) => console.error("[backup]", e));
-  setTimeout(run, SCHEDULE.firstTickMs).unref?.();
+  const first = async () => {
+    await tick().catch((e) => console.error("[backup]", e));
+    const s = readStatus();
+    const one = (label: string, x?: { at: string; ok: boolean }) => `${label} ${x ? `${x.ok ? "ok" : "FAILED"} ${x.at}` : "never"}`;
+    console.log(`[backup] status: ${one("last backup", s.lastBackup)}; ${one("restore test", s.lastRestoreTest)}; ${one("off-site", s.lastOffsite)}; ${listBackups().length} verified copies on the volume`);
+  };
+  setTimeout(() => void first(), SCHEDULE.firstTickMs).unref?.();
   g.__backupGuardTimer = setInterval(run, SCHEDULE.tickMs);
   g.__backupGuardTimer.unref?.();
 }
