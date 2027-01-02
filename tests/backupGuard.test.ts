@@ -24,6 +24,9 @@ let db: DB;
 function library() {
   data = fs.mkdtempSync(path.join(os.tmpdir(), "watch-guard-test-"));
   process.env.DATA_DIR = data;
+  // a private temp folder, so the clean-up check can't see another test file's restore in progress
+  fs.mkdirSync(path.join(data, "..", `${path.basename(data)}-tmp`), { recursive: true });
+  process.env.TMPDIR = path.join(data, "..", `${path.basename(data)}-tmp`);
   delete process.env.BACKUP_GITHUB_REPO;
   delete process.env.BACKUP_GITHUB_TOKEN;
   delete process.env.BACKUP_PUBLIC_KEY;
@@ -49,7 +52,7 @@ describe("verified backups", () => {
     const r = await restoreTest(b.file);
     expect(r.ok, r.detail).toBe(true);
     expect(r.checks.length).toBeGreaterThanOrEqual(4);
-    expect(fs.readdirSync(os.tmpdir()).some((f) => f.startsWith("watch-restore-test-") && fs.existsSync(path.join(os.tmpdir(), f, "restored", "watch.db")))).toBe(false); // cleaned up
+    expect(fs.readdirSync(os.tmpdir()).filter((f) => f.startsWith("watch-restore-test-") || f.startsWith("watch-guard-"))).toEqual([]); // cleaned up
   });
 
   it("a damaged backup fails the restore test", async () => {
