@@ -6,7 +6,10 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "next start",
+    "start": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/release-guard.ts && next start",
+    "backup:now": "node scripts/backup-now.ts",
+    "backup:offsite-restore": "node scripts/offsite-restore.ts",
+    "backup:keygen": "node scripts/backup-keygen.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:e2e": "node --test e2e/*.test.mjs",

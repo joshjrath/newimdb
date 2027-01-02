@@ -142,6 +142,7 @@ export const SUBPAGES: Record<DeptKey, SubPage[]> = {
     { label: "Rating Studio", href: "/studio/ratings", blurb: "Rate in bulk", words: "rate ratings bulk", group: "Library" },
     { label: "Recently deleted", href: "/studio/recently-deleted", blurb: "Restore what you deleted in the last 14 days", words: "trash undo restore deleted", group: "Library" },
     { label: "Import & backup", href: "/studio/import", blurb: "Letterboxd, IMDb, JSON and full backups", words: "import export backup restore letterboxd imdb", group: "Data" },
+    { label: "Backups", href: "/studio/backups", blurb: "Automatic verified backups, restore tests, off-site copies", words: "backup backups restore disaster recovery offsite snapshot", group: "Data" },
     { label: "Imports", href: "/studio/imports", blurb: "Steam, AniList, MyAnimeList, Goodreads… dry run first", words: "steam anilist myanimelist goodreads import", group: "Data" },
     { label: "Connected apps", href: "/studio/connections", blurb: "Ash Ecosystem connections and permissions", words: "bridge connections ash permissions apps", group: "Data" },
     { label: "Devices & sync", href: "/studio/devices", blurb: "Install, offline captures, conflicts, passkeys", words: "devices offline sync conflicts passkeys install iphone", group: "Data" },

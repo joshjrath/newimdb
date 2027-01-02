@@ -175,7 +175,7 @@ const toItem = (r: Row): InboxItem => {
   try {
     sources = JSON.parse(r.sources);
   } catch {}
-  return { id: r.id, category: r.category, title: r.title, body: r.body, href: r.href, createdAt: r.created_at, read: !!r.read_at, sources, dismissed: !!r.dismissed_at, snoozedUntil: r.snoozed_until, categoryLabel: CATEGORY_LABEL[r.category as NotifyCategory] ?? r.category };
+  return { id: r.id, category: r.category, title: r.title, body: r.body, href: r.href, createdAt: r.created_at, read: !!r.read_at, sources, dismissed: !!r.dismissed_at, snoozedUntil: r.snoozed_until, categoryLabel: CATEGORY_LABEL[r.category as NotifyCategory] ?? (r.category === "backup" ? "Backups" : r.category) };
 };
 
 export function listNotifications(opts: { limit?: number; includeRead?: boolean; includeDismissed?: boolean; includeSnoozed?: boolean; category?: string } = {}, db: DB = getDb()): InboxItem[] {

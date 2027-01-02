@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { getDb, nowIso, type DB } from "../../db";
+import { getDb, nowIso, type DB } from "../../db.ts";
 
 /**
  * Web Push (RFC 8030) with message encryption (RFC 8291, aes128gcm / RFC 8188) and VAPID

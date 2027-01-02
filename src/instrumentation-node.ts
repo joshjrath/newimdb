@@ -12,6 +12,7 @@ import { registerRelease } from "./lib/repo/releases";
 import { startEpisodeScheduler } from "./lib/episodes/sync";
 import { autoMergeDuplicates } from "./lib/repo/duplicates";
 import { dataFreezeActive } from "./lib/freeze";
+import { startBackupScheduler } from "./lib/backup/guard/runner";
 
 try {
   registerRelease();
@@ -30,4 +31,10 @@ try {
   startEpisodeScheduler();
 } catch (e) {
   console.error("[startup] background checks didn't start:", e);
+}
+// Automatic verified backups, restore tests and off-site copies (src/lib/backup/guard). Read-only for the library.
+try {
+  startBackupScheduler();
+} catch (e) {
+  console.error("[startup] automatic backups didn't start:", e);
 }
