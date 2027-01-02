@@ -159,3 +159,51 @@ describe("catalogue crawl", () => {
     expect(getCatalog(500)?.title).toBe("Linked 500");
   });
 });
+
+describe("seasons of a show you added from TMDB (one title, all seasons, no AniList ids)", () => {
+  it("are yours once you've watched into them; the next one you haven't started is still suggested", async () => {
+    const { getMediaDetail, setAssessment } = await import("@/lib/repo/media");
+    nextId = 100;
+    const s1 = anime("Blade Saga", { year: 2018, episodes: 12, tagList: PSYCH });
+    const s2 = anime("Blade Saga Part 2", { year: 2019, episodes: 12, tagList: PSYCH });
+    const film = anime("Blade Saga the Movie: Side Road", { year: 2019, format: "MOVIE", episodes: 1, tagList: PSYCH });
+    const s3 = anime("Blade Saga Season 2", { year: 2021, episodes: 12, tagList: PSYCH });
+    const s4 = anime("Blade Saga Season 3", { year: 2023, episodes: 12, tagList: PSYCH });
+    const endFilm = anime("Blade Saga: Final Film", { year: 2024, format: "MOVIE", episodes: 1, tagList: PSYCH });
+    const link = (a: CatalogEntry, b: CatalogEntry) => {
+      a.relations.push({ type: "SEQUEL", id: b.anilistId, format: b.format });
+      b.relations.push({ type: "PREQUEL", id: a.anilistId, format: a.format });
+    };
+    link(s1, s2); link(s1, film); link(s2, s3); link(s3, s4); link(s4, endFilm);
+    upsertCatalog([s1, s2, film, s3, s4, endFilm]);
+    // TMDB has two seasons: 24 + 12 episodes (AniList splits the first into two parts)
+    const ep = (n: number) => ({ number: n, title: null, airDate: null, overview: null, providerRef: null });
+    const show = createMedia({
+      type: "anime",
+      metadata: { title: "Blade Saga", year: 2018 },
+      review: { status: "watching", rating: 4.5 },
+      segments: [
+        { kind: "season", label: "Season 1", seasonNumber: 1, courNumber: null, episodeCount: 24, episodes: Array.from({ length: 24 }, (_, i) => ep(i + 1)) },
+        { kind: "season", label: "Season 2", seasonNumber: 2, courNumber: null, episodeCount: 12, episodes: Array.from({ length: 12 }, (_, i) => ep(i + 1)) },
+      ],
+    });
+    // watched all of TMDB season 1 (AniList parts 1 and 2), none of season 2
+    for (const e of getMediaDetail(show.id)!.segments[0].episodes) setAssessment(show.id, e.id, { state: "watched" });
+
+    const home = discoverHome();
+    const cont = home.rows.find((r) => r.key === "continue")?.cards ?? [];
+    expect(cont.map((c) => c.title)).toEqual(["Blade Saga Season 2"]); // the next part, not the parts you've seen
+    expect(cont[0].follows?.mediaId).toBe(show.id);
+    const all = discoverBrowse({});
+    const mineOf = (e: CatalogEntry) => all.cards.find((c) => c.id === e.anilistId)?.mine?.mediaId ?? null;
+    expect([mineOf(s1), mineOf(s2)]).toEqual([show.id, show.id]); // both parts of TMDB season 1 are yours
+    expect([mineOf(film), mineOf(s3), mineOf(s4)]).toEqual([null, null, null]); // never marked seen
+    // the film branching off after part 1 is behind you (you watched past it): not offered as "next"
+    expect(cont.map((c) => c.id)).not.toContain(film.anilistId);
+
+    // watch season 2 too: then the story continues with AniList's "Season 3" (not in your library yet)
+    for (const e of getMediaDetail(show.id)!.segments[1].episodes) setAssessment(show.id, e.id, { state: "watched" });
+    const cont2 = discoverHome().rows.find((r) => r.key === "continue")?.cards ?? [];
+    expect(cont2.map((c) => c.title)).toEqual(["Blade Saga Season 3"]);
+  });
+});

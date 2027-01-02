@@ -49,6 +49,8 @@ interface Ctx {
   /** catalogue id → your library entry */
   mine: Map<number, { mediaId: number; href: string; status: string | null; complete: boolean; title: string }>;
   dismissed: Set<number>;
+  /** Films and specials placed earlier in a show's story than where you've watched to (never "next"). */
+  passed: Set<number>;
 }
 
 function load(db = getDb()): Ctx {
@@ -98,13 +100,78 @@ function load(db = getDb()): Ctx {
       }
     }
   }
+  const passed = markSeasonsYouHave(db, byId, mine, lib, reviews);
   const model = learn(examples);
   const fans = fanVotes(examples, model.mean);
   const scored = new Map(scoreAll(model, catalog, fans).map((s) => [s.entry.anilistId, s]));
   const dismissed = new Set(
     (db.prepare(`SELECT key FROM recommendation_dismissed WHERE key LIKE 'anilist:%'`).all() as { key: string }[]).map((r) => Number(r.key.slice(8))),
   );
-  return { db, catalog, byId, model, examples, scored, mine, dismissed };
+  return { db, catalog, byId, model, examples, scored, mine, dismissed, passed };
+}
+
+const EPISODIC = new Set(["TV", "TV_SHORT", "ONA"]);
+
+/**
+ * AniList lists every season (or cour) as its own entry, but a show added from TMDB or TVmaze is one
+ * title with all its seasons and no AniList ids, so only one entry (usually the first season) is matched
+ * to it. Walk that entry's sequels in order and line their episodes up with the show's own episodes
+ * (its seasons and cours, in order): an entry you've watched into is yours, and finished when you've
+ * watched all of it. A later season you haven't started stays out, so it can still be suggested.
+ * Returns the films and specials along the way that sit before where you've watched to.
+ */
+function markSeasonsYouHave(
+  db: DB,
+  byId: Map<number, CatalogEntry>,
+  mine: Ctx["mine"],
+  lib: ReturnType<typeof libraryIndex>,
+  reviews: Map<number, { rating: number | null; status: string | null }>,
+): Set<number> {
+  const passed = new Set<number>();
+  const eps = new Map<number, { total: number; upTo: number }>();
+  for (const r of db
+    .prepare(
+      `SELECT s.media_id AS mediaId, COALESCE(a.state, 'unwatched') AS state FROM segment s JOIN episode e ON e.segment_id = s.id
+       LEFT JOIN episode_assessment a ON a.episode_id = e.id JOIN media m ON m.id = s.media_id
+       WHERE m.type = 'anime' AND s.kind IN ('season', 'cour') ORDER BY s.media_id, s.position, s.id, e.number`,
+    )
+    .all() as { mediaId: number; state: string }[]) {
+    const p = eps.get(r.mediaId) ?? { total: 0, upTo: 0 };
+    p.total++;
+    if (r.state === "watched" || r.state === "skipped") p.upTo = p.total;
+    eps.set(r.mediaId, p);
+  }
+  // series-level matches only: a match to one cour (by its own AniList/MAL id) is already exact
+  const starts = [...mine.entries()].filter(([id, m]) => {
+    const hit = lib.ani.get(id) ?? (byId.get(id)?.malId ? lib.mal.get(byId.get(id)!.malId!) : undefined);
+    return !hit?.seg && eps.has(m.mediaId);
+  });
+  for (const [startId, m] of starts) {
+    const p = eps.get(m.mediaId)!;
+    const upTo = reviews.get(m.mediaId)?.status === "completed" ? p.total : p.upTo;
+    let cum = 0;
+    const seen = new Set<number>();
+    for (let cur = byId.get(startId); cur && !seen.has(cur.anilistId) && seen.size < 40; ) {
+      seen.add(cur.anilistId);
+      if (EPISODIC.has(cur.format ?? "")) {
+        const from = cum;
+        const to = cur.episodes == null ? Infinity : cum + cur.episodes;
+        if (cur.anilistId === startId) {
+          if (cur.episodes != null) m.complete = upTo >= to;
+        } else if (from < upTo && !mine.has(cur.anilistId)) {
+          mine.set(cur.anilistId, { mediaId: m.mediaId, href: m.href, status: m.status, complete: upTo >= to, title: m.title });
+        }
+        if (to === Infinity) break;
+        cum = to;
+      } else if (cum > 0 && cum < upTo) passed.add(cur.anilistId);
+      const next = cur.relations.filter((r) => r.type === "SEQUEL" && byId.has(r.id));
+      const go = next.find((r) => EPISODIC.has(r.format ?? "")) ?? next[0];
+      // a film branching off here (the series goes on without it) is behind you if you've watched past this point
+      for (const r of next) if (r !== go && !EPISODIC.has(r.format ?? "") && cum > 0 && cum < upTo) passed.add(r.id);
+      cur = byId.get(go?.id ?? -1);
+    }
+  }
+  return passed;
 }
 
 function card(c: Ctx, e: CatalogEntry): Card {
@@ -137,7 +204,7 @@ const startable = (c: Ctx, e: CatalogEntry) =>
 function continuations(c: Ctx): Card[] {
   const out: Card[] = [];
   for (const e of c.catalog) {
-    if (c.mine.has(e.anilistId) || c.dismissed.has(e.anilistId) || !RECOMMENDABLE.has(e.format ?? "") || e.status === "NOT_YET_RELEASED") continue;
+    if (c.mine.has(e.anilistId) || c.passed.has(e.anilistId) || c.dismissed.has(e.anilistId) || !RECOMMENDABLE.has(e.format ?? "") || e.status === "NOT_YET_RELEASED") continue;
     const pre = e.relations.find((r) => r.type === "PREQUEL" && c.mine.get(r.id)?.complete);
     if (!pre) continue;
     const m = c.mine.get(pre.id)!;
